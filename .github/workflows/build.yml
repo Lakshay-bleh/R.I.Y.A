@@ -1,7 +1,9 @@
-name: Build and Release JARVIS
+name: Build & Release JARVIS
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -12,7 +14,13 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            artifact: JARVIS-linux
+          - os: windows-latest
+            artifact: JARVIS.exe
+          - os: macos-latest
+            artifact: JARVIS-macos
 
     runs-on: ${{ matrix.os }}
 
@@ -28,12 +36,32 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller
 
-      - name: Build
+      - name: Install project
         run: |
-          pyinstaller --onefile --name JARVIS jarvis
+          pip install -e .
 
-      - name: Upload Release Asset
+      - name: Build
+        shell: bash
+        run: |
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            pyinstaller --onefile --icon assets/jarvis.ico --name JARVIS src/jarvis/__main__.py
+          elif [[ "${{ runner.os }}" == "macOS" ]]; then
+            pyinstaller --onefile --icon assets/jarvis.icns --name JARVIS src/jarvis/__main__.py
+          else
+            pyinstaller --onefile --name src/jarvis/__main__.py
+          fi
+
+      - name: Rename binary
+        shell: bash
+        run: |
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            mv dist/JARVIS.exe dist/${{ matrix.artifact }}
+          else
+            mv dist/JARVIS dist/${{ matrix.artifact }}
+          fi
+
+      - name: Upload Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/*
+          files: dist/*
+          generate_release_notes: true
