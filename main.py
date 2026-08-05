@@ -45,9 +45,9 @@ while True:
     try:
         user_input = input("Enter a command ('help' to help or 'exit' to quit): ")
         user_input = user_input.lower()
-        if commands[user_input]:
+        try:
             commands[user_input]()
-        else:
+        except KeyError as e:
             wrong_command(user_input=user_input)
 
     except Exception as e:
