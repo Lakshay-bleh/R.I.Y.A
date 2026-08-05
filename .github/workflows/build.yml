@@ -44,11 +44,11 @@ jobs:
         shell: bash
         run: |
           if [[ "${{ runner.os }}" == "Windows" ]]; then
-            pyinstaller --onefile --icon assets/jarvis.ico --name JARVIS src/jarvis/__main__.py
+            pyinstaller --onefile --icon assets/jarvis.ico --name JARVIS main.py
           elif [[ "${{ runner.os }}" == "macOS" ]]; then
-            pyinstaller --onefile --icon assets/jarvis.icns --name JARVIS src/jarvis/__main__.py
+            pyinstaller --onefile --icon assets/jarvis.icns --name JARVIS main.py
           else
-            pyinstaller --onefile --name src/jarvis/__main__.py
+            pyinstaller --onefile --name JARVIS main.py
           fi
 
       - name: Rename binary
