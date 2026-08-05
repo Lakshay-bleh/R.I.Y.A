@@ -1,6 +1,7 @@
 # IMPORTS 
 import subprocess
 import platform
+import sys
 
 #Command definitions
 
@@ -19,15 +20,16 @@ def help_menu():
 
 def clear_terminal():
     user_system = platform.system().lower() 
-    if user_system == "linux" | "darwin":
+    if user_system in {"linux" , "darwin"}:
         subprocess.run(["clear"])
     elif user_system == "windows":
         # NEED TO STUDY ONCE
         subprocess.run('cls', shell=True) 
 
 def exit_jarvis():
-    print("Bye, user.")
-
+    bye_text = "Bye, user."
+    sys.exit(bye_text)
+    
 def wrong_command(user_input):
     print(f"You entered: {user_input}. Try Again")
 
@@ -41,14 +43,17 @@ commands = {
 }
 
 # Main Process in CLI
-while True:
-    try:
+def main():
+    while True:
         user_input = input("Enter a command ('help' to help or 'exit' to quit): ")
         user_input = user_input.lower()
-        try:
-            commands[user_input]()
-        except KeyError as e:
-            wrong_command(user_input=user_input)
 
-    except Exception as e:
-        print(f"An error occurred: {e}")
+        command = commands.get(user_input)
+
+        if command:
+            command()
+        else:
+            wrong_command(user_input)
+
+if __name__ == "__main__":
+     main()
