@@ -1,3 +1,10 @@
+# v0.1.2
+CLI Framework
+✔ Command Registry
+✔ Package Structure
+✔ GitHub CI/CD
+✔ Cross-platform Distribution
+
 # v0.1.1 
 
 Made changes in folder structure to make it future expandable
