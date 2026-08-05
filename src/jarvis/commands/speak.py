@@ -1,2 +1,2 @@
-def speak(text):
-    print(text)
+def speak(args):
+    print(*args)

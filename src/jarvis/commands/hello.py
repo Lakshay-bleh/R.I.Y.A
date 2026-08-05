@@ -1,2 +1,2 @@
-def hello():
+def hello(args):
     print("Greetings, user.")

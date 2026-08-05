@@ -1,6 +1,6 @@
 import subprocess
 
-def get_version():
+def get_version(args):
     try:
         curr_version = subprocess.check_output(
             ["git", "describe", "--tags", "--abbrev=0"],

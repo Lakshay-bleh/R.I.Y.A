@@ -1,4 +1,4 @@
-def help_menu():
+def help_menu(args):
     print("""
 Available Commands
 

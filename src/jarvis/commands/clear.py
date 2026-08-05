@@ -1,7 +1,7 @@
 import subprocess
 import platform
 
-def clear_terminal():
+def clear_terminal(args):
     system = platform.system().lower()
 
     if system in {"linux", "darwin"}:

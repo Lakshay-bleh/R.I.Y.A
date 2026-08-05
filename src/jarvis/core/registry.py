@@ -1,4 +1,4 @@
-from jarvis.commands import speak
+from jarvis.commands.speak import speak
 from jarvis.commands.date import show_date
 from jarvis.commands.hello import hello
 from jarvis.commands.help import help_menu
