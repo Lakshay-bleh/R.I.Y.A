@@ -7,7 +7,7 @@ def get_version():
             text=True,
             stderr=subprocess.DEVNULL,
         ).strip()
-        print(curr_version)
+        print("JARVIS ",curr_version)
     except subprocess.CalledProcessError:
-        print("0.0.0-dev")
+        print("JARVIS 0.0.0-dev")
     

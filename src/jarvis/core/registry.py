@@ -1,7 +1,11 @@
+from jarvis.commands import speak
+from jarvis.commands.date import show_date
 from jarvis.commands.hello import hello
 from jarvis.commands.help import help_menu
 from jarvis.commands.clear import clear_terminal
 from jarvis.commands.exit import exit_jarvis
+from jarvis.commands.history import show_history
+from jarvis.commands.time import show_time
 from jarvis.commands.version import get_version
 
 commands = {
@@ -9,5 +13,9 @@ commands = {
     "help": help_menu,
     "clear": clear_terminal,
     "version": get_version,
+    "speak" : speak,
+    "time" : show_time,
+    "date" : show_date,
+    "history" : show_history,
     "exit": exit_jarvis,
 }

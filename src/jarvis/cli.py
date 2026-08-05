@@ -1,4 +1,6 @@
+from jarvis.commands.history import add_history
 from jarvis.core.registry import commands
+from jarvis.core.history_store import history
 
 def wrong_command(command):
     print(f"Unknown command: {command}")
@@ -14,3 +16,5 @@ def main():
             command()
         else:
             wrong_command(user_input)
+
+        add_history(user_input)
