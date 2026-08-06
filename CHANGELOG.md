@@ -1,3 +1,6 @@
+# v0.2.9
+Added arrow key history 
+
 # v0.2.8
 added autocompletion
 Made it cross platform using prompt_toolkit

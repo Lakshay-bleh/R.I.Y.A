@@ -1,5 +1,8 @@
-from jarvis.core.history_store import history
+from jarvis.core.history_store import get_history
+
 
 def show_history(args):
-    for i,his in enumerate(history):
-        print(i, his)
+    history = get_history()
+
+    for i, command in enumerate(history, start=1):
+        print(f"{i:>4}  {command}")

@@ -43,13 +43,7 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          if [[ "${{ runner.os }}" == "Windows" ]]; then
-            pyinstaller --onefile --icon assets/jarvis.ico --name JARVIS main.py
-          elif [[ "${{ runner.os }}" == "macOS" ]]; then
-            pyinstaller --onefile --icon assets/jarvis.icns --name JARVIS main.py
-          else
-            pyinstaller --onefile --name JARVIS main.py
-          fi
+          pyinstaller --onefile --name JARVIS main.py
 
       - name: Rename binary
         shell: bash
