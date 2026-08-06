@@ -178,6 +178,18 @@ help_data = {
         ),
     },
 
+    "var": {
+        "description": "View or manage session variables.",
+        "usage": "var [name] [value]",
+        "example": (
+            "var\n"
+            "var project\n"
+            "var project JARVIS\n"
+            "var unset project\n"
+            "var reset"
+        ),
+    },
+
     "exit": {
         "description": "Exit the JARVIS shell.",
         "usage": "exit",

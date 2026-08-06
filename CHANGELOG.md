@@ -1,3 +1,6 @@
+# v0.2.6
+local variables added
+
 # v0.2.5
 Config and settings updated : newer version automatically update config files
 Environment variables setup

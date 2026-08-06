@@ -25,6 +25,8 @@ from jarvis.commands.time import show_time
 from jarvis.commands.version import get_version
 
 from jarvis.commands.config import config_command
+from jarvis.commands.env import environment_commands
+from jarvis.commands.var import var_command
 
 commands = {
     "hello": hello,
@@ -55,6 +57,8 @@ commands = {
     "append": append,
 
     "config": config_command,
-    
+    "env": environment_commands, 
+    "var": var_command,
+
     "exit": exit_jarvis,
 }

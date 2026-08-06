@@ -49,4 +49,10 @@ aliases = {
     "rdf": "read",
 
     "ap": "append",
+
+    "vars": "var",
+
+    "config": "config",
+
+    "env" : "env"
 }
