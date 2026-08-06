@@ -1,3 +1,7 @@
+# v0.2.7
+Upgraded the parser 
+Redefined parsing folder strcuture
+
 # v0.2.6
 local variables added
 fixed env variables setup
