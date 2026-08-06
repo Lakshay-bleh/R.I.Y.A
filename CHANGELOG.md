@@ -1,3 +1,6 @@
+# v0.1.5
+Patched write bug
+
 # v0.1.4
 Added File Operations
 Write
