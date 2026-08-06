@@ -54,13 +54,3 @@ commands = {
     
     "exit": exit_jarvis,
 }
-
-Aliases = {
-    "hist": "history",
-    "h": "help",
-    "cls": "clear",
-    "ver" : "version",
-    "dir": "ls",
-    "quit": "exit",
-    "q": "exit",
-}

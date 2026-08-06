@@ -1,7 +1,8 @@
 import shlex
 
 from jarvis.core.history_store import add_history
-from jarvis.core.registry import commands, Aliases
+from jarvis.core.registry import commands
+from jarvis.core.aliases import aliases
 from jarvis.core.history_store import initialize_storage
 from jarvis.core.prompt import build_prompt
 
@@ -30,7 +31,7 @@ def main():
         command_name = parts[0].lower()
         arguments = parts[1:]
 
-        resolved_command = Aliases.get(command_name, command_name)
+        resolved_command = aliases.get(command_name, command_name)
         command = commands.get(resolved_command)
 
         if command:

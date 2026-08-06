@@ -1,3 +1,7 @@
+# v0.2.2
+Command Aliases
+better prompt
+
 # v0.2.1
 Persistent History completed
 
