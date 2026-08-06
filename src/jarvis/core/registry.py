@@ -1,3 +1,8 @@
+from jarvis.commands.touch import touch
+from jarvis.commands.mkdir import mkdir
+from jarvis.commands.cd import cd
+from jarvis.commands.ls import ls
+from jarvis.commands.pwd import get_curr_dir
 from jarvis.commands.speak import speak
 from jarvis.commands.date import show_date
 from jarvis.commands.hello import hello
@@ -17,5 +22,10 @@ commands = {
     "time" : show_time,
     "date" : show_date,
     "history" : show_history,
+    "pwd" : get_curr_dir,
+    "cd" : cd,
+    "ls" : ls,
+    "mkdir" : mkdir,
+    "touch": touch,
     "exit": exit_jarvis,
 }
