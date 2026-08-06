@@ -1,21 +1,21 @@
 from pathlib import Path
 
 
-def mkdir(args):
+def touch(args):
     if not args:
-        print("Usage: mkdir <directory>")
+        print("Usage: touch <file>")
         return
 
-    for directory in args:
-        path = Path(directory).expanduser()
+    for file in args:
+        path = Path(file).expanduser()
 
         if not path.is_absolute():
             path = Path.cwd() / path
 
         if path.exists():
-            print(f"mkdir: '{directory}' already exists")
+            print(f"touch: '{file}' already exists")
             continue
 
-        path.mkdir()
+        path.touch()
 
-        print(f"Created directory: {path.name}")
+        print(f"Created file: {path.name}")
