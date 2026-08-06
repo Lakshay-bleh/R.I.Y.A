@@ -1,3 +1,7 @@
+# v0.2.8
+added autocompletion
+Made it cross platform using prompt_toolkit
+
 # v0.2.7
 Upgraded the parser 
 Redefined parsing folder strcuture
