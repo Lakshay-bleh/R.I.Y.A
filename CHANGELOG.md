@@ -1,3 +1,18 @@
+# v0.2.12
+Added support for:
+;
+&&
+||
+|
+>
+>>
+<
+(
+)
+
+# v0.2.11
+Redirection
+
 # v0.2.10
 changes some files for github builds
 

@@ -62,7 +62,7 @@ class Lexer:
 
         ch = self.current()
 
-        # ---------- && ----------
+        # ---------- && / & ----------
         if ch == "&":
 
             if self.peek() == "&":
@@ -71,7 +71,9 @@ class Lexer:
                 self.advance()
                 return
 
-            raise SyntaxError("Unexpected '&'")
+            self.emit(tokens, TokenType.BACKGROUND, "&")
+            self.advance()
+            return
 
         # ---------- || ----------
         if ch == "|":

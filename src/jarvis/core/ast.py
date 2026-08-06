@@ -12,18 +12,13 @@ class ASTNode:
 
 
 # ============================================================
-# Root Node
+# Root
 # ============================================================
 
-@dataclass
+@dataclass(slots=True)
 class ProgramNode(ASTNode):
     """
     Root of every parsed program.
-
-    Example:
-        help
-        pwd ; ls
-        cat file | grep txt
     """
 
     body: list[ASTNode] = field(default_factory=list)
@@ -33,7 +28,7 @@ class ProgramNode(ASTNode):
 # Commands
 # ============================================================
 
-@dataclass
+@dataclass(slots=True)
 class CommandNode(ASTNode):
     """
     ls -la
@@ -45,10 +40,10 @@ class CommandNode(ASTNode):
 
 
 # ============================================================
-# Sequences
+# Sequences (;)
 # ============================================================
 
-@dataclass
+@dataclass(slots=True)
 class SequenceNode(ASTNode):
     """
     pwd ; ls ; clear
@@ -61,7 +56,7 @@ class SequenceNode(ASTNode):
 # Logical Operators
 # ============================================================
 
-@dataclass
+@dataclass(slots=True)
 class AndNode(ASTNode):
     """
     cmd1 && cmd2
@@ -71,7 +66,7 @@ class AndNode(ASTNode):
     right: ASTNode
 
 
-@dataclass
+@dataclass(slots=True)
 class OrNode(ASTNode):
     """
     cmd1 || cmd2
@@ -85,7 +80,7 @@ class OrNode(ASTNode):
 # Pipes
 # ============================================================
 
-@dataclass
+@dataclass(slots=True)
 class PipeNode(ASTNode):
     """
     cmd1 | cmd2
@@ -99,13 +94,13 @@ class PipeNode(ASTNode):
 # Redirection
 # ============================================================
 
-class RedirectType(Enum):
+class RedirectType(str, Enum):
     INPUT = "<"
     OUTPUT = ">"
     APPEND = ">>"
 
 
-@dataclass
+@dataclass(slots=True)
 class RedirectNode(ASTNode):
     """
     cmd > file
@@ -122,7 +117,7 @@ class RedirectNode(ASTNode):
 # Grouping
 # ============================================================
 
-@dataclass
+@dataclass(slots=True)
 class GroupNode(ASTNode):
     """
     ( command )
@@ -132,26 +127,26 @@ class GroupNode(ASTNode):
 
 
 # ============================================================
-# Background Execution
+# Background
 # ============================================================
 
-@dataclass
+@dataclass(slots=True)
 class BackgroundNode(ASTNode):
     """
-    sleep 5 &
+    command &
     """
 
     command: ASTNode
 
 
 # ============================================================
-# Command Substitution
+# Subshell
 # ============================================================
 
-@dataclass
+@dataclass(slots=True)
 class SubshellNode(ASTNode):
     """
-    $(pwd)
+    $(command)
     """
 
     command: ASTNode
