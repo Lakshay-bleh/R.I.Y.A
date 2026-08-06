@@ -1,3 +1,7 @@
+# v0.2.10
+changes some files for github builds
+
+added parser better version using AST, Lexer and Tokenizer
 # v0.2.9
 Added arrow key history 
 
