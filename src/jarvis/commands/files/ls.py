@@ -20,5 +20,9 @@ def ls(args):
         print(f"ls: '{directory}' is not a directory")
         return
 
-    for item in sorted(directory.iterdir()):
-        print(item.name)
+    for item in sorted(Path.cwd().iterdir()):
+
+        if item.is_dir():
+            print("[DIR]", item.name)
+        else:
+            print("     ", item.name)

@@ -1,8 +1,16 @@
-from jarvis.commands.touch import touch
-from jarvis.commands.mkdir import mkdir
-from jarvis.commands.cd import cd
-from jarvis.commands.ls import ls
-from jarvis.commands.pwd import get_curr_dir
+from jarvis.commands.files.cd import cd
+from jarvis.commands.files.pwd import get_curr_dir
+from jarvis.commands.files.ls import ls
+from jarvis.commands.files.mkdir import mkdir
+from jarvis.commands.files.touch import touch
+from jarvis.commands.files.cat import cat
+from jarvis.commands.files.rm import rm
+from jarvis.commands.files.rmdir import rmdir
+from jarvis.commands.files.cp import cp
+from jarvis.commands.files.mv import mv
+from jarvis.commands.files.find import find
+from jarvis.commands.files.tree import tree
+
 from jarvis.commands.speak import speak
 from jarvis.commands.date import show_date
 from jarvis.commands.hello import hello
@@ -18,14 +26,24 @@ commands = {
     "help": help_menu,
     "clear": clear_terminal,
     "version": get_version,
-    "speak" : speak,
-    "time" : show_time,
-    "date" : show_date,
-    "history" : show_history,
-    "pwd" : get_curr_dir,
-    "cd" : cd,
-    "ls" : ls,
-    "mkdir" : mkdir,
+    "history": show_history,
+    "time": show_time,
+    "date": show_date,
+    "speak": speak,
+
+    # File System
+    "pwd": get_curr_dir,
+    "cd": cd,
+    "ls": ls,
+    "mkdir": mkdir,
     "touch": touch,
+    "cat": cat,
+    "rm": rm,
+    "rmdir": rmdir,
+    "cp": cp,
+    "mv": mv,
+    "find": find,
+    "tree": tree,
+
     "exit": exit_jarvis,
 }

@@ -16,6 +16,6 @@ def touch(args):
             print(f"touch: '{file}' already exists")
             continue
 
-        path.touch()
+        path.touch(exist_ok=True)
 
         print(f"Created file: {path.name}")

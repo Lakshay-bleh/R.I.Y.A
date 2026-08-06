@@ -19,6 +19,6 @@ def mkdir(args):
             print(f"mkdir: '{directory}' already exists")
             continue
 
-        path.mkdir(parent=True)
+        path.mkdir(parent=True, exist_ok=True)
 
         print(f"Created directory: {path.name}")
