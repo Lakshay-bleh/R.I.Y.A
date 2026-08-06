@@ -1,3 +1,7 @@
+# v0.2.5
+Config and settings updated : newer version automatically update config files
+Environment variables setup
+
 # v0.2.4
 Config files added (basic)
 updated help for config

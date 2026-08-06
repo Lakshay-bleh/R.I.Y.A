@@ -4,9 +4,12 @@ from pathlib import Path
 
 # Default configuration
 DEFAULT_CONFIG = {
+    "prompt": "JARVIS",
     "history_limit": 1000,
-    "prompt": "jarvis",
     "show_cwd": True,
+    "startup_banner": True,
+    "prompt_symbol": ">",
+    "show_timestamp": False
 }
 
 # Storage
@@ -33,16 +36,24 @@ def initialize_config():
 
 # Load config into memory
 def load_config():
+    """Load config.json into memory and add missing default keys."""
+
     with config_file.open("r") as file:
         config.clear()
         config.update(json.load(file))
-    # print("LOAD:",config)
-    # check()
-    get_config("history_limit")
 
-# def check():
-#     # print("After globacl config: ", config)    
-# Saving config changes
+    updated = False
+
+    # Add any new keys introduced in DEFAULT_CONFIG
+    for key, value in DEFAULT_CONFIG.items():
+        if key not in config:
+            config[key] = value
+            updated = True
+
+    # Save only if we added new keys
+    if updated:
+        save_config()
+
 
 def save_config():
     """Write current configuration to disk."""

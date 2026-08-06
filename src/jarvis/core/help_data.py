@@ -147,7 +147,37 @@ help_data = {
             "config history_limit 500"
         ),
     },
-    
+
+    "env": {
+        "description": "Display all environment variables.",
+        "usage": "env",
+        "example": "env",
+    },
+
+    "get": {
+        "description": "Display the value of an environment variable.",
+        "usage": "get <key>",
+        "example": "get HOME",
+    },
+
+    "set": {
+        "description": "Create or update an environment variable.",
+        "usage": "set <key> <value>",
+        "example": (
+            "set PROJECT JARVIS\n"
+            "set EDITOR nano"
+        ),
+    },
+
+    "unset": {
+        "description": "Remove an environment variable.",
+        "usage": "unset <key>",
+        "example": (
+            "unset PROJECT\n"
+            "unset EDITOR"
+        ),
+    },
+
     "exit": {
         "description": "Exit the JARVIS shell.",
         "usage": "exit",
