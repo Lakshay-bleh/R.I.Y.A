@@ -1,34 +1,49 @@
-# Replace special syntax with real values.
 from jarvis.core.environment import get_env
 from jarvis.core.variables import get_var
 
+from jarvis.core.ast import (
+    ProgramNode,
+    CommandNode,
+)
 
-def expand(parsed):
+
+def expand(node):
     """
-    Expand $VARIABLES inside command arguments.
-    Session variables take priority over environment variables.
+    Expand variables inside the AST.
     """
 
-    expanded_args = []
+    if isinstance(node, ProgramNode):
 
-    for arg in parsed.args:
+        for child in node.body:
+            expand(child)
 
-        if not arg.startswith("$"):
-            expanded_args.append(arg)
-            continue
+        return node
 
-        name = arg[1:]
+    if isinstance(node, CommandNode):
 
-        value = get_var(name)
+        node.args = [
+            expand_argument(arg)
+            for arg in node.args
+        ]
 
-        if value is None:
-            value = get_env(name)
+        return node
 
-        if value is None:
-            value = arg
+    return node
 
-        expanded_args.append(str(value))
 
-    parsed.args = expanded_args
+def expand_argument(arg):
 
-    return parsed
+    if not arg.startswith("$"):
+        return arg
+
+    name = arg[1:]
+
+    value = get_var(name)
+
+    if value is None:
+        value = get_env(name)
+
+    if value is None:
+        return arg
+
+    return str(value)
