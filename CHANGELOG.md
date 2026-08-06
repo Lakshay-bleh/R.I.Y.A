@@ -1,4 +1,10 @@
-# v0.1.5
+# v0.2.1
+Persistent History completed
+
+# v0.2.0
+Files completed
+
+# v0.1.5 
 Patched write bug
 
 # v0.1.4

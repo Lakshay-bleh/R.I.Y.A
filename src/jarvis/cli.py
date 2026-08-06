@@ -1,8 +1,8 @@
 import shlex
 
-from jarvis.commands.history import add_history
+from jarvis.core.history_store import add_history
 from jarvis.core.registry import commands
-
+from jarvis.core.history_store import initialize_storage
 
 def wrong_command(command):
     print(f"Unknown command: {command}")
@@ -10,6 +10,7 @@ def wrong_command(command):
 
 
 def main():
+    initialize_storage()
     while True:
         raw_input = input("jarvis > ").strip()
 
