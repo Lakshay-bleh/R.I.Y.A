@@ -1,3 +1,6 @@
+from jarvis.commands.files.write import write
+from jarvis.commands.files.read import read
+from jarvis.commands.files.append import append
 from jarvis.commands.files.cd import cd
 from jarvis.commands.files.pwd import get_curr_dir
 from jarvis.commands.files.ls import ls
@@ -45,5 +48,9 @@ commands = {
     "find": find,
     "tree": tree,
 
+    "write": write,
+    "read": read,
+    "append": append,
+    
     "exit": exit_jarvis,
 }

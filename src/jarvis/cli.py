@@ -1,3 +1,5 @@
+import shlex
+
 from jarvis.commands.history import add_history
 from jarvis.core.registry import commands
 
@@ -16,7 +18,11 @@ def main():
 
         add_history(raw_input)
 
-        parts = raw_input.split()
+        try:
+            parts = shlex.split(raw_input)
+        except ValueError as e:
+            print(f"Parse error: {e}")
+            continue
 
         command_name = parts[0].lower()
         arguments = parts[1:]
