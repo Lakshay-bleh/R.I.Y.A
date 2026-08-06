@@ -1,7 +1,7 @@
 import shlex
 
 from jarvis.core.history_store import add_history
-from jarvis.core.registry import commands
+from jarvis.core.registry import commands, Aliases
 from jarvis.core.history_store import initialize_storage
 
 def wrong_command(command):
@@ -28,7 +28,8 @@ def main():
         command_name = parts[0].lower()
         arguments = parts[1:]
 
-        command = commands.get(command_name)
+        resolved_command = Aliases.get(command_name, command_name)
+        command = commands.get(resolved_command)
 
         if command:
             command(arguments)
