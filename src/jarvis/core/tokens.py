@@ -3,31 +3,37 @@ from enum import Enum, auto
 
 
 class TokenType(Enum):
-    # Basic
+    # ---------- Literals ----------
     WORD = auto()
 
-    # Operators
+    # ---------- Operators ----------
     PIPE = auto()              # |
     SEMICOLON = auto()         # ;
 
     AND = auto()               # &&
     OR = auto()                # ||
 
-    # Redirection
+    BACKGROUND = auto()        # &
+
+    # ---------- Redirection ----------
     REDIRECT_OUT = auto()      # >
     APPEND = auto()            # >>
     REDIRECT_IN = auto()       # <
 
-    # Grouping
+    # ---------- Grouping ----------
     LPAREN = auto()            # (
     RPAREN = auto()            # )
 
-    # Special
+    # ---------- End ----------
     EOF = auto()
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, frozen=True)
 class Token:
+    """
+    A single token produced by the lexer.
+    """
+
     type: TokenType
     value: str
 

@@ -18,15 +18,16 @@ help_data = {
     },
 
     "version": {
-        "description": "Display the current JARVIS version.",
+        "description": "Display the installed JARVIS version.",
         "usage": "version",
         "example": "version",
     },
 
     "history": {
-        "description": "Show previously executed commands.",
+        "description": "Display previously executed commands.",
         "usage": "history",
         "example": "history",
+        "notes": "Command history persists between sessions.",
     },
 
     "time": {
@@ -235,7 +236,90 @@ help_data = {
             "Use $NAME to reference a variable."
         ),
     },
-
+    "operators": {
+        "category": "Shell",
+        "description": "Built-in shell operators.",
+        "usage": (
+            "command1 ; command2\n"
+            "command1 && command2\n"
+            "command1 || command2\n"
+            "command1 | command2\n"
+            "command > file\n"
+            "command >> file\n"
+            "command < file\n"
+            "( command )\n"
+            "command &"
+        ),
+        "example": (
+            "pwd ; ls\n"
+            "build && run\n"
+            "build || clean\n"
+            "cat file | grep txt\n"
+            "echo Hello > out.txt\n"
+            "echo Hello >> out.txt\n"
+            "cat < input.txt\n"
+            "(pwd ; ls)\n"
+            "sleep 5 &"
+        ),
+        "notes": (
+            "Pipe execution is currently under development.\n"
+            "Other operators are supported."
+        ),
+    },
+    "autocomplete": {
+        "category": "Shell",
+        "description": "Automatically complete commands and paths using the Tab key.",
+        "usage": "Press Tab while typing",
+        "example": (
+            "he<Tab>\n"
+            "cd Doc<Tab>"
+        ),
+        "notes": (
+            "Supports command and filesystem completion."
+        ),
+    },
+    "history-navigation": {
+        "category": "Shell",
+        "description": "Navigate command history using the keyboard.",
+        "usage": "↑ / ↓",
+        "example": (
+            "Press ↑ to recall the previous command.\n"
+            "Press ↓ to move forward in history."
+        ),
+        "notes": (
+            "History is preserved between sessions."
+        ),
+    },
+    "syntax": {
+        "category": "Shell",
+        "description": "Supported shell syntax.",
+        "usage": (
+            "command\n"
+            "command arg1 arg2\n"
+            "(command)\n"
+            "command1 ; command2\n"
+            "command1 && command2\n"
+            "command1 || command2\n"
+            "command1 | command2\n"
+            "command > file\n"
+            "command >> file\n"
+            "command < file\n"
+            "command &"
+        ),
+        "example": (
+            "(pwd ; ls) && echo Done"
+        ),
+    },
+    "pipe": {
+        "category": "Shell",
+        "description": "Send the output of one command to another.",
+        "usage": "command1 | command2",
+        "example": "cat file.txt | grep hello",
+        "notes": (
+            "Parsing is supported.\n"
+            "Execution will be available in a future version."
+        ),
+    },
     "exit": {
         "description": "Exit the JARVIS shell.",
         "usage": "exit",
