@@ -6,23 +6,35 @@ on:
       - main
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - main
+  # Lets either of you kick off a build by hand from the Actions tab.
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+
     strategy:
+      # Don't let one platform failing cancel the others - if the Windows
+      # build breaks we still want the Linux binary to be downloadable.
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             artifact: JARVIS-linux
+            binary: dist/JARVIS
           - os: windows-latest
-            artifact: JARVIS.exe
+            artifact: JARVIS-windows.exe
+            binary: dist/JARVIS.exe
           - os: macos-latest
             artifact: JARVIS-macos
-
-    runs-on: ${{ matrix.os }}
+            binary: dist/JARVIS
 
     steps:
       - uses: actions/checkout@v4
@@ -30,32 +42,73 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller
+          pip install -r requirements-dev.txt
+          pip install .
 
-      - name: Install project
+      # Fails loudly if a runtime dependency is missing from requirements.txt.
+      # Previously this was never checked, PyInstaller happily exited 0, and
+      # the shipped binary crashed on first launch with ModuleNotFoundError.
+      - name: Verify dependencies resolve
         run: |
-          pip install -e .
+          pip check
+          python -c "import jarvis.cli, jarvis.core.registry; print('entry point + all command modules import OK')"
 
-      - name: Build
-        shell: bash
+      - name: Run tests
+        run: pytest tests -q
+
+      - name: Build binary
+        run: pyinstaller --onefile --name JARVIS --clean --noconfirm main.py
+
+      # The real regression test: run the artifact we are about to publish.
+      # --version is handled before any TTY work, so this is safe headless.
+      - name: Smoke test binary (Linux/macOS)
+        if: runner.os != 'Windows'
         run: |
-          pyinstaller --onefile --name JARVIS main.py
+          chmod +x dist/JARVIS
+          ./dist/JARVIS --version
+
+      - name: Smoke test binary (Windows)
+        if: runner.os == 'Windows'
+        run: .\dist\JARVIS.exe --version
 
       - name: Rename binary
         shell: bash
-        run: |
-          if [[ "${{ runner.os }}" == "Windows" ]]; then
-            mv dist/JARVIS.exe dist/${{ matrix.artifact }}
-          else
-            mv dist/JARVIS dist/${{ matrix.artifact }}
-          fi
+        run: mv "${{ matrix.binary }}" "dist/${{ matrix.artifact }}"
 
-      - name: Upload Release
+      # THIS is what makes the download show up under the run's "Artifacts"
+      # panel. It was missing entirely, which is why neither of you ever got
+      # a file. It runs on every push, PR and manual dispatch - no tag needed.
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    # Only on a version tag. The old workflow called the release action on
+    # every push to main, where there is no tag to release, so it errored -
+    # and all three matrix jobs raced to write the same release.
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: artifacts/*
           generate_release_notes: true

@@ -1,13 +1,8 @@
-import subprocess
+from jarvis import __version__
 
-def get_version(args):
-    try:
-        curr_version = subprocess.check_output(
-            ["git", "describe", "--tags", "--abbrev=0"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-        print("JARVIS ",curr_version)
-    except subprocess.CalledProcessError:
-        print("JARVIS 0.0.0-dev")
-    
+
+def get_version(args=None):
+    # Read the version baked into the package. The old implementation shelled
+    # out to `git describe`, which always failed in a shipped binary because
+    # there is no git repository (or git) next to the executable.
+    print(f"JARVIS {__version__}")

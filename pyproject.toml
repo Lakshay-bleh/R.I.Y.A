@@ -4,12 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jarvis"
-version = "0.1.0"
 description = "JARVIS CLI Assistant"
+readme = "README.md"
 requires-python = ">=3.10"
 
+# Both are read from one place each, so nothing can drift:
+#   version      -> src/jarvis/__init__.py
+#   dependencies -> requirements.txt
+dynamic = ["version", "dependencies"]
+
+[tool.setuptools.dynamic]
+version = { attr = "jarvis.__version__" }
+dependencies = { file = ["requirements.txt"] }
+
 [tool.setuptools]
-package-dir = {"" = "src"}
+package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

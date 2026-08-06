@@ -1,11 +1,28 @@
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.eggs/
 
+# Virtual environments - these are machine and OS specific and must never
+# be committed. A Linux .venv is unusable on Windows (and vice versa).
+.venv/
+venv/
+env/
+ENV/
+
+# Build output
 build/
 dist/
 
+# PyInstaller regenerates this on every build
 *.spec
 
+# Local secrets / config
 .env
 
-venv/
+# Editors & OS cruft
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
