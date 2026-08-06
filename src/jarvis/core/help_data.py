@@ -138,14 +138,15 @@ help_data = {
     },
 
     "config": {
+        "category": "Configuration",
         "description": "View or modify JARVIS configuration settings.",
         "usage": "config [key] [value]",
         "arguments": (
             "<no arguments>      Show all configuration settings\n"
-            "<key>               Show the value of a setting\n"
+            "<key>               Show one setting\n"
             "<key> <value>       Update a setting\n"
-            "reset              Reset all settings to defaults\n"
-            "reset <key>        Reset one setting to its default"
+            "reset              Restore all settings\n"
+            "reset <key>        Restore one setting"
         ),
         "example": (
             "config\n"
@@ -155,17 +156,22 @@ help_data = {
             "config reset\n"
             "config reset prompt"
         ),
+        "notes": (
+            "Configuration is persistent.\n"
+            "Stored in ~/.jarvis/config.json."
+        ),
     },
 
     "env": {
+        "category": "Environment",
         "description": "View or manage environment variables.",
         "usage": "env [key] [value]",
         "arguments": (
             "<no arguments>      Show all environment variables\n"
-            "<key>               Show one environment variable\n"
+            "<key>               Show one variable\n"
             "<key> <value>       Create or update a variable\n"
-            "unset <key>        Remove one variable\n"
-            "reset              Restore default environment variables"
+            "unset <key>         Remove one variable\n"
+            "reset               Restore default variables"
         ),
         "example": (
             "env\n"
@@ -175,8 +181,12 @@ help_data = {
             "env unset PROJECT\n"
             "env reset"
         ),
+        "notes": (
+            "Environment variables are persistent.\n"
+            "Stored in ~/.jarvis/environment.json.\n"
+            "Use $NAME to reference a variable."
+        ),
     },
-
     # "get": {
     #     "description": "Display the value of an environment variable.",
     #     "usage": "get <key>",
@@ -202,14 +212,15 @@ help_data = {
     # },
 
     "var": {
+        "category": "Environment",
         "description": "View or manage session variables.",
         "usage": "var [name] [value]",
         "arguments": (
             "<no arguments>      Show all session variables\n"
             "<name>              Show one variable\n"
             "<name> <value>      Create or update a variable\n"
-            "unset <name>       Remove one variable\n"
-            "reset              Clear all session variables"
+            "unset <name>        Remove one variable\n"
+            "reset               Clear all session variables"
         ),
         "example": (
             "var\n"
@@ -217,6 +228,11 @@ help_data = {
             "var project JARVIS\n"
             "var unset project\n"
             "var reset"
+        ),
+        "notes": (
+            "Session variables are temporary.\n"
+            "They are cleared when JARVIS exits.\n"
+            "Use $NAME to reference a variable."
         ),
     },
 

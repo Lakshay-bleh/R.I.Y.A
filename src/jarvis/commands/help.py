@@ -6,10 +6,18 @@ def help_menu(args):
     # Show all commands
     if not args:
         print("\nAvailable Commands\n")
-        print(f"{'Command':<12} Description")
-        print("-" * 50)
+
+        current_category = None
 
         for command, info in help_data.items():
+
+            category = info.get("category", "General")
+
+            if category != current_category:
+                current_category = category
+                print(f"\n{category}")
+                print("-" * len(category))
+
             print(f"{command:<12} {info['description']}")
 
         print("\nType 'help <command>' for detailed help.\n")
@@ -18,7 +26,6 @@ def help_menu(args):
     # Resolve aliases
     command = aliases.get(args[0].lower(), args[0].lower())
 
-    # Unknown command
     if command not in help_data:
         print(f"help: Unknown command '{args[0]}'")
         return
@@ -30,20 +37,23 @@ def help_menu(args):
     print(f"Description  : {info['description']}")
     print(f"Usage        : {info['usage']}")
 
-    # Arguments
     if "arguments" in info:
-        print("Arguments    :")
+        print("\nArguments:")
 
         for line in info["arguments"].split("\n"):
-            print(f"               {line}")
+            print(f"  {line}")
 
-    # Examples
-    print("Examples     :")
+    print("\nExamples:")
 
     for line in info["example"].split("\n"):
-        print(f"               {line}")
+        print(f"  {line}")
 
-    # Aliases
+    if "notes" in info:
+        print("\nNotes:")
+
+        for line in info["notes"].split("\n"):
+            print(f"  {line}")
+
     command_aliases = [
         alias
         for alias, real_command in aliases.items()
@@ -51,6 +61,6 @@ def help_menu(args):
     ]
 
     if command_aliases:
-        print(f"Aliases      : {', '.join(command_aliases)}")
+        print(f"\nAliases      : {', '.join(command_aliases)}")
 
     print()
