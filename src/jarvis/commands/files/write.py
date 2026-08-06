@@ -1,9 +1,9 @@
 from pathlib import Path
 
 
-def read(args):
-    if not args:
-        print("Usage: read <file>")
+def write(args):
+    if len(args) < 2:
+        print("Usage: write <file> <text>")
         return
 
     path = Path(args[0]).expanduser()
@@ -11,15 +11,11 @@ def read(args):
     if not path.is_absolute():
         path = Path.cwd() / path
 
-    if not path.exists():
-        print(f"read: '{args[0]}' does not exist")
-        return
-
-    if path.is_dir():
-        print(f"read: '{args[0]}' is a directory")
-        return
+    text = " ".join(args[1:])
 
     try:
-        print(path.read_text())
+        path.write_text(text)
+        print(f"Wrote to: {path.name}")
+
     except Exception as e:
-        print(f"read: {e}")
+        print(f"write: {e}")

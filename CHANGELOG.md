@@ -1,3 +1,15 @@
+# v0.1.4
+Added File Operations
+Write
+Read 
+Append
+
+# v0.1.3
+Added File methods
+Accessing, creating and deleting folders and files
+copying moving files
+listing, tree, find files
+
 # v0.1.2
 CLI Framework
 ✔ Command Registry
