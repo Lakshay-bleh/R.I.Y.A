@@ -2,8 +2,9 @@ from jarvis.core.config import (
     get_all_config,
     get_config,
     set_config,
+    reset_config,
+    reset_key,
 )
-
 
 def config_command(args):
 
@@ -17,6 +18,23 @@ def config_command(args):
         print()
         return
 
+    # config reset
+    if args[0].lower() == "reset":
+
+        # Reset all configuration
+        if len(args) == 1:
+            reset_config()
+            print("Configuration reset.")
+            return
+
+        # Reset one configuration key
+        if reset_key(args[1]):
+            print(f"Reset '{args[1]}'")
+        else:
+            print(f"config: '{args[1]}' not found")
+
+        return
+    
     # Show one value
     if len(args) == 1:
         key = args[0]

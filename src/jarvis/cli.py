@@ -1,6 +1,7 @@
 import shlex
 
 from jarvis.core.config import initialize_config
+from jarvis.core.environment import initialize_environment
 from jarvis.core.history_store import initialize_storage
 from jarvis.core.prompt import build_prompt
 from jarvis.core.history_store import add_history
@@ -15,6 +16,7 @@ def wrong_command(command):
 def main():
     initialize_config()
     initialize_storage()
+    initialize_environment()
     while True:
         prompt = build_prompt()
         raw_input = input(prompt).strip()

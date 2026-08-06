@@ -140,47 +140,77 @@ help_data = {
     "config": {
         "description": "View or modify JARVIS configuration settings.",
         "usage": "config [key] [value]",
+        "arguments": (
+            "<no arguments>      Show all configuration settings\n"
+            "<key>               Show the value of a setting\n"
+            "<key> <value>       Update a setting\n"
+            "reset              Reset all settings to defaults\n"
+            "reset <key>        Reset one setting to its default"
+        ),
         "example": (
             "config\n"
             "config prompt\n"
             "config prompt JARVIS\n"
-            "config history_limit 500"
+            "config history_limit 500\n"
+            "config reset\n"
+            "config reset prompt"
         ),
     },
 
     "env": {
-        "description": "Display all environment variables.",
-        "usage": "env",
-        "example": "env",
-    },
-
-    "get": {
-        "description": "Display the value of an environment variable.",
-        "usage": "get <key>",
-        "example": "get HOME",
-    },
-
-    "set": {
-        "description": "Create or update an environment variable.",
-        "usage": "set <key> <value>",
+        "description": "View or manage environment variables.",
+        "usage": "env [key] [value]",
+        "arguments": (
+            "<no arguments>      Show all environment variables\n"
+            "<key>               Show one environment variable\n"
+            "<key> <value>       Create or update a variable\n"
+            "unset <key>        Remove one variable\n"
+            "reset              Restore default environment variables"
+        ),
         "example": (
-            "set PROJECT JARVIS\n"
-            "set EDITOR nano"
+            "env\n"
+            "env HOME\n"
+            "env USER Jarvis\n"
+            "env PROJECT JARVIS\n"
+            "env unset PROJECT\n"
+            "env reset"
         ),
     },
 
-    "unset": {
-        "description": "Remove an environment variable.",
-        "usage": "unset <key>",
-        "example": (
-            "unset PROJECT\n"
-            "unset EDITOR"
-        ),
-    },
+    # "get": {
+    #     "description": "Display the value of an environment variable.",
+    #     "usage": "get <key>",
+    #     "example": "get HOME",
+    # },
+
+    # "set": {
+    #     "description": "Create or update an environment variable.",
+    #     "usage": "set <key> <value>",
+    #     "example": (
+    #         "set PROJECT JARVIS\n"
+    #         "set EDITOR nano"
+    #     ),
+    # },
+
+    # "unset": {
+    #     "description": "Remove an environment variable.",
+    #     "usage": "unset <key>",
+    #     "example": (
+    #         "unset PROJECT\n"
+    #         "unset EDITOR"
+    #     ),
+    # },
 
     "var": {
         "description": "View or manage session variables.",
         "usage": "var [name] [value]",
+        "arguments": (
+            "<no arguments>      Show all session variables\n"
+            "<name>              Show one variable\n"
+            "<name> <value>      Create or update a variable\n"
+            "unset <name>       Remove one variable\n"
+            "reset              Clear all session variables"
+        ),
         "example": (
             "var\n"
             "var project\n"

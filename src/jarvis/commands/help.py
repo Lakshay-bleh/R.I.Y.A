@@ -1,6 +1,7 @@
 from jarvis.core.help_data import help_data
 from jarvis.core.aliases import aliases
 
+
 def help_menu(args):
     # Show all commands
     if not args:
@@ -28,11 +29,24 @@ def help_menu(args):
     print(f"Command      : {command}")
     print(f"Description  : {info['description']}")
     print(f"Usage        : {info['usage']}")
-    print(f"Example      : {info['example']}")
 
-    # Display aliases
+    # Arguments
+    if "arguments" in info:
+        print("Arguments    :")
+
+        for line in info["arguments"].split("\n"):
+            print(f"               {line}")
+
+    # Examples
+    print("Examples     :")
+
+    for line in info["example"].split("\n"):
+        print(f"               {line}")
+
+    # Aliases
     command_aliases = [
-        alias for alias, real_command in aliases.items()
+        alias
+        for alias, real_command in aliases.items()
         if real_command == command
     ]
 

@@ -79,3 +79,21 @@ def set_config(key, value):
 def get_all_config():
     """Return the complete configuration."""
     return config
+
+def reset_config():
+    """Restore the entire configuration to defaults."""
+
+    config.clear()
+    config.update(DEFAULT_CONFIG)
+    save_config()
+
+
+def reset_key(key):
+    """Restore a single configuration key."""
+
+    if key not in DEFAULT_CONFIG:
+        return False
+
+    config[key] = DEFAULT_CONFIG[key]
+    save_config()
+    return True
