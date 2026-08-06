@@ -1,10 +1,11 @@
 import shlex
 
+from jarvis.core.config import initialize_config
+from jarvis.core.history_store import initialize_storage
+from jarvis.core.prompt import build_prompt
 from jarvis.core.history_store import add_history
 from jarvis.core.registry import commands
 from jarvis.core.aliases import aliases
-from jarvis.core.history_store import initialize_storage
-from jarvis.core.prompt import build_prompt
 
 def wrong_command(command):
     print(f"Unknown command: {command}")
@@ -12,6 +13,7 @@ def wrong_command(command):
 
 
 def main():
+    initialize_config()
     initialize_storage()
     while True:
         prompt = build_prompt()

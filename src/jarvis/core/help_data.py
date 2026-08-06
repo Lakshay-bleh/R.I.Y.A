@@ -137,6 +137,17 @@ help_data = {
         "example": "append notes.txt World",
     },
 
+    "config": {
+        "description": "View or modify JARVIS configuration settings.",
+        "usage": "config [key] [value]",
+        "example": (
+            "config\n"
+            "config prompt\n"
+            "config prompt JARVIS\n"
+            "config history_limit 500"
+        ),
+    },
+    
     "exit": {
         "description": "Exit the JARVIS shell.",
         "usage": "exit",

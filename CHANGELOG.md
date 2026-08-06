@@ -1,3 +1,10 @@
+# v0.2.4
+Config files added (basic)
+updated help for config
+
+# v0.2.3
+Help for all the commands added
+
 # v0.2.2
 Command Aliases
 better prompt

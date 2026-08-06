@@ -1,9 +1,8 @@
 #Backend for history.py
 from pathlib import Path
+from jarvis.core.config import get_config, config
 
 history = []
-MAX_HISTORY = 1000
-
 
 #home path
 home = Path.home()
@@ -15,15 +14,15 @@ history_file = jarvis_dir / "history.txt"
 def load_history():
     """Load history from history.txt into memory."""
     history.clear()
-
+    max_history = get_config("history_limit")
     with history_file.open("r") as file:
         for line in file:
             command = line.strip()
 
             if command:
                 history.append(command)
-    if len(history) > MAX_HISTORY:
-        history[:] = history[-MAX_HISTORY:]
+    if len(history) > max_history:
+        history[:] = history[-max_history:]
 
 
 # Storage function
@@ -45,14 +44,14 @@ def add_history(command):
     """Add a command to memory and persist it."""
 
     command = command.strip()
-
+    max_history = get_config("history_limit")
     if not command:
         return
 
     history.append(command)
 
     # Keep only the latest MAX_HISTORY commands
-    if len(history) > MAX_HISTORY:
+    if len(history) > max_history:
         history.pop(0)
 
         # Rewrite the entire file

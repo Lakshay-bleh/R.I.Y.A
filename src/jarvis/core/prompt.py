@@ -1,9 +1,10 @@
 #GENERATES THE PROMPT STRING
 from pathlib import Path
+from jarvis.core.config import get_config
 
 # Shell name
 def shell_name():
-    return "jarvis"
+    return get_config("prompt")
 
 # Current working dir
 def curr_work_dir():

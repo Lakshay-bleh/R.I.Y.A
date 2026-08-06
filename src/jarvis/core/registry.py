@@ -24,6 +24,8 @@ from jarvis.commands.history import show_history
 from jarvis.commands.time import show_time
 from jarvis.commands.version import get_version
 
+from jarvis.commands.config import config_command
+
 commands = {
     "hello": hello,
     "help": help_menu,
@@ -51,6 +53,8 @@ commands = {
     "write": write,
     "read": read,
     "append": append,
+
+    "config": config_command,
     
     "exit": exit_jarvis,
 }
