@@ -3,12 +3,13 @@ from jarvis.core.history_store import add_history
 from jarvis.core.prompt import build_prompt
 from jarvis.core.parser import parse
 from jarvis.core.executor import execute
+from jarvis.core.terminal import read
 
 def main():
     initialize()
 
     while True:
-        raw_input = input(build_prompt()).strip()
+        raw_input = read(build_prompt()).strip()
 
         if not raw_input:
             continue

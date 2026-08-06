@@ -2,7 +2,7 @@
 from jarvis.core.config import initialize_config
 from jarvis.core.environment import initialize_environment
 from jarvis.core.history_store import initialize_storage
-from jarvis.core.autocomplete import initialize_autocomplete
+# from jarvis.core.autocomplete import initialize_autocomplete
 
 def initialize():
     """
@@ -12,4 +12,4 @@ def initialize():
     initialize_config()
     initialize_storage()
     initialize_environment()
-    initialize_autocomplete()
+    # initialize_autocomplete()
