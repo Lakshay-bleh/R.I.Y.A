@@ -24,3 +24,13 @@ def initialize():
         "jarvis.plugins.examples.calculator.plugin",
         "CalculatorPlugin"
     )
+
+    plugin_loader.load(
+        "jarvis.plugins.examples.system_info.plugin",
+        "SystemInfoPlugin"
+    )
+
+    plugin_loader.load(
+        "jarvis.plugins.examples.random.plugin",
+        "RandomPlugin"
+    )
