@@ -1,3 +1,9 @@
+# v0.3.5
+added Network plugin
+
+# v0.3.4 
+added process and fixed git
+
 # v0.3.3
 added git plugin
 Commands added: git-init
