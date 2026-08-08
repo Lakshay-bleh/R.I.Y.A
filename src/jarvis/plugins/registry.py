@@ -93,13 +93,16 @@ def install(name: str):
 def uninstall(name: str):
     data = load_registry()
 
-    if name not in data["plugins"]:
-        return False, f"Plugin '{name}' is not installed."
-
-    plugin = data["plugins"][name]
+    plugin = data["plugins"].setdefault(
+        name,
+        {
+            "installed": True,
+            "enabled": True,
+        },
+    )
 
     if not plugin.get("installed", True):
-        return False, f"Plugin '{name}' is already uninstalled."
+        return False, f"Plugin '{name}' is not installed."
 
     plugin["installed"] = False
     plugin["enabled"] = False
@@ -107,7 +110,6 @@ def uninstall(name: str):
     save_registry(data)
 
     return True, f"Plugin '{name}' uninstalled."
-
 
 def set_enabled(name: str, enabled: bool):
     data = load_registry()
