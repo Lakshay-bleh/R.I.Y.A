@@ -1,3 +1,6 @@
+# v0.3.8
+added json plugin
+
 # v0.3.7
 added HTTP/API Plugin
 
