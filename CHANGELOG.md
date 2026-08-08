@@ -1,3 +1,6 @@
+# v0.3.0
+implemented calculator plugin using Eval in python
+
 # v0.2.12
 Added support for:
 ;
