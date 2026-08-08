@@ -1,0 +1,435 @@
+.FFFFFFFFFFFFFFF.                                                        [100%]
+=================================== FAILURES ===================================
+_____________________________ test_plugin_install ______________________________
+
+    def test_plugin_install():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+    
+        success, message = loader.install("weather")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:76: AssertionError
+______________________________ test_plugin_enable ______________________________
+
+    def test_plugin_enable():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+    
+        success, _ = loader.install("weather")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:92: AssertionError
+_____________________________ test_plugin_disable ______________________________
+
+    def test_plugin_disable():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+    
+        success, _ = loader.install("weather")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:120: AssertionError
+________________________ test_disable_removes_commands _________________________
+
+    def test_disable_removes_commands():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+    
+        success, _ = loader.install("weather")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:140: AssertionError
+___________________ test_enable_does_not_duplicate_commands ____________________
+
+    def test_enable_does_not_duplicate_commands():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+    
+        success, _ = loader.install("weather")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:163: AssertionError
+____________________________ test_plugin_uninstall _____________________________
+
+    def test_plugin_uninstall():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+    
+        success, _ = loader.install("weather")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:191: AssertionError
+_______________________ test_uninstall_removes_commands ________________________
+
+    def test_uninstall_removes_commands():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+    
+        success, _ = loader.install("weather")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:212: AssertionError
+_______________________ test_dependency_blocks_uninstall _______________________
+
+    def test_dependency_blocks_uninstall():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+        cleanup_plugin("http")
+    
+        success, _ = loader.install("http")
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:235: AssertionError
+_________________________ test_dependency_auto_install _________________________
+
+    def test_dependency_auto_install():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+        cleanup_plugin("http")
+    
+        success, _ = loader.install("weather")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:259: AssertionError
+_________________________ test_dependency_is_recorded __________________________
+
+    def test_dependency_is_recorded():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+        cleanup_plugin("http")
+    
+        success, _ = loader.install("weather")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:278: AssertionError
+___________________________ test_circular_dependency ___________________________
+
+    def test_circular_dependency():
+    
+        loader = PluginLoader()
+    
+        class PluginA(Plugin):
+    
+            @property
+            def name(self):
+                return "test-a"
+    
+            @property
+            def version(self):
+                return "1.0.0"
+    
+            @property
+            def description(self):
+                return "Test A"
+    
+            @property
+            def dependencies(self):
+                return ["test-b"]
+    
+            def setup(self, context):
+                pass
+    
+        class PluginB(Plugin):
+    
+            @property
+            def name(self):
+                return "test-b"
+    
+            @property
+            def version(self):
+                return "1.0.0"
+    
+            @property
+            def description(self):
+                return "Test B"
+    
+            @property
+            def dependencies(self):
+                return ["test-a"]
+    
+            def setup(self, context):
+                pass
+    
+        loader.context.available_plugins = {
+            "test-a": PluginA,
+            "test-b": PluginB,
+        }
+    
+        success, message = loader.install("test-a")
+    
+        assert success is False
+>       assert "Circular dependency" in message
+E       assert 'Circular dependency' in "Plugin 'test-a' is already installed."
+
+tests/plugins/test_lifecycle.py:343: AssertionError
+___________________________ test_missing_dependency ____________________________
+
+    def test_missing_dependency():
+    
+        loader = PluginLoader()
+    
+        class BrokenPlugin(Plugin):
+    
+            @property
+            def name(self):
+                return "broken"
+    
+            @property
+            def version(self):
+                return "1.0.0"
+    
+            @property
+            def description(self):
+                return "Broken plugin"
+    
+            @property
+            def dependencies(self):
+                return ["does-not-exist"]
+    
+            def setup(self, context):
+                pass
+    
+        loader.context.available_plugins = {
+            "broken": BrokenPlugin,
+        }
+    
+        success, message = loader.install("broken")
+    
+        assert success is False
+>       assert "does-not-exist" in message
+E       assert 'does-not-exist' in "Plugin 'broken' is already installed."
+
+tests/plugins/test_lifecycle.py:382: AssertionError
+___________________________ test_update_when_current ___________________________
+
+    def test_update_when_current():
+    
+        loader = make_loader()
+    
+        cleanup_plugin("weather")
+    
+        success, _ = loader.install("weather")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:397: AssertionError
+_____________________________ test_update_success ______________________________
+
+    def test_update_success():
+    
+        loader = PluginLoader()
+    
+        class OldPlugin(Plugin):
+    
+            @property
+            def name(self):
+                return "test-update"
+    
+            @property
+            def version(self):
+                return "1.0.0"
+    
+            @property
+            def description(self):
+                return "Old plugin"
+    
+            def setup(self, context):
+                context.register_command(
+                    Command(
+                        name="test-update-command",
+                        description="Test",
+                        usage="test-update-command",
+                        handler=lambda args: "ok",
+                    )
+                )
+    
+        class NewPlugin(Plugin):
+    
+            @property
+            def name(self):
+                return "test-update"
+    
+            @property
+            def version(self):
+                return "2.0.0"
+    
+            @property
+            def description(self):
+                return "New plugin"
+    
+            def setup(self, context):
+                context.register_command(
+                    Command(
+                        name="test-update-command",
+                        description="Test",
+                        usage="test-update-command",
+                        handler=lambda args: "new",
+                    )
+                )
+    
+        loader.context.available_plugins = {
+            "test-update": NewPlugin,
+        }
+    
+        registry = load_registry()
+    
+        registry["plugins"]["test-update"] = {
+            "version": "1.0.0",
+            "installed": True,
+            "enabled": True,
+        }
+    
+        save_registry(registry)
+    
+        old_plugin = OldPlugin()
+    
+        old_plugin.setup(loader.context)
+    
+        loader.plugins["test-update"] = old_plugin
+    
+        success, _ = loader.update("test-update")
+    
+>       assert success is True
+E       assert False is True
+
+tests/plugins/test_lifecycle.py:483: AssertionError
+_____________________________ test_update_rollback _____________________________
+
+    def test_update_rollback():
+    
+        loader = PluginLoader()
+    
+        class OldPlugin(Plugin):
+    
+            @property
+            def name(self):
+                return "test-rollback"
+    
+            @property
+            def version(self):
+                return "1.0.0"
+    
+            @property
+            def description(self):
+                return "Old plugin"
+    
+            def setup(self, context):
+                context.register_command(
+                    Command(
+                        name="rollback-command",
+                        description="Test",
+                        usage="rollback-command",
+                        handler=lambda args: "old",
+                    )
+                )
+    
+            def shutdown(self):
+                pass
+    
+        class BrokenNewPlugin(Plugin):
+    
+            @property
+            def name(self):
+                return "test-rollback"
+    
+            @property
+            def version(self):
+                return "2.0.0"
+    
+            @property
+            def description(self):
+                return "Broken new plugin"
+    
+            def setup(self, context):
+                raise RuntimeError(
+                    "TEST UPDATE FAILURE"
+                )
+    
+        loader.context.available_plugins = {
+            "test-rollback": BrokenNewPlugin,
+        }
+    
+        registry = load_registry()
+    
+        registry["plugins"]["test-rollback"] = {
+            "version": "1.0.0",
+            "installed": True,
+            "enabled": True,
+        }
+    
+        save_registry(registry)
+    
+        old_plugin = OldPlugin()
+    
+        old_plugin.setup(loader.context)
+    
+        loader.plugins["test-rollback"] = old_plugin
+    
+        success, message = loader.update(
+            "test-rollback"
+        )
+    
+        assert success is False
+    
+>       assert "Rolled back" in message
+E       assert 'Rolled back' in "Plugin 'test-rollback' update failed: TEST UPDATE FAILURE. Rollback failed: Command 'rollback-command' is already registered."
+
+tests/plugins/test_lifecycle.py:571: AssertionError
+=========================== short test summary info ============================
+FAILED tests/plugins/test_lifecycle.py::test_plugin_install - assert False is...
+FAILED tests/plugins/test_lifecycle.py::test_plugin_enable - assert False is ...
+FAILED tests/plugins/test_lifecycle.py::test_plugin_disable - assert False is...
+FAILED tests/plugins/test_lifecycle.py::test_disable_removes_commands - asser...
+FAILED tests/plugins/test_lifecycle.py::test_enable_does_not_duplicate_commands
+FAILED tests/plugins/test_lifecycle.py::test_plugin_uninstall - assert False ...
+FAILED tests/plugins/test_lifecycle.py::test_uninstall_removes_commands - ass...
+FAILED tests/plugins/test_lifecycle.py::test_dependency_blocks_uninstall - as...
+FAILED tests/plugins/test_lifecycle.py::test_dependency_auto_install - assert...
+FAILED tests/plugins/test_lifecycle.py::test_dependency_is_recorded - assert ...
+FAILED tests/plugins/test_lifecycle.py::test_circular_dependency - assert 'Ci...
+FAILED tests/plugins/test_lifecycle.py::test_missing_dependency - assert 'doe...
+FAILED tests/plugins/test_lifecycle.py::test_update_when_current - assert Fal...
+FAILED tests/plugins/test_lifecycle.py::test_update_success - assert False is...
+FAILED tests/plugins/test_lifecycle.py::test_update_rollback - assert 'Rolled...
+15 failed, 2 passed in 0.23s

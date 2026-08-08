@@ -21,15 +21,6 @@ def ensure_registry():
             encoding="utf-8",
         )
 
-def get_installed_version(name: str):
-    data = load_registry()
-
-    plugin = data["plugins"].get(name)
-
-    if plugin is None:
-        return None
-
-    return plugin.get("version")
 
 def load_registry():
     ensure_registry()
@@ -57,15 +48,31 @@ def save_registry(data):
         )
 
 
-def is_installed(name: str) -> bool:
+def get_installed_version(name: str):
     data = load_registry()
 
-    return data["plugins"].get(
-        name,
-        {}
-    ).get(
+    plugin = data["plugins"].get(name)
+
+    if plugin is None:
+        return None
+
+    return plugin.get("version")
+
+
+def is_installed(name: str) -> bool:
+    registry = load_registry()
+
+    plugin = registry.get(
+        "plugins",
+        {},
+    ).get(name)
+
+    if plugin is None:
+        return False
+
+    return plugin.get(
         "installed",
-        True,
+        False,
     )
 
 
@@ -75,21 +82,30 @@ def is_enabled(name: str) -> bool:
     plugin = data["plugins"].get(name)
 
     if plugin is None:
-        return True
+        return False
 
-    return plugin.get("enabled", True)
+    return plugin.get(
+        "enabled",
+        False,
+    )
 
 
 def install(name: str, version: str):
     data = load_registry()
 
-    plugin = data["plugins"].setdefault(
-        name,
-        {},
-    )
+    plugin = data["plugins"].get(name)
 
-    if plugin.get("installed", False):
-        return False, f"Plugin '{name}' is already installed."
+    if plugin is not None and plugin.get(
+        "installed",
+        False,
+    ):
+        return False, (
+            f"Plugin '{name}' is already installed."
+        )
+
+    if plugin is None:
+        plugin = {}
+        data["plugins"][name] = plugin
 
     plugin["installed"] = True
     plugin["enabled"] = True
@@ -97,53 +113,84 @@ def install(name: str, version: str):
 
     save_registry(data)
 
-    return True, f"Plugin '{name}' installed."
+    return True, (
+        f"Plugin '{name}' installed."
+    )
 
 
 def uninstall(name: str):
     data = load_registry()
 
-    plugin = data["plugins"].setdefault(
-        name,
-        {
-            "installed": True,
-            "enabled": True,
-        },
-    )
+    plugin = data["plugins"].get(name)
 
-    if not plugin.get("installed", True):
-        return False, f"Plugin '{name}' is not installed."
+    if plugin is None:
+        return False, (
+            f"Plugin '{name}' is not installed."
+        )
+
+    if not plugin.get(
+        "installed",
+        False,
+    ):
+        return False, (
+            f"Plugin '{name}' is not installed."
+        )
 
     plugin["installed"] = False
     plugin["enabled"] = False
 
     save_registry(data)
 
-    return True, f"Plugin '{name}' uninstalled."
-
-def set_enabled(name: str, enabled: bool):
-    data = load_registry()
-
-    plugin = data["plugins"].setdefault(
-        name,
-        {},
+    return True, (
+        f"Plugin '{name}' uninstalled."
     )
 
-    plugin["enabled"] = enabled
 
-    save_registry(data)
-
-def update_version(name: str, version: str):
-
+def set_enabled(name: str, enabled: bool):
     data = load_registry()
 
     plugin = data["plugins"].get(name)
 
     if plugin is None:
-        return False, f"Plugin '{name}' is not installed."
+        return False, (
+            f"Plugin '{name}' is not installed."
+        )
 
-    if not plugin.get("installed", False):
-        return False, f"Plugin '{name}' is not installed."
+    if not plugin.get(
+        "installed",
+        False,
+    ):
+        return False, (
+            f"Plugin '{name}' is not installed."
+        )
+
+    plugin["enabled"] = enabled
+
+    save_registry(data)
+
+    return True, (
+        f"Plugin '{name}' "
+        f"{'enabled' if enabled else 'disabled'}."
+    )
+
+
+def update_version(name: str, version: str):
+    data = load_registry()
+
+    plugin = data["plugins"].get(name)
+
+    if plugin is None:
+        return False, (
+            f"Plugin '{name}' is not installed."
+        )
+
+    if not plugin.get(
+        "installed",
+        False,
+    ):
+        return False, (
+            f"Plugin '{name}' is not installed."
+        )
 
     plugin["version"] = version
 
@@ -153,17 +200,29 @@ def update_version(name: str, version: str):
         f"Plugin '{name}' updated to v{version}."
     )
 
-def set_installed_version(name: str, version: str):
 
+def set_installed_version(name: str, version: str):
     data = load_registry()
 
     plugin = data["plugins"].get(name)
 
     if plugin is None:
-        return False, f"Plugin '{name}' is not installed."
+        return False, (
+            f"Plugin '{name}' is not installed."
+        )
+
+    if not plugin.get(
+        "installed",
+        False,
+    ):
+        return False, (
+            f"Plugin '{name}' is not installed."
+        )
 
     plugin["version"] = version
 
     save_registry(data)
 
-    return True, f"Plugin '{name}' rolled back to v{version}."
+    return True, (
+        f"Plugin '{name}' rolled back to v{version}."
+    )
