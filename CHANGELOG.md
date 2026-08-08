@@ -1,3 +1,6 @@
+# v0.3.33
+track plugin command ownership
+
 # v0.3.22
 better error handling and cleanup
 plugin lifecycle & dependency tests

@@ -9,6 +9,7 @@ class Command:
     description: str
     usage: str
     handler: Callable
+    plugin: object = None
 
 
 class PluginContext:
@@ -36,7 +37,14 @@ class PluginContext:
 
         self.loader = loader
 
-    def register_command(self, command: Command):
+        # Track which plugin owns each command.
+        self.command_owners = {}
+
+    def register_command(
+        self,
+        command: Command,
+        plugin=None,
+    ):
 
         if command.name in self.commands:
             raise ValueError(
@@ -45,9 +53,41 @@ class PluginContext:
 
         self.commands[command.name] = command.handler
 
+        owner = plugin
+
+        if owner is None:
+            owner = getattr(
+                command.handler,
+                "__self__",
+                None,
+            )
+
+        self.command_owners[command.name] = owner
+
     def unregister_command(self, name: str):
 
         self.commands.pop(name, None)
+        self.command_owners.pop(name, None)
+
+    def unregister_plugin_commands(self, plugin):
+
+        commands_to_remove = []
+
+        for command_name, owner in (
+            self.command_owners.items()
+        ):
+
+            if owner is plugin:
+                commands_to_remove.append(
+                    command_name
+                )
+
+        for command_name in commands_to_remove:
+            self.unregister_command(
+                command_name
+            )
+
+        return commands_to_remove
 
 
 class Plugin(ABC):
@@ -78,32 +118,69 @@ class Plugin(ABC):
     def shutdown(self):
         pass
 
+
 def validate_plugin(plugin):
+
     errors = []
 
-    if not isinstance(plugin.name, str) or not plugin.name:
-        errors.append("Plugin name must be a non-empty string.")
+    if not isinstance(
+        plugin.name,
+        str,
+    ) or not plugin.name:
 
-    if not isinstance(plugin.version, str) or not plugin.version:
-        errors.append("Plugin version must be a non-empty string.")
+        errors.append(
+            "Plugin name must be a non-empty string."
+        )
 
-    if not isinstance(plugin.description, str):
-        errors.append("Plugin description must be a string.")
+    if not isinstance(
+        plugin.version,
+        str,
+    ) or not plugin.version:
 
-    if not isinstance(plugin.dependencies, list):
-        errors.append("Plugin dependencies must be a list.")
+        errors.append(
+            "Plugin version must be a non-empty string."
+        )
+
+    if not isinstance(
+        plugin.description,
+        str,
+    ):
+
+        errors.append(
+            "Plugin description must be a string."
+        )
+
+    if not isinstance(
+        plugin.dependencies,
+        list,
+    ):
+
+        errors.append(
+            "Plugin dependencies must be a list."
+        )
 
     for dependency in plugin.dependencies:
-        if not isinstance(dependency, str) or not dependency:
+
+        if (
+            not isinstance(dependency, str)
+            or not dependency
+        ):
+
             errors.append(
                 "Plugin dependencies must contain "
                 "non-empty strings."
             )
 
     if not callable(plugin.setup):
-        errors.append("Plugin must implement setup().")
+
+        errors.append(
+            "Plugin must implement setup()."
+        )
 
     if not callable(plugin.shutdown):
-        errors.append("Plugin must implement shutdown().")
+
+        errors.append(
+            "Plugin must implement shutdown()."
+        )
 
     return errors
