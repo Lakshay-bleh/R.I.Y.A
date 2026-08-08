@@ -1,3 +1,6 @@
+# v0.3.15
+added error handling for plugins
+
 # v0.3.14
 Fixed and added find depenedencies
 
