@@ -667,26 +667,7 @@ class PluginLoader:
                     f"shutdown: {e}"
                 )
 
-            commands_to_remove = []
-
-            for command_name, handler in (
-                self.context.commands.items()
-            ):
-
-                if getattr(
-                    handler,
-                    "__self__",
-                    None,
-                ) is plugin:
-
-                    commands_to_remove.append(
-                        command_name
-                    )
-
-            for command_name in commands_to_remove:
-                self.context.unregister_command(
-                    command_name
-                )
+            self.context.unregister_plugin_commands(plugin)
 
             self.plugins.pop(name, None)
 
@@ -703,15 +684,7 @@ class PluginLoader:
 
     def _remove_plugin_commands(self, plugin):
 
-        commands_to_remove = []
-
-        for command_name, handler in self.context.commands.items():
-
-            if getattr(handler, "__self__", None) is plugin:
-                commands_to_remove.append(command_name)
-
-        for command_name in commands_to_remove:
-            self.context.unregister_command(command_name)
+        self.context.unregister_plugin_commands(plugin)
 
     def _shutdown_plugin(self, plugin):
 
