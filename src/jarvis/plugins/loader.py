@@ -438,7 +438,7 @@ class PluginLoader:
             return False, (
                 f"Plugin '{name}' failed to uninstall: {e}"
             )
-
+        
     def update(self, name: str):
 
         plugin_class = self.context.available_plugins.get(name)
@@ -459,6 +459,10 @@ class PluginLoader:
                 f"Plugin '{name}' has no recorded version."
             )
 
+        # -----------------------------------------
+        # Version check
+        # -----------------------------------------
+
         try:
             from packaging.version import Version
 
@@ -469,34 +473,42 @@ class PluginLoader:
                 )
 
         except Exception:
+
             if current_version == installed_version:
                 return False, (
                     f"Plugin '{name}' is already up to date "
                     f"(v{installed_version})."
                 )
 
-        was_enabled = is_enabled(name)
+        # -----------------------------------------
+        # Dependency check
+        # -----------------------------------------
 
-        # Remove currently loaded plugin
-        loaded_plugin = self.plugins.get(name)
+        ok, missing = check_dependencies(plugin)
 
-        if loaded_plugin is not None:
+        if not ok:
 
-            loaded_plugin.shutdown()
+            for dependency in missing:
 
-            commands_to_remove = []
+                print(
+                    f"Installing dependency "
+                    f"'{dependency}'..."
+                )
 
-            for command_name, handler in self.context.commands.items():
+                success, message = self.install(
+                    dependency
+                )
 
-                if getattr(handler, "__self__", None) is loaded_plugin:
-                    commands_to_remove.append(command_name)
+                if not success:
+                    return False, (
+                        f"Cannot update '{name}'. "
+                        f"Dependency '{dependency}' "
+                        f"failed: {message}"
+                    )
+        # -----------------------------------------
+        # Update
+        # -----------------------------------------
 
-            for command_name in commands_to_remove:
-                self.context.unregister_command(command_name)
-
-            self.plugins.pop(name, None)
-
-        # Update registry version
         success, message = update_version(
             name,
             current_version,
@@ -504,23 +516,6 @@ class PluginLoader:
 
         if not success:
             return False, message
-
-        # Restore plugin
-        if was_enabled:
-
-            try:
-                plugin.setup(self.context)
-                self.plugins[name] = plugin
-                set_enabled(name, True)
-
-            except Exception as e:
-
-                set_enabled(name, False)
-
-                return False, (
-                    f"Plugin '{name}' updated but failed "
-                    f"to reload: {e}"
-                )
 
         return True, (
             f"Plugin '{name}' updated "

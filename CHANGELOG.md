@@ -1,3 +1,6 @@
+# v0.3.20
+Update dependency safety
+
 # v0.3.19
 centralize plugin dependency installation
 finished plugin version tracking
