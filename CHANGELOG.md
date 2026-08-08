@@ -1,9 +1,9 @@
-# v0.3.34
+# v0.3.24
 plugin command loading tests done
 All tests done 
 v0.3 completed
 
-# v0.3.33
+# v0.3.23
 track plugin command ownership
 
 # v0.3.22
