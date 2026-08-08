@@ -19,7 +19,7 @@ GitHub always serves artifacts as a `.zip`, so unzip it first.
 | Linux | `JARVIS-linux` | `chmod +x JARVIS-linux && ./JARVIS-linux` |
 | macOS | `JARVIS-macos` | `chmod +x JARVIS-macos && ./JARVIS-macos` |
 
-Tagged releases (`git tag v1.0.0 && git push --tags`) additionally attach these
+Tagged releases (`git tag v0.3.2 && git push --tags`) additionally attach these
 binaries to a GitHub Release.
 
 > On macOS the binary is unsigned, so Gatekeeper will block the first launch.

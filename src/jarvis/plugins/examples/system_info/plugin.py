@@ -13,7 +13,7 @@ class SystemInfoPlugin(Plugin):
 
     @property
     def version(self) -> str:
-        return "1.0.0"
+        return "0.3.2"
 
     @property
     def description(self) -> str:
