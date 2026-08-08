@@ -9,7 +9,7 @@ from jarvis.plugins.registry import (
     load_registry,
     save_registry,
 )
-
+from jarvis.core.registry import commands
 
 # ============================================================
 # Helpers
@@ -30,7 +30,15 @@ def cleanup_plugin(name):
 
 @pytest.fixture(autouse=True)
 def cleanup_test_plugins():
+
+    original_commands = commands.copy()
+
     yield
+
+    # Restore the command registry exactly as it was
+    # before the test.
+    commands.clear()
+    commands.update(original_commands)
 
     registry = load_registry()
 
@@ -46,7 +54,6 @@ def cleanup_test_plugins():
         registry["plugins"].pop(name, None)
 
     save_registry(registry)
-
 # ============================================================
 # Discovery
 # ============================================================
@@ -586,7 +593,7 @@ def test_update_rollback():
         loader.plugins["test-rollback"]
         is old_plugin
     )
-
+    loader.context.unregister_plugin_commands(old_plugin)
 
 # ============================================================
 # Validation
