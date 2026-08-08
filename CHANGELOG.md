@@ -1,3 +1,8 @@
+
+
+# v0.3.10 
+added package manager plugin
+
 # v0.3.9 
 added Docker plugin
 
