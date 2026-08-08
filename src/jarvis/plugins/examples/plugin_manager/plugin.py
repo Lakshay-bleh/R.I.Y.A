@@ -1,5 +1,6 @@
 from jarvis.plugins.api import Plugin, PluginContext, Command
 
+from jarvis.plugins.dependencies import check_dependencies, find_dependents
 from jarvis.plugins.registry import (
     is_enabled,
     is_installed,
@@ -76,12 +77,14 @@ class PluginManagerPlugin(Plugin):
 
         for name in sorted(self.context.available_plugins):
 
-            if is_enabled(name):
+            if not is_installed(name):
+                status = "uninstalled"
+            elif is_enabled(name):
                 status = "enabled"
             else:
                 status = "disabled"
 
-            print(f"{status:10} {name}")
+            print(f"{status:12} {name}")
 
     def plugin_enable(self, args):
 
@@ -161,7 +164,9 @@ class PluginManagerPlugin(Plugin):
 
         name = args[0]
 
-        if name not in self.context.available_plugins:
+        plugin_class = self.context.available_plugins.get(name)
+
+        if plugin_class is None:
             print(f"Plugin '{name}' not found.")
             return
 
@@ -169,16 +174,27 @@ class PluginManagerPlugin(Plugin):
             print(f"Plugin '{name}' is already installed.")
             return
 
+        # Create plugin instance to inspect dependencies
+        plugin = plugin_class()
+
+        # Check dependencies before installing
+        ok, missing = check_dependencies(plugin)
+
+        if not ok:
+            print(
+                f"Cannot install '{name}'. "
+                f"Missing dependencies: {', '.join(missing)}"
+            )
+            return
+
+        # Install plugin
         success, message = install(name)
 
         if not success:
             print(message)
             return
 
-        plugin_class = self.context.available_plugins[name]
-
-        plugin = plugin_class()
-
+        # Load plugin immediately
         plugin.setup(self.context)
 
         self.context.plugins[name] = plugin
@@ -202,17 +218,32 @@ class PluginManagerPlugin(Plugin):
             print(f"Plugin '{name}' is already uninstalled.")
             return
 
-        # If currently loaded, unload it first
+        dependents = find_dependents(
+            name,
+            self.context.available_plugins,
+        )
+
+        if dependents:
+            print(
+                f"Cannot uninstall '{name}'. "
+                f"Required by: {', '.join(dependents)}"
+            )
+            return
+
+        success, message = uninstall(name)
+
+        if not success:
+            print(message)
+            return
+
         plugin = self.context.plugins.get(name)
 
         if plugin is not None:
-
             plugin.shutdown()
 
             commands_to_remove = []
 
             for command_name, handler in self.context.commands.items():
-
                 if getattr(handler, "__self__", None) is plugin:
                     commands_to_remove.append(command_name)
 
@@ -220,7 +251,5 @@ class PluginManagerPlugin(Plugin):
                 self.context.unregister_command(command_name)
 
             self.context.plugins.pop(name, None)
-
-        success, message = uninstall(name)
 
         print(message)

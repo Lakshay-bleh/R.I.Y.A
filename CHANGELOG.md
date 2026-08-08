@@ -1,3 +1,9 @@
+# v0.3.14
+Fixed and added find depenedencies
+
+# v0.3.13
+added dependency api and checking
+
 # v0.3.12
 added plugin manager 
 
