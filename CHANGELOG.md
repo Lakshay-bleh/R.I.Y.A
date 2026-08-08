@@ -1,4 +1,6 @@
-
+# v0.3.11
+added workspace as plugin for our project
+configured CLI prompt again
 
 # v0.3.10 
 added package manager plugin

@@ -167,3 +167,14 @@ class JsonPlugin(Plugin):
                 " ".join(args[2:]),
             )
         )
+
+    # ==========================================================
+    # Exit current
+    # ==========================================================
+    def clear_current():
+        if not STATE_FILE.exists():
+            return False, "No active workspace."
+
+        STATE_FILE.unlink()
+
+        return True, "Workspace closed."

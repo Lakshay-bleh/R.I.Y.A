@@ -15,8 +15,10 @@ class PluginContext:
 
     def __init__(self, commands):
         self.commands = commands
+        self.active_workspace = None
 
     def register_command(self, command: Command):
+
         if command.name in self.commands:
             raise ValueError(
                 f"Command '{command.name}' is already registered."
@@ -27,8 +29,12 @@ class PluginContext:
     def unregister_command(self, name: str):
         self.commands.pop(name, None)
 
-        
-# Abstract Plugin class
+    def set_workspace(self, workspace):
+        self.active_workspace = workspace
+
+    def clear_workspace(self):
+        self.active_workspace = None
+
 
 class Plugin(ABC):
 
