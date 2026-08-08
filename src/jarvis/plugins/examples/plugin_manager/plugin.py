@@ -67,6 +67,14 @@ class PluginManagerPlugin(Plugin):
                 handler=self.plugin_enable,
             )
         )
+        context.register_command(
+            Command(
+                name="plugin-info",
+                description="Show detailed information about a JARVIS plugin.",
+                usage="plugin-info <name>",
+                handler=self.plugin_info,
+            )
+        )
 
     def plugin_list(self, args):
 
@@ -147,3 +155,39 @@ class PluginManagerPlugin(Plugin):
         success, message = self.loader.uninstall(name)
 
         print(message)
+
+    def plugin_info(self, args):
+
+        if not args:
+            print("Usage: plugin-info <name>")
+            return
+
+        name = args[0]
+
+        plugin_class = self.context.available_plugins.get(name)
+
+        if plugin_class is None:
+            print(f"Plugin '{name}' not found.")
+            return
+
+        plugin = plugin_class()
+
+        if not is_installed(name):
+            status = "uninstalled"
+        elif is_enabled(name):
+            status = "enabled"
+        else:
+            status = "disabled"
+
+        dependencies = plugin.dependencies
+
+        if dependencies:
+            dependency_text = ", ".join(dependencies)
+        else:
+            dependency_text = "None"
+
+        print(f"Name:         {plugin.name}")
+        print(f"Version:      {plugin.version}")
+        print(f"Description:  {plugin.description}")
+        print(f"Status:       {status}")
+        print(f"Dependencies: {dependency_text}")
