@@ -44,10 +44,7 @@ class PluginContext:
 
     def unregister_command(self, name: str):
 
-        self.commands.pop(
-            name,
-            None,
-        )
+        self.commands.pop(name, None)
 
 
 class Plugin(ABC):
@@ -61,6 +58,10 @@ class Plugin(ABC):
     @abstractmethod
     def version(self) -> str:
         pass
+
+    @property
+    def dependencies(self) -> list[str]:
+        return []
 
     @property
     @abstractmethod
