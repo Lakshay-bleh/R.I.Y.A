@@ -1,3 +1,57 @@
+# v0.3.3
+added git plugin
+Commands added: git-init
+git-clone
+git-status
+git-status-short
+git-log
+git-log-all
+git-show
+git-diff
+git-diff-cached
+git-remote
+
+git-branch
+git-branch-all
+git-branch-create
+git-branch-delete
+git-checkout
+git-switch
+git-switch-create
+
+git-add
+git-add-all
+git-restore
+git-restore-staged
+
+git-commit
+git-commit-amend
+
+git-fetch
+git-pull
+git-push
+git-push-upstream
+
+git-merge
+git-merge-abort
+git-rebase
+git-rebase-abort
+
+git-stash
+git-stash-pop
+git-stash-list
+git-stash-drop
+
+git-tag
+git-tag-create
+git-tag-delete
+
+git-config
+git-reset
+git-reset-hard
+git-clean-preview
+git-reflog
+
 # v0.3.2
 implemented youtube music
 added plugin and chromium for it
