@@ -115,7 +115,11 @@ def execute_command(node):
         return wrong_command(node.command)
 
     try:
-        command(node.args)
+        result = command(node.args)
+
+        if result is not None:
+            print(result)
+
         return True
 
     except Exception as e:

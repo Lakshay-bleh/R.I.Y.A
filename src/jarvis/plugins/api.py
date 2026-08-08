@@ -1,0 +1,55 @@
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from typing import Callable
+
+
+@dataclass
+class Command:
+    name: str
+    description: str
+    usage: str
+    handler: Callable
+
+
+class PluginContext:
+
+    def __init__(self, commands):
+        self.commands = commands
+
+    def register_command(self, command: Command):
+        if command.name in self.commands:
+            raise ValueError(
+                f"Command '{command.name}' is already registered."
+            )
+
+        self.commands[command.name] = command.handler
+
+    def unregister_command(self, name: str):
+        self.commands.pop(name, None)
+
+        
+# Abstract Plugin class
+
+class Plugin(ABC):
+
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        pass
+
+    @property
+    @abstractmethod
+    def version(self) -> str:
+        pass
+
+    @property
+    @abstractmethod
+    def description(self) -> str:
+        pass
+
+    @abstractmethod
+    def setup(self, context: PluginContext):
+        pass
+
+    def shutdown(self):
+        pass

@@ -200,6 +200,26 @@ class Parser:
             args.append(self.current().value)
             self.advance()
 
+        # Calculator expressions may contain shell grouping tokens.
+        if command == "calc":
+            while self.match(TokenType.LPAREN):
+                args.append(self.current().value)
+                self.advance()
+
+                while not self.match(TokenType.RPAREN):
+                    if self.match(TokenType.EOF):
+                        raise SyntaxError("Unclosed '(' in calculator expression")
+
+                    args.append(self.current().value)
+                    self.advance()
+
+                args.append(self.current().value)
+                self.advance()
+
+                while self.match(TokenType.WORD):
+                    args.append(self.current().value)
+                    self.advance()
+
         node = CommandNode(
             command=command,
             args=args,
