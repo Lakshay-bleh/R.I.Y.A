@@ -66,3 +66,5 @@ class WeatherPlugin(Plugin):
     @property
     def dependencies(self) -> list[str]:
         return ["http"]
+
+    
