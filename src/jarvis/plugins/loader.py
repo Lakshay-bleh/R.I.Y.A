@@ -1,7 +1,7 @@
 import importlib
 import traceback
 
-from jarvis.plugins.api import Plugin, PluginContext
+from jarvis.plugins.api import Plugin, PluginContext, validate_plugin
 from jarvis.core.registry import commands
 from jarvis.plugins.discovery import discover_plugins
 from jarvis.plugins.registry import (
@@ -78,11 +78,30 @@ class PluginLoader:
 
             try:
                 plugin = plugin_class()
+                
+                errors = validate_plugin(plugin)
+
+                if errors:
+                    raise ValueError(
+                        f"Plugin validation failed: {', '.join(errors)}"
+                    )
 
                 if not isinstance(plugin, Plugin):
                     continue
 
-                # Register every discovered plugin as available
+                errors = validate_plugin(plugin)
+
+                if errors:
+                    print(
+                        f"Plugin '{plugin_class.__name__}' "
+                        "failed validation:"
+                    )
+
+                    for error in errors:
+                        print(f"  - {error}")
+
+                    continue
+
                 self.context.available_plugins[plugin.name] = plugin_class
 
                 if plugin.name in self.plugins:

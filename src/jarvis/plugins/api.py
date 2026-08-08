@@ -74,3 +74,33 @@ class Plugin(ABC):
 
     def shutdown(self):
         pass
+
+def validate_plugin(plugin):
+    errors = []
+
+    if not isinstance(plugin.name, str) or not plugin.name:
+        errors.append("Plugin name must be a non-empty string.")
+
+    if not isinstance(plugin.version, str) or not plugin.version:
+        errors.append("Plugin version must be a non-empty string.")
+
+    if not isinstance(plugin.description, str):
+        errors.append("Plugin description must be a string.")
+
+    if not isinstance(plugin.dependencies, list):
+        errors.append("Plugin dependencies must be a list.")
+
+    for dependency in plugin.dependencies:
+        if not isinstance(dependency, str) or not dependency:
+            errors.append(
+                "Plugin dependencies must contain "
+                "non-empty strings."
+            )
+
+    if not callable(plugin.setup):
+        errors.append("Plugin must implement setup().")
+
+    if not callable(plugin.shutdown):
+        errors.append("Plugin must implement shutdown().")
+
+    return errors
