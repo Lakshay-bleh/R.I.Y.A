@@ -18,6 +18,7 @@ class PluginContext:
         commands,
         plugins=None,
         available_plugins=None,
+        loader=None,
     ):
         self.commands = commands
 
@@ -32,6 +33,8 @@ class PluginContext:
             if available_plugins is not None
             else {}
         )
+
+        self.loader = loader
 
     def register_command(self, command: Command):
 
