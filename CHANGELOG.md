@@ -1,3 +1,9 @@
+# v0.3.17
+Automatic dependecny installation
+fixed plugin lifecycle refactor
+dependency cycle detection
+improved plugin-list output
+
 # v0.3.16
 API Hardening done
 
