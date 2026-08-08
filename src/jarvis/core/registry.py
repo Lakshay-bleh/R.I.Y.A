@@ -23,6 +23,7 @@ from jarvis.commands.exit import exit_jarvis
 from jarvis.commands.history import show_history
 from jarvis.commands.time import show_time
 from jarvis.commands.version import get_version
+from jarvis.commands.note import note_command
 
 from jarvis.commands.config import config_command
 from jarvis.commands.env import environment_commands
@@ -59,6 +60,8 @@ commands = {
     "config": config_command,
     "env": environment_commands, 
     "var": var_command,
+
+    "note": note_command,
 
     "exit": exit_jarvis,
 }

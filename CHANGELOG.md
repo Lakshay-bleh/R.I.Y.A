@@ -1,3 +1,12 @@
+# v0.3.2
+implemented youtube music
+added plugin and chromium for it
+added notes plugin
+
+# v0.3.1 
+impemented weather, sys info, random plugins 
+also made a common file
+
 # v0.3.0
 implemented calculator plugin using Eval in python
 

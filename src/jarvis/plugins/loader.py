@@ -2,6 +2,7 @@ import importlib
 
 from jarvis.plugins.api import Plugin, PluginContext
 from jarvis.core.registry import commands
+from jarvis.plugins.discovery import discover_plugins
 
 
 class PluginLoader:
@@ -35,3 +36,25 @@ class PluginLoader:
         plugin.shutdown()
 
         self.plugins.pop(name)
+
+    def discover_and_load(self, package_name: str):
+        plugin_classes = discover_plugins(package_name)
+
+        loaded = []
+
+        for plugin_class in plugin_classes:
+
+            plugin = plugin_class()
+
+            if not isinstance(plugin, Plugin):
+                continue
+
+            if plugin.name in self.plugins:
+                continue
+
+            plugin.setup(self.context)
+
+            self.plugins[plugin.name] = plugin
+            loaded.append(plugin)
+
+        return loaded
