@@ -1,3 +1,6 @@
+# v0.3.16
+API Hardening done
+
 # v0.3.15
 added error handling for plugins
 
