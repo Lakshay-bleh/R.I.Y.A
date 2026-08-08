@@ -1,3 +1,6 @@
+# v0.3.7
+added HTTP/API Plugin
+
 # v0.3.6
 added ZIP/TAR creation and extraction
 Archive plugin
