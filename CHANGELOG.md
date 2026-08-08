@@ -1,3 +1,7 @@
+# v0.3.6
+added ZIP/TAR creation and extraction
+Archive plugin
+
 # v0.3.5
 added Network plugin
 
