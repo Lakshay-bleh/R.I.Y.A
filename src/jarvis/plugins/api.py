@@ -13,11 +13,13 @@ class Command:
 
 class PluginContext:
 
-    def __init__(self, commands):
+    def __init__(self, commands, plugins=None):
         self.commands = commands
+        self.plugins = plugins if plugins is not None else {}
+
         self.active_workspace = None
 
-    def register_command(self, command: Command):
+    def register_command(self, command):
 
         if command.name in self.commands:
             raise ValueError(

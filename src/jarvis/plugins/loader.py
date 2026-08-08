@@ -6,10 +6,13 @@ from jarvis.plugins.discovery import discover_plugins
 
 
 class PluginLoader:
-
+    
     def __init__(self):
-        self.context = PluginContext(commands)
         self.plugins = {}
+        self.context = PluginContext(
+            commands,
+            self.plugins,
+        )
 
     def load(self, module_name: str, class_name: str):
         module = importlib.import_module(module_name)
