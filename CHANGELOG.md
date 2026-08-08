@@ -1,3 +1,9 @@
+# v0.3.19
+centralize plugin dependency installation
+finished plugin version tracking
+Version comparision added
+Update version of plugin added plugin-update
+
 # v0.3.18
 added plugin-info : help for plugins
 

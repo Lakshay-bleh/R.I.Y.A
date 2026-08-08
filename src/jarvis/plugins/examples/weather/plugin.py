@@ -18,7 +18,7 @@ class WeatherPlugin(Plugin):
 
     @property
     def version(self) -> str:
-        return "0.3.2"
+        return "0.3.3"
 
     @property
     def description(self) -> str:
@@ -67,4 +67,3 @@ class WeatherPlugin(Plugin):
     def dependencies(self) -> list[str]:
         return ["http"]
 
-    
