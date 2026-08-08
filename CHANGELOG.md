@@ -1,3 +1,6 @@
+# v0.3.34
+plugin command loading tests done
+
 # v0.3.33
 track plugin command ownership
 
