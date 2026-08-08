@@ -10,19 +10,19 @@ from jarvis.plugins.api import (
 from jarvis.core.registry import commands
 from jarvis.plugins.discovery import discover_plugins
 
+from jarvis.plugins.dependencies import (
+    check_dependencies,
+)
+
 from jarvis.plugins.registry import (
     is_enabled,
     is_installed,
     get_installed_version,
     set_enabled,
     install,
+    set_installed_version,
     uninstall,
     update_version,
-)
-
-from jarvis.plugins.dependencies import (
-    check_dependencies,
-    find_dependents,
 )
 
 
@@ -34,14 +34,16 @@ class PluginLoader:
         self.plugins = {}
 
         # Every discovered plugin
-        self.available_plugins = {}
-
         self.context = PluginContext(
             commands,
             self.plugins,
-            self.available_plugins,
+            {},
             self,
         )
+
+    # =====================================================
+    # Load
+    # =====================================================
 
     def load(self, module_name: str, class_name: str):
 
@@ -61,8 +63,8 @@ class PluginLoader:
 
             if errors:
                 raise ValueError(
-                    "Plugin validation failed: "
-                    + "; ".join(errors)
+                    f"Plugin validation failed: "
+                    f"{'; '.join(errors)}"
                 )
 
             plugin.setup(self.context)
@@ -82,6 +84,10 @@ class PluginLoader:
 
             return None
 
+    # =====================================================
+    # Unload
+    # =====================================================
+
     def unload(self, name: str):
 
         plugin = self.plugins.get(name)
@@ -91,7 +97,21 @@ class PluginLoader:
 
         plugin.shutdown()
 
+        commands_to_remove = []
+
+        for command_name, handler in self.context.commands.items():
+
+            if getattr(handler, "__self__", None) is plugin:
+                commands_to_remove.append(command_name)
+
+        for command_name in commands_to_remove:
+            self.context.unregister_command(command_name)
+
         self.plugins.pop(name, None)
+
+    # =====================================================
+    # Discover + Load
+    # =====================================================
 
     def discover_and_load(self, package_name: str):
 
@@ -122,20 +142,16 @@ class PluginLoader:
 
                     continue
 
-                # Make plugin available to Plugin Manager
                 self.context.available_plugins[
                     plugin.name
                 ] = plugin_class
 
-                # Already loaded
                 if plugin.name in self.plugins:
                     continue
 
-                # Not installed
                 if not is_installed(plugin.name):
                     continue
 
-                # Disabled
                 if not is_enabled(plugin.name):
                     continue
 
@@ -158,12 +174,20 @@ class PluginLoader:
 
         return loaded
 
+    # =====================================================
+    # Enable
+    # =====================================================
+
     def enable(self, name: str):
 
-        plugin_class = self.context.available_plugins.get(name)
+        plugin_class = (
+            self.context.available_plugins.get(name)
+        )
 
         if plugin_class is None:
-            return False, f"Plugin '{name}' not found."
+            return False, (
+                f"Plugin '{name}' not found."
+            )
 
         if not is_installed(name):
             return False, (
@@ -179,33 +203,17 @@ class PluginLoader:
 
         if plugin is None:
 
-            try:
-                plugin = plugin_class()
-
-            except Exception as e:
-                return False, (
-                    f"Plugin '{name}' failed to create: {e}"
-                )
-
-        # Check dependencies before enabling
-        ok, missing = check_dependencies(plugin)
-
-        if not ok:
-            return False, (
-                f"Cannot enable '{name}'. "
-                f"Missing dependencies: "
-                f"{', '.join(missing)}"
-            )
-
-        try:
+            plugin = plugin_class()
 
             errors = validate_plugin(plugin)
 
             if errors:
                 return False, (
-                    "Plugin validation failed: "
-                    + "; ".join(errors)
+                    f"Plugin validation failed: "
+                    f"{'; '.join(errors)}"
                 )
+
+        try:
 
             plugin.setup(self.context)
 
@@ -219,11 +227,13 @@ class PluginLoader:
 
         except Exception as e:
 
-            set_enabled(name, False)
-
             return False, (
                 f"Plugin '{name}' failed to enable: {e}"
             )
+
+    # =====================================================
+    # Disable
+    # =====================================================
 
     def disable(self, name: str):
 
@@ -264,9 +274,9 @@ class PluginLoader:
                     command_name
                 )
 
-            self.plugins.pop(name, None)
-
             set_enabled(name, False)
+
+            self.plugins.pop(name, None)
 
             return True, (
                 f"Plugin '{name}' disabled."
@@ -277,65 +287,75 @@ class PluginLoader:
             return False, (
                 f"Plugin '{name}' failed to disable: {e}"
             )
-        
-    def _install(self, name: str, installing: set[str]):
 
-        if name in installing:
-            cycle = " -> ".join(
-                list(installing) + [name]
+    # =====================================================
+    # Install
+    # =====================================================
+
+    def _install(
+        self,
+        name: str,
+        installing: set[str],
+    ):
+
+        plugin_class = (
+            self.context.available_plugins.get(name)
+        )
+
+        if plugin_class is None:
+            return False, (
+                f"Plugin '{name}' not found."
             )
 
+        if is_installed(name):
             return False, (
-                f"Dependency cycle detected: {cycle}"
+                f"Plugin '{name}' is already installed."
+            )
+
+        if name in installing:
+            return False, (
+                f"Circular dependency detected "
+                f"involving '{name}'."
             )
 
         installing.add(name)
 
-        plugin_class = self.context.available_plugins.get(name)
-
-        if plugin_class is None:
-            installing.remove(name)
-            return False, f"Plugin '{name}' not found."
-
-        if is_installed(name):
-            installing.remove(name)
-            return True, f"Plugin '{name}' is already installed."
-
         try:
+
             plugin = plugin_class()
 
             errors = validate_plugin(plugin)
 
             if errors:
-                installing.remove(name)
                 return False, (
-                    "Plugin validation failed: "
-                    + "; ".join(errors)
+                    f"Plugin validation failed: "
+                    f"{'; '.join(errors)}"
                 )
 
-            ok, missing = check_dependencies(plugin)
+            # ---------------------------------------------
+            # Install dependencies first
+            # ---------------------------------------------
 
-            if not ok:
+            for dependency in plugin.dependencies:
 
-                for dependency in missing:
+                if is_installed(dependency):
+                    continue
 
-                    print(
-                        f"Installing dependency "
-                        f"'{dependency}'..."
+                success, message = self._install(
+                    dependency,
+                    installing,
+                )
+
+                if not success:
+                    return False, (
+                        f"Cannot install '{name}'. "
+                        f"Dependency '{dependency}' "
+                        f"failed: {message}"
                     )
 
-                    success, message = self._install(
-                        dependency,
-                        installing,
-                    )
-
-                    if not success:
-                        installing.remove(name)
-                        return False, (
-                            f"Cannot install '{name}'. "
-                            f"Dependency '{dependency}' "
-                            f"failed: {message}"
-                        )
+            # ---------------------------------------------
+            # Install plugin
+            # ---------------------------------------------
 
             success, message = install(
                 name,
@@ -343,148 +363,106 @@ class PluginLoader:
             )
 
             if not success:
-                installing.remove(name)
                 return False, message
 
-            plugin.setup(self.context)
+            # ---------------------------------------------
+            # Enable immediately
+            # ---------------------------------------------
 
-            self.plugins[name] = plugin
+            try:
 
-            installing.remove(name)
+                plugin.setup(self.context)
 
-            return True, message
+                self.plugins[name] = plugin
 
-        except Exception as e:
+                set_enabled(name, True)
 
-            if is_installed(name):
+            except Exception as e:
+
                 uninstall(name)
 
-            installing.remove(name)
+                return False, (
+                    f"Plugin '{name}' failed to load: {e}"
+                )
 
-            return False, (
-                f"Plugin '{name}' failed to install: {e}"
+            return True, (
+                f"Plugin '{name}' installed."
             )
-        
+
+        finally:
+
+            installing.discard(name)
+
     def install(self, name: str):
 
         return self._install(
             name,
             set(),
         )
-        
-    def uninstall(self, name: str):
 
-        if name not in self.context.available_plugins:
-            return False, f"Plugin '{name}' not found."
-
-        if not is_installed(name):
-            return False, (
-                f"Plugin '{name}' is already uninstalled."
-            )
-
-        dependents = find_dependents(
-            name,
-            self.context.available_plugins,
-        )
-
-        installed_dependents = [
-            dependency
-            for dependency in dependents
-            if is_installed(dependency)
-        ]
-
-        if installed_dependents:
-            return False, (
-                f"Cannot uninstall '{name}'. "
-                f"Required by: "
-                f"{', '.join(installed_dependents)}"
-            )
-
-        plugin = self.plugins.get(name)
-
-        try:
-
-            if plugin is not None:
-
-                plugin.shutdown()
-
-                commands_to_remove = []
-
-                for command_name, handler in (
-                    self.context.commands.items()
-                ):
-                    if getattr(
-                        handler,
-                        "__self__",
-                        None,
-                    ) is plugin:
-                        commands_to_remove.append(
-                            command_name
-                        )
-
-                for command_name in commands_to_remove:
-                    self.context.unregister_command(
-                        command_name
-                    )
-
-                self.plugins.pop(name, None)
-
-            success, message = uninstall(name)
-
-            return success, message
-
-        except Exception as e:
-
-            return False, (
-                f"Plugin '{name}' failed to uninstall: {e}"
-            )
-        
+    # =====================================================
+    # Update
+    # =====================================================
     def update(self, name: str):
 
-        plugin_class = self.context.available_plugins.get(name)
+        plugin_class = (
+            self.context.available_plugins.get(name)
+        )
 
         if plugin_class is None:
             return False, f"Plugin '{name}' not found."
 
         if not is_installed(name):
-            return False, f"Plugin '{name}' is not installed."
-
-        plugin = plugin_class()
-
-        current_version = plugin.version
-        installed_version = get_installed_version(name)
-
-        if installed_version is None:
             return False, (
-                f"Plugin '{name}' has no recorded version."
+                f"Plugin '{name}' is not installed."
             )
 
-        # -----------------------------------------
+        new_plugin = plugin_class()
+
+        errors = validate_plugin(new_plugin)
+
+        if errors:
+            return False, (
+                f"Plugin validation failed: "
+                f"{'; '.join(errors)}"
+            )
+
+        new_version = new_plugin.version
+        old_version = get_installed_version(name)
+
+        if old_version is None:
+            return False, (
+                f"Plugin '{name}' has no "
+                f"recorded version."
+            )
+
+        # ---------------------------------------------
         # Version check
-        # -----------------------------------------
+        # ---------------------------------------------
 
         try:
+
             from packaging.version import Version
 
-            if Version(current_version) <= Version(installed_version):
+            if Version(new_version) <= Version(old_version):
                 return False, (
-                    f"Plugin '{name}' is already up to date "
-                    f"(v{installed_version})."
+                    f"Plugin '{name}' is already "
+                    f"up to date (v{old_version})."
                 )
 
         except Exception:
 
-            if current_version == installed_version:
+            if new_version == old_version:
                 return False, (
-                    f"Plugin '{name}' is already up to date "
-                    f"(v{installed_version})."
+                    f"Plugin '{name}' is already "
+                    f"up to date (v{old_version})."
                 )
 
-        # -----------------------------------------
+        # ---------------------------------------------
         # Dependency check
-        # -----------------------------------------
+        # ---------------------------------------------
 
-        ok, missing = check_dependencies(plugin)
+        ok, missing = check_dependencies(new_plugin)
 
         if not ok:
 
@@ -505,20 +483,252 @@ class PluginLoader:
                         f"Dependency '{dependency}' "
                         f"failed: {message}"
                     )
-        # -----------------------------------------
-        # Update
-        # -----------------------------------------
 
-        success, message = update_version(
-            name,
-            current_version,
+        # ---------------------------------------------
+        # Save old plugin
+        # ---------------------------------------------
+
+        old_plugin = self.plugins.get(name)
+
+        # ---------------------------------------------
+        # Remove old plugin temporarily
+        # ---------------------------------------------
+
+        try:
+
+            if old_plugin is not None:
+
+                old_plugin.shutdown()
+
+                commands_to_remove = []
+
+                for command_name, handler in (
+                    self.context.commands.items()
+                ):
+
+                    if getattr(
+                        handler,
+                        "__self__",
+                        None,
+                    ) is old_plugin:
+
+                        commands_to_remove.append(
+                            command_name
+                        )
+
+                for command_name in commands_to_remove:
+                    self.context.unregister_command(
+                        command_name
+                    )
+
+            # -----------------------------------------
+            # Try new plugin
+            # -----------------------------------------
+
+            new_plugin.setup(self.context)
+
+            self.plugins[name] = new_plugin
+
+            # -----------------------------------------
+            # ONLY NOW update registry
+            # -----------------------------------------
+
+            success, message = update_version(
+                name,
+                new_version,
+            )
+
+            if not success:
+
+                # Remove new plugin commands
+                commands_to_remove = []
+
+                for command_name, handler in (
+                    self.context.commands.items()
+                ):
+
+                    if getattr(
+                        handler,
+                        "__self__",
+                        None,
+                    ) is new_plugin:
+
+                        commands_to_remove.append(
+                            command_name
+                        )
+
+                for command_name in commands_to_remove:
+                    self.context.unregister_command(
+                        command_name
+                    )
+
+                raise RuntimeError(message)
+
+            return True, (
+                f"Plugin '{name}' updated "
+                f"from v{old_version} "
+                f"to v{new_version}."
+            )
+
+        except Exception as e:
+
+            # -----------------------------------------
+            # Remove failed new plugin
+            # -----------------------------------------
+
+            commands_to_remove = []
+
+            for command_name, handler in (
+                self.context.commands.items()
+            ):
+
+                if getattr(
+                    handler,
+                    "__self__",
+                    None,
+                ) is new_plugin:
+
+                    commands_to_remove.append(
+                        command_name
+                    )
+
+            for command_name in commands_to_remove:
+                self.context.unregister_command(
+                    command_name
+                )
+
+            # -----------------------------------------
+            # Restore old plugin
+            # -----------------------------------------
+
+            if old_plugin is not None:
+
+                try:
+
+                    old_plugin.setup(self.context)
+
+                    self.plugins[name] = old_plugin
+
+                except Exception as rollback_error:
+
+                    self.plugins.pop(name, None)
+
+                    return False, (
+                        f"Plugin '{name}' update failed: "
+                        f"{e}. "
+                        f"Rollback failed: "
+                        f"{rollback_error}"
+                    )
+
+            else:
+
+                self.plugins.pop(name, None)
+
+            # -----------------------------------------
+            # Restore registry version
+            # -----------------------------------------
+
+            set_installed_version(
+                name,
+                old_version,
+            )
+
+            return False, (
+                f"Plugin '{name}' update failed: {e}. "
+                f"Rolled back to v{old_version}."
+            )
+
+    # =====================================================
+    # Uninstall
+    # =====================================================
+
+    def uninstall(self, name: str):
+
+        plugin_class = (
+            self.context.available_plugins.get(name)
         )
+
+        if plugin_class is None:
+            return False, (
+                f"Plugin '{name}' not found."
+            )
+
+        if not is_installed(name):
+            return False, (
+                f"Plugin '{name}' is already uninstalled."
+            )
+
+        # ---------------------------------------------
+        # Check dependents
+        # ---------------------------------------------
+
+        for plugin_name, other_class in (
+            self.context.available_plugins.items()
+        ):
+
+            if plugin_name == name:
+                continue
+
+            if not is_installed(plugin_name):
+                continue
+
+            other_plugin = other_class()
+
+            if name in other_plugin.dependencies:
+
+                return False, (
+                    f"Cannot uninstall '{name}'. "
+                    f"Required by: {plugin_name}"
+                )
+
+        # ---------------------------------------------
+        # Shutdown loaded plugin
+        # ---------------------------------------------
+
+        plugin = self.plugins.get(name)
+
+        if plugin is not None:
+
+            try:
+                plugin.shutdown()
+
+            except Exception as e:
+
+                return False, (
+                    f"Plugin '{name}' failed to "
+                    f"shutdown: {e}"
+                )
+
+            commands_to_remove = []
+
+            for command_name, handler in (
+                self.context.commands.items()
+            ):
+
+                if getattr(
+                    handler,
+                    "__self__",
+                    None,
+                ) is plugin:
+
+                    commands_to_remove.append(
+                        command_name
+                    )
+
+            for command_name in commands_to_remove:
+                self.context.unregister_command(
+                    command_name
+                )
+
+            self.plugins.pop(name, None)
+
+        # ---------------------------------------------
+        # Uninstall
+        # ---------------------------------------------
+
+        success, message = uninstall(name)
 
         if not success:
             return False, message
 
-        return True, (
-            f"Plugin '{name}' updated "
-            f"from v{installed_version} "
-            f"to v{current_version}."
-        )
+        return True, message

@@ -1,3 +1,6 @@
+# v0.3.21
+rollback on failed update
+
 # v0.3.20
 Update dependency safety
 

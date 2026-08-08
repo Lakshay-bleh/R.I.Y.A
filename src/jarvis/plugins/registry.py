@@ -152,3 +152,18 @@ def update_version(name: str, version: str):
     return True, (
         f"Plugin '{name}' updated to v{version}."
     )
+
+def set_installed_version(name: str, version: str):
+
+    data = load_registry()
+
+    plugin = data["plugins"].get(name)
+
+    if plugin is None:
+        return False, f"Plugin '{name}' is not installed."
+
+    plugin["version"] = version
+
+    save_registry(data)
+
+    return True, f"Plugin '{name}' rolled back to v{version}."
