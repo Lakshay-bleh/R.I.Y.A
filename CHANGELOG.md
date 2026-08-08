@@ -1,3 +1,6 @@
+# v0.3.18
+added plugin-info : help for plugins
+
 # v0.3.17
 Automatic dependecny installation
 fixed plugin lifecycle refactor
