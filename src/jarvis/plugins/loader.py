@@ -13,9 +13,11 @@ from jarvis.plugins.discovery import discover_plugins
 from jarvis.plugins.registry import (
     is_enabled,
     is_installed,
+    get_installed_version,
     set_enabled,
     install,
     uninstall,
+    update_version,
 )
 
 from jarvis.plugins.dependencies import (
@@ -335,7 +337,10 @@ class PluginLoader:
                             f"failed: {message}"
                         )
 
-            success, message = install(name)
+            success, message = install(
+                name,
+                plugin.version,
+            )
 
             if not success:
                 installing.remove(name)
@@ -433,3 +438,92 @@ class PluginLoader:
             return False, (
                 f"Plugin '{name}' failed to uninstall: {e}"
             )
+
+    def update(self, name: str):
+
+        plugin_class = self.context.available_plugins.get(name)
+
+        if plugin_class is None:
+            return False, f"Plugin '{name}' not found."
+
+        if not is_installed(name):
+            return False, f"Plugin '{name}' is not installed."
+
+        plugin = plugin_class()
+
+        current_version = plugin.version
+        installed_version = get_installed_version(name)
+
+        if installed_version is None:
+            return False, (
+                f"Plugin '{name}' has no recorded version."
+            )
+
+        try:
+            from packaging.version import Version
+
+            if Version(current_version) <= Version(installed_version):
+                return False, (
+                    f"Plugin '{name}' is already up to date "
+                    f"(v{installed_version})."
+                )
+
+        except Exception:
+            if current_version == installed_version:
+                return False, (
+                    f"Plugin '{name}' is already up to date "
+                    f"(v{installed_version})."
+                )
+
+        was_enabled = is_enabled(name)
+
+        # Remove currently loaded plugin
+        loaded_plugin = self.plugins.get(name)
+
+        if loaded_plugin is not None:
+
+            loaded_plugin.shutdown()
+
+            commands_to_remove = []
+
+            for command_name, handler in self.context.commands.items():
+
+                if getattr(handler, "__self__", None) is loaded_plugin:
+                    commands_to_remove.append(command_name)
+
+            for command_name in commands_to_remove:
+                self.context.unregister_command(command_name)
+
+            self.plugins.pop(name, None)
+
+        # Update registry version
+        success, message = update_version(
+            name,
+            current_version,
+        )
+
+        if not success:
+            return False, message
+
+        # Restore plugin
+        if was_enabled:
+
+            try:
+                plugin.setup(self.context)
+                self.plugins[name] = plugin
+                set_enabled(name, True)
+
+            except Exception as e:
+
+                set_enabled(name, False)
+
+                return False, (
+                    f"Plugin '{name}' updated but failed "
+                    f"to reload: {e}"
+                )
+
+        return True, (
+            f"Plugin '{name}' updated "
+            f"from v{installed_version} "
+            f"to v{current_version}."
+        )
