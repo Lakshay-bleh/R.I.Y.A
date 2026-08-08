@@ -1,3 +1,6 @@
+# v0.3.12
+added plugin manager 
+
 # v0.3.11
 added workspace as plugin for our project
 configured CLI prompt again

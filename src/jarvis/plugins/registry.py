@@ -48,27 +48,75 @@ def save_registry(data):
         )
 
 
-def is_enabled(name: str) -> bool:
-
+def is_installed(name: str) -> bool:
     data = load_registry()
 
-    # Plugins are enabled by default.
     return data["plugins"].get(
         name,
         {}
     ).get(
-        "enabled",
+        "installed",
         True,
     )
 
 
-def set_enabled(name: str, enabled: bool):
+def is_enabled(name: str) -> bool:
+    data = load_registry()
 
+    plugin = data["plugins"].get(name)
+
+    if plugin is None:
+        return True
+
+    return plugin.get("enabled", True)
+
+
+def install(name: str):
+    data = load_registry()
+
+    plugin = data["plugins"].setdefault(
+        name,
+        {},
+    )
+
+    if plugin.get("installed", True):
+        return False, f"Plugin '{name}' is already installed."
+
+    plugin["installed"] = True
+    plugin["enabled"] = True
+
+    save_registry(data)
+
+    return True, f"Plugin '{name}' installed."
+
+
+def uninstall(name: str):
     data = load_registry()
 
     if name not in data["plugins"]:
-        data["plugins"][name] = {}
+        return False, f"Plugin '{name}' is not installed."
 
-    data["plugins"][name]["enabled"] = enabled
+    plugin = data["plugins"][name]
+
+    if not plugin.get("installed", True):
+        return False, f"Plugin '{name}' is already uninstalled."
+
+    plugin["installed"] = False
+    plugin["enabled"] = False
+
+    save_registry(data)
+
+    return True, f"Plugin '{name}' uninstalled."
+
+
+def set_enabled(name: str, enabled: bool):
+    data = load_registry()
+
+    plugin = data["plugins"].setdefault(
+        name,
+        {},
+    )
+
+    plugin["enabled"] = enabled
 
     save_registry(data)

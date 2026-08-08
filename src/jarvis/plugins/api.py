@@ -13,13 +13,27 @@ class Command:
 
 class PluginContext:
 
-    def __init__(self, commands, plugins=None):
+    def __init__(
+        self,
+        commands,
+        plugins=None,
+        available_plugins=None,
+    ):
         self.commands = commands
-        self.plugins = plugins if plugins is not None else {}
 
-        self.active_workspace = None
+        self.plugins = (
+            plugins
+            if plugins is not None
+            else {}
+        )
 
-    def register_command(self, command):
+        self.available_plugins = (
+            available_plugins
+            if available_plugins is not None
+            else {}
+        )
+
+    def register_command(self, command: Command):
 
         if command.name in self.commands:
             raise ValueError(
@@ -29,13 +43,11 @@ class PluginContext:
         self.commands[command.name] = command.handler
 
     def unregister_command(self, name: str):
-        self.commands.pop(name, None)
 
-    def set_workspace(self, workspace):
-        self.active_workspace = workspace
-
-    def clear_workspace(self):
-        self.active_workspace = None
+        self.commands.pop(
+            name,
+            None,
+        )
 
 
 class Plugin(ABC):

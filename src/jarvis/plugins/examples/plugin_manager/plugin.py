@@ -1,8 +1,11 @@
 from jarvis.plugins.api import Plugin, PluginContext, Command
-# from jarvis.plugins.registry import install, remove
+
 from jarvis.plugins.registry import (
     is_enabled,
+    is_installed,
     set_enabled,
+    install,
+    uninstall,
 )
 
 class PluginManagerPlugin(Plugin):
@@ -25,8 +28,25 @@ class PluginManagerPlugin(Plugin):
 
         context.register_command(
             Command(
+                name="plugin-list",
+                description="List available JARVIS plugins.",
+                usage="plugin-list",
+                handler=self.plugin_list,
+            )
+        )
+
+        context.register_command(
+            Command(
+                name="plugin-disable",
+                description="Disable a JARVIS plugin.",
+                usage="plugin-disable <name>",
+                handler=self.plugin_disable,
+            )
+        )
+        context.register_command(
+            Command(
                 name="plugin-install",
-                description="Install a JARVIS plugin.",
+                description="Install a bundled JARVIS plugin.",
                 usage="plugin-install <name>",
                 handler=self.plugin_install,
             )
@@ -34,20 +54,104 @@ class PluginManagerPlugin(Plugin):
 
         context.register_command(
             Command(
-                name="plugin-remove",
-                description="Remove a JARVIS plugin.",
-                usage="plugin-remove <name>",
-                handler=self.plugin_remove,
+                name="plugin-uninstall",
+                description="Uninstall a JARVIS plugin.",
+                usage="plugin-uninstall <name>",
+                handler=self.plugin_uninstall,
             )
         )
         context.register_command(
             Command(
-                name="plugin-list",
-                description="List available JARVIS plugins.",
-                usage="plugin-list",
-                handler=self.plugin_list,
+                name="plugin-enable",
+                description="Enable a JARVIS plugin.",
+                usage="plugin-enable <name>",
+                handler=self.plugin_enable,
             )
         )
+
+    def plugin_list(self, args):
+
+        print("Plugins:")
+        print()
+
+        for name in sorted(self.context.available_plugins):
+
+            if is_enabled(name):
+                status = "enabled"
+            else:
+                status = "disabled"
+
+            print(f"{status:10} {name}")
+
+    def plugin_enable(self, args):
+
+        if not args:
+            print("Usage: plugin-enable <name>")
+            return
+
+        name = args[0]
+
+        plugin_class = self.context.available_plugins.get(name)
+
+        if plugin_class is None:
+            print(f"Plugin '{name}' not found.")
+            return
+
+        if is_enabled(name):
+            print(f"Plugin '{name}' is already enabled.")
+            return
+
+        if not is_installed(name):
+            print(
+                f"Plugin '{name}' is not installed. "
+                f"Use 'plugin-install {name}' first."
+            )
+            return
+
+        plugin = plugin_class()
+
+        plugin.setup(self.context)
+
+        self.context.plugins[name] = plugin
+
+        set_enabled(name, True)
+
+        print(f"Plugin '{name}' enabled.")
+
+
+    def plugin_disable(self, args):
+
+        if not args:
+            print("Usage: plugin-disable <name>")
+            return
+
+        name = args[0]
+
+        plugin = self.context.plugins.get(name)
+
+        if plugin is None:
+            print(f"Plugin '{name}' not found.")
+            return
+
+        if not is_enabled(name):
+            print(f"Plugin '{name}' is already disabled.")
+            return
+
+        set_enabled(name, False)
+
+        plugin.shutdown()
+
+        commands_to_remove = []
+
+        for command_name, handler in self.context.commands.items():
+
+            if getattr(handler, "__self__", None) is plugin:
+                commands_to_remove.append(command_name)
+
+        for command_name in commands_to_remove:
+            self.context.unregister_command(command_name)
+
+        print(f"Plugin '{name}' disabled.")
 
     def plugin_install(self, args):
 
@@ -57,32 +161,66 @@ class PluginManagerPlugin(Plugin):
 
         name = args[0]
 
+        if name not in self.context.available_plugins:
+            print(f"Plugin '{name}' not found.")
+            return
+
+        if is_installed(name):
+            print(f"Plugin '{name}' is already installed.")
+            return
+
         success, message = install(name)
+
+        if not success:
+            print(message)
+            return
+
+        plugin_class = self.context.available_plugins[name]
+
+        plugin = plugin_class()
+
+        plugin.setup(self.context)
+
+        self.context.plugins[name] = plugin
 
         print(message)
 
-    def plugin_remove(self, args):
+
+    def plugin_uninstall(self, args):
 
         if not args:
-            print("Usage: plugin-remove <name>")
+            print("Usage: plugin-uninstall <name>")
             return
 
         name = args[0]
 
-        success, message = remove(name)
+        if name not in self.context.available_plugins:
+            print(f"Plugin '{name}' not found.")
+            return
+
+        if not is_installed(name):
+            print(f"Plugin '{name}' is already uninstalled.")
+            return
+
+        # If currently loaded, unload it first
+        plugin = self.context.plugins.get(name)
+
+        if plugin is not None:
+
+            plugin.shutdown()
+
+            commands_to_remove = []
+
+            for command_name, handler in self.context.commands.items():
+
+                if getattr(handler, "__self__", None) is plugin:
+                    commands_to_remove.append(command_name)
+
+            for command_name in commands_to_remove:
+                self.context.unregister_command(command_name)
+
+            self.context.plugins.pop(name, None)
+
+        success, message = uninstall(name)
 
         print(message)
-
-    def plugin_list(self, args):
-
-        print("Plugins:")
-        print()
-
-        for name in sorted(self.context.plugins):
-
-            if is_enabled(name):
-                status = "enabled"
-            else:
-                status = "disabled"
-
-            print(f"{status:10} {name}")
