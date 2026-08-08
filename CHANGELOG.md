@@ -1,3 +1,7 @@
+# v0.3.22
+better error handling and cleanup
+plugin lifecycle & dependency tests
+
 # v0.3.21
 rollback on failed update
 

@@ -28,14 +28,15 @@ from jarvis.plugins.registry import (
 
 class PluginLoader:
 
-    def __init__(self):
+    def __init__(self, command_registry=None):
 
-        # Currently loaded plugins
         self.plugins = {}
 
-        # Every discovered plugin
+        if command_registry is None:
+            command_registry = commands
+
         self.context = PluginContext(
-            commands,
+            command_registry,
             self.plugins,
             {},
             self,
@@ -93,21 +94,19 @@ class PluginLoader:
         plugin = self.plugins.get(name)
 
         if plugin is None:
-            return
+            return False, f"Plugin '{name}' is not loaded."
 
-        plugin.shutdown()
+        try:
+            self._shutdown_plugin(plugin)
 
-        commands_to_remove = []
+            self.plugins.pop(name, None)
 
-        for command_name, handler in self.context.commands.items():
+            return True, f"Plugin '{name}' unloaded."
 
-            if getattr(handler, "__self__", None) is plugin:
-                commands_to_remove.append(command_name)
-
-        for command_name in commands_to_remove:
-            self.context.unregister_command(command_name)
-
-        self.plugins.pop(name, None)
+        except Exception as e:
+            return False, (
+                f"Plugin '{name}' failed to unload: {e}"
+            )
 
     # =====================================================
     # Discover + Load
@@ -410,7 +409,9 @@ class PluginLoader:
         )
 
         if plugin_class is None:
-            return False, f"Plugin '{name}' not found."
+            return False, (
+                f"Plugin '{name}' not found."
+            )
 
         if not is_installed(name):
             return False, (
@@ -490,8 +491,15 @@ class PluginLoader:
 
         old_plugin = self.plugins.get(name)
 
+        # Save the currently registered command names.
+        # We cannot rely on handler.__self__ because
+        # plugins may register lambdas/functions.
+        old_commands = set(
+            self.context.commands.keys()
+        )
+
         # ---------------------------------------------
-        # Remove old plugin temporarily
+        # Remove old plugin
         # ---------------------------------------------
 
         try:
@@ -500,23 +508,7 @@ class PluginLoader:
 
                 old_plugin.shutdown()
 
-                commands_to_remove = []
-
-                for command_name, handler in (
-                    self.context.commands.items()
-                ):
-
-                    if getattr(
-                        handler,
-                        "__self__",
-                        None,
-                    ) is old_plugin:
-
-                        commands_to_remove.append(
-                            command_name
-                        )
-
-                for command_name in commands_to_remove:
+                for command_name in old_commands:
                     self.context.unregister_command(
                         command_name
                     )
@@ -530,7 +522,7 @@ class PluginLoader:
             self.plugins[name] = new_plugin
 
             # -----------------------------------------
-            # ONLY NOW update registry
+            # Update registry
             # -----------------------------------------
 
             success, message = update_version(
@@ -540,29 +532,26 @@ class PluginLoader:
 
             if not success:
 
-                # Remove new plugin commands
-                commands_to_remove = []
+                # Remove commands registered by new plugin
+                new_commands = set(
+                    self.context.commands.keys()
+                )
 
-                for command_name, handler in (
-                    self.context.commands.items()
-                ):
-
-                    if getattr(
-                        handler,
-                        "__self__",
-                        None,
-                    ) is new_plugin:
-
-                        commands_to_remove.append(
-                            command_name
-                        )
-
-                for command_name in commands_to_remove:
+                for command_name in new_commands:
                     self.context.unregister_command(
                         command_name
                     )
 
-                raise RuntimeError(message)
+                # Restore old plugin
+                if old_plugin is not None:
+
+                    old_plugin.setup(
+                        self.context
+                    )
+
+                    self.plugins[name] = old_plugin
+
+                return False, message
 
             return True, (
                 f"Plugin '{name}' updated "
@@ -573,71 +562,50 @@ class PluginLoader:
         except Exception as e:
 
             # -----------------------------------------
-            # Remove failed new plugin
+            # Remove whatever commands currently exist
             # -----------------------------------------
 
-            commands_to_remove = []
+            current_commands = set(
+                self.context.commands.keys()
+            )
 
-            for command_name, handler in (
-                self.context.commands.items()
-            ):
-
-                if getattr(
-                    handler,
-                    "__self__",
-                    None,
-                ) is new_plugin:
-
-                    commands_to_remove.append(
-                        command_name
-                    )
-
-            for command_name in commands_to_remove:
+            for command_name in current_commands:
                 self.context.unregister_command(
                     command_name
                 )
 
             # -----------------------------------------
-            # Restore old plugin
+            # Rollback old plugin
             # -----------------------------------------
 
-            if old_plugin is not None:
+            try:
 
-                try:
+                if old_plugin is not None:
 
-                    old_plugin.setup(self.context)
+                    old_plugin.setup(
+                        self.context
+                    )
 
                     self.plugins[name] = old_plugin
 
-                except Exception as rollback_error:
+                update_version(
+                    name,
+                    old_version,
+                )
 
-                    self.plugins.pop(name, None)
+                return False, (
+                    f"Plugin '{name}' update failed: "
+                    f"{e}. Rolled back to "
+                    f"v{old_version}."
+                )
 
-                    return False, (
-                        f"Plugin '{name}' update failed: "
-                        f"{e}. "
-                        f"Rollback failed: "
-                        f"{rollback_error}"
-                    )
+            except Exception as rollback_error:
 
-            else:
-
-                self.plugins.pop(name, None)
-
-            # -----------------------------------------
-            # Restore registry version
-            # -----------------------------------------
-
-            set_installed_version(
-                name,
-                old_version,
-            )
-
-            return False, (
-                f"Plugin '{name}' update failed: {e}. "
-                f"Rolled back to v{old_version}."
-            )
-
+                return False, (
+                    f"Plugin '{name}' update failed: "
+                    f"{e}. Rollback failed: "
+                    f"{rollback_error}"
+                )
     # =====================================================
     # Uninstall
     # =====================================================
@@ -732,3 +700,22 @@ class PluginLoader:
             return False, message
 
         return True, message
+
+    def _remove_plugin_commands(self, plugin):
+
+        commands_to_remove = []
+
+        for command_name, handler in self.context.commands.items():
+
+            if getattr(handler, "__self__", None) is plugin:
+                commands_to_remove.append(command_name)
+
+        for command_name in commands_to_remove:
+            self.context.unregister_command(command_name)
+
+    def _shutdown_plugin(self, plugin):
+
+        try:
+            plugin.shutdown()
+        finally:
+            self._remove_plugin_commands(plugin)
