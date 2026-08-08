@@ -1,3 +1,6 @@
+# v0.3.9 
+added Docker plugin
+
 # v0.3.8
 added json plugin
 
