@@ -1,3 +1,5 @@
+import os
+
 from jarvis.plugins.api import (
     Plugin,
     PluginContext,
@@ -13,6 +15,7 @@ from jarvis.plugins.examples.workspace.client import (
     get_current,
     delete,
     info,
+    workspace_path,
 )
 
 from jarvis.plugins.examples.workspace.config import (
@@ -99,6 +102,18 @@ class WorkspacePlugin(Plugin):
                 usage="workspace-config-reset [key]",
                 handler=self.workspace_config_reset,
             ),
+            Command(
+                name="workspace-close",
+                description="Close the active workspace.",
+                usage="workspace-close",
+                handler=self.workspace_close,
+            ),
+            Command(
+                name="workspace-path",
+                description="Show the path of the active workspace.",
+                usage="workspace-path",
+                handler=self.workspace_path,
+            ),
         ]
 
         for command in commands:
@@ -160,7 +175,8 @@ class WorkspacePlugin(Plugin):
         if not success:
             print(result)
             return
-
+        
+        os.chdir(output)
         self.context.set_workspace(name)
 
         print(f"Workspace switched to: {name}")
@@ -328,3 +344,13 @@ class WorkspacePlugin(Plugin):
             print(f"Reset '{key}'")
         else:
             print(message)
+
+    def workspace_path(self, args):
+
+        current = get_current()
+
+        if current is None:
+            print("No active workspace.")
+            return
+
+        print(workspace_path(current))

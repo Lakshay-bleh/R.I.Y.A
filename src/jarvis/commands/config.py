@@ -6,40 +6,63 @@ from jarvis.core.config import (
     reset_key,
 )
 
-def config_command(args):
+from jarvis.core.config_resolver import (
+    resolve_config,
+    resolve_all_config,
+)
 
-    # Show all config
+
+def config_command(args, workspace=None):
+
+    # ========================================================
+    # Show all effective configuration
+    # ========================================================
+
     if not args:
+
         print("\nConfiguration\n")
 
-        for key, value in get_all_config().items():
+        values = resolve_all_config(workspace)
+
+        for key, value in values.items():
             print(f"{key:<20} = {value}")
 
         print()
         return
 
-    # config reset
+    # ========================================================
+    # Reset
+    # ========================================================
+
     if args[0].lower() == "reset":
 
-        # Reset all configuration
+        # Reset all global configuration
         if len(args) == 1:
             reset_config()
             print("Configuration reset.")
             return
 
-        # Reset one configuration key
-        if reset_key(args[1]):
-            print(f"Reset '{args[1]}'")
+        key = args[1]
+
+        if reset_key(key):
+            print(f"Reset '{key}'")
         else:
-            print(f"config: '{args[1]}' not found")
+            print(f"config: '{key}' not found")
 
         return
-    
+
+    # ========================================================
     # Show one value
+    # ========================================================
+
     if len(args) == 1:
+
         key = args[0]
 
-        value = get_config(key)
+        value = resolve_config(
+            key,
+            workspace,
+        )
 
         if value is None:
             print(f"config: '{key}' not found")
@@ -48,27 +71,58 @@ def config_command(args):
         print(f"{key} = {value}")
         return
 
+    # ========================================================
     # Update value
+    # ========================================================
+
     key = args[0]
     value = " ".join(args[1:])
 
-    # Preserve bool/int types
-    current = get_config(key)
+    current = resolve_config(
+        key,
+        workspace,
+    )
 
     if current is None:
         print(f"config: '{key}' not found")
         return
 
+    # Preserve bool/int types
     if isinstance(current, bool):
+
         value = value.lower() == "true"
 
     elif isinstance(current, int):
+
         try:
             value = int(value)
+
         except ValueError:
             print("config: expected an integer")
             return
 
-    set_config(key, value)
+    # If a workspace is active, write to workspace config.
+    if workspace:
 
-    print(f"Updated '{key}'")
+        from jarvis.plugins.examples.workspace.config import (
+            set_config as set_workspace_config,
+        )
+
+        success, message = set_workspace_config(
+            workspace,
+            key,
+            value,
+        )
+
+        if not success:
+            print(message)
+            return
+
+        print(
+            f"Updated '{key}' in workspace '{workspace}'"
+        )
+        return
+
+    # Otherwise write to global config.
+    if set_config(key, value):
+        print(f"Updated '{key}'")

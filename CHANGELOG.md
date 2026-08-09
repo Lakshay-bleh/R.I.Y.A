@@ -1,3 +1,6 @@
+# v0.4.4
+Make config workspace-aware
+
 # v0.4.3
 config resolver added
 
