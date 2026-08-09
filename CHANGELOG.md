@@ -1,5 +1,6 @@
 # v0.4.0
 Plugin added by users 
+Reload, delete, list path for plugins
 
 # v0.3.24
 plugin command loading tests done

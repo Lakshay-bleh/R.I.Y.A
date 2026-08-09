@@ -10,7 +10,7 @@ from jarvis.plugins.registry import (
 
 from packaging.version import Version
 
-from jarvis.plugins.user_plugin import create_user_plugin
+from jarvis.plugins.user_plugin import create_user_plugin, get_plugin_path, remove_user_plugin
 
 
 class PluginManagerPlugin(Plugin):
@@ -133,6 +133,33 @@ class PluginManagerPlugin(Plugin):
                 description="Create a new user plugin.",
                 usage="plugin-create <name>",
                 handler=self.plugin_create,
+            )
+        )
+
+        context.register_command(
+            Command(
+                name="plugin-reload",
+                description="Reload a JARVIS plugin.",
+                usage="plugin-reload <name>",
+                handler=self.plugin_reload,
+            )
+        )
+
+        context.register_command(
+            Command(
+                name="plugin-remove",
+                description="Remove a user-created plugin.",
+                usage="plugin-remove <name>",
+                handler=self.plugin_remove,
+            )
+        )
+
+        context.register_command(
+            Command(
+                name="plugin-path",
+                description="Show the path of a user plugin.",
+                usage="plugin-path <name>",
+                handler=self.plugin_path,
             )
         )
 
@@ -435,7 +462,6 @@ class PluginManagerPlugin(Plugin):
     # =========================================================
     # Plugin create
     # =========================================================
-
     def plugin_create(self, args):
 
         if not args:
@@ -444,7 +470,6 @@ class PluginManagerPlugin(Plugin):
 
         name = args[0]
 
-        # Create the plugin files.
         success, message = create_user_plugin(name)
 
         if not success:
@@ -453,8 +478,79 @@ class PluginManagerPlugin(Plugin):
 
         print(message)
 
-        # Immediately discover the new plugin.
         try:
+
+            from jarvis.plugins.discovery import (
+                discover_user_plugins,
+            )
+
+            plugin_classes = discover_user_plugins()
+
+            plugin_class = None
+
+            for candidate in plugin_classes:
+
+                try:
+
+                    plugin = candidate()
+
+                    if plugin.name == name:
+                        plugin_class = candidate
+                        break
+
+                except Exception:
+                    continue
+
+            if plugin_class is None:
+
+                print(
+                    f"Plugin '{name}' was created "
+                    f"but could not be discovered."
+                )
+
+                return
+
+            self.context.available_plugins[name] = (
+                plugin_class
+            )
+
+            success, message = (
+                self.loader.install(name)
+            )
+
+            print(message)
+
+        except Exception as e:
+
+            print(
+                f"Plugin '{name}' created, "
+                f"but hot-loading failed: {e}"
+            )
+            
+    def plugin_reload(self, args):
+
+        if not args:
+            print("Usage: plugin-reload <name>")
+            return
+
+        name = args[0]
+
+        if name not in self.context.available_plugins:
+            print(f"Plugin '{name}' not found.")
+            return
+
+        try:
+            # Disable first so the existing commands are removed.
+            if is_enabled(name):
+                success, message = (
+                    self.loader.disable(name)
+                )
+
+                if not success:
+                    print(message)
+                    return
+
+            # Re-discover user plugins.
             from jarvis.plugins.discovery import (
                 discover_user_plugins,
             )
@@ -477,24 +573,84 @@ class PluginManagerPlugin(Plugin):
 
             if plugin_class is None:
                 print(
-                    f"Plugin '{name}' was created "
-                    f"but could not be discovered."
+                    f"Plugin '{name}' could not be reloaded."
                 )
                 return
 
-            # Add it to the current JARVIS plugin registry.
             self.context.available_plugins[name] = (
                 plugin_class
             )
 
-            # Immediately install/load it.
-            success, message = self.loader.install(name)
+            # Install/load it again.
+            success, message = (
+                self.loader.install(name)
+            )
 
             print(message)
 
         except Exception as e:
 
             print(
-                f"Plugin '{name}' created, "
-                f"but hot-loading failed: {e}"
+                f"Plugin reload failed: {e}"
             )
+
+    def plugin_remove(self, args):
+
+        if not args:
+            print("Usage: plugin-remove <name>")
+            return
+
+        name = args[0]
+
+        # Remove from JARVIS first.
+        if name in self.context.available_plugins:
+
+            try:
+                if is_enabled(name):
+
+                    success, message = (
+                        self.loader.disable(name)
+                    )
+
+                    if not success:
+                        print(message)
+                        return
+
+            except Exception as e:
+
+                print(
+                    f"Could not disable plugin: {e}"
+                )
+
+                return
+
+        success, message = remove_user_plugin(name)
+
+        if not success:
+            print(message)
+            return
+
+        self.context.available_plugins.pop(
+            name,
+            None,
+        )
+
+        print(message)
+
+    def plugin_path(self, args):
+
+        if not args:
+            print("Usage: plugin-path <name>")
+            return
+
+        name = args[0]
+
+        path = get_plugin_path(name)
+
+        if path is None:
+            print(
+                f"User plugin '{name}' not found."
+            )
+            return
+
+        print(path)
