@@ -62,7 +62,7 @@ jobs:
         run: pytest tests -q
 
       - name: Build binary
-        run: pyinstaller --onefile --name JARVIS --clean --noconfirm main.py
+        run: pyinstaller --onefile --name JARVIS --clean --noconfirm --collect-submodules jarvis.plugins main.py
 
       # The real regression test: run the artifact we are about to publish.
       # --version is handled before any TTY work, so this is safe headless.
@@ -71,10 +71,13 @@ jobs:
         run: |
           chmod +x dist/JARVIS
           ./dist/JARVIS --version
+          ./dist/JARVIS --selftest
 
       - name: Smoke test binary (Windows)
         if: runner.os == 'Windows'
-        run: .\dist\JARVIS.exe --version
+        run: |
+          .\dist\JARVIS.exe --version
+          .\dist\JARVIS.exe --selftest
 
       - name: Rename binary
         shell: bash

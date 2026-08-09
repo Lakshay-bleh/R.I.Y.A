@@ -1,4 +1,5 @@
 from pathlib import Path
+import shutil
 
 
 USER_PLUGIN_DIR = Path.home() / ".jarvis" / "plugins"
@@ -23,7 +24,7 @@ class {class_name}(Plugin):
 
     def setup(self, context: PluginContext):
 
-        def hello(args=None):
+        def {command_name}(args=None):
             return "Hello from {plugin_name}!"
 
         context.register_command(
@@ -31,7 +32,7 @@ class {class_name}(Plugin):
                 name="{command_name}",
                 description="Say hello.",
                 usage="{command_name}",
-                handler=hello,
+                handler={command_name},
                 plugin=self,
             )
         )
@@ -52,8 +53,7 @@ def get_user_plugin_path(name: str):
     return USER_PLUGIN_DIR / name
 
 
-def create_user_plugin(name: str):
-
+def validate_plugin_name(name: str):
     name = name.strip()
 
     if not name:
@@ -64,6 +64,21 @@ def create_user_plugin(name: str):
 
     if name.startswith("."):
         return False, "Invalid plugin name."
+
+    if name in {".", ".."}:
+        return False, "Invalid plugin name."
+
+    return True, name
+
+
+def create_user_plugin(name: str):
+
+    valid, result = validate_plugin_name(name)
+
+    if not valid:
+        return False, result
+
+    name = result
 
     ensure_user_plugin_dir()
 
@@ -110,13 +125,12 @@ def create_user_plugin(name: str):
 
 def remove_user_plugin(name: str):
 
-    name = name.strip()
+    valid, result = validate_plugin_name(name)
 
-    if not name:
-        return False, "Plugin name cannot be empty."
+    if not valid:
+        return False, result
 
-    if "/" in name or "\\" in name:
-        return False, "Invalid plugin name."
+    name = result
 
     plugin_dir = get_user_plugin_path(name)
 
@@ -126,8 +140,6 @@ def remove_user_plugin(name: str):
     if not plugin_dir.is_dir():
         return False, f"'{name}' is not a plugin directory."
 
-    # Safety check: only remove directories inside
-    # ~/.jarvis/plugins.
     try:
         plugin_dir.resolve().relative_to(
             USER_PLUGIN_DIR.resolve()
@@ -135,34 +147,24 @@ def remove_user_plugin(name: str):
     except ValueError:
         return False, "Invalid plugin path."
 
-    for path in plugin_dir.rglob("*"):
-
-        if path.is_file() or path.is_symlink():
-            path.unlink()
-
-    for path in sorted(
-        plugin_dir.rglob("*"),
-        reverse=True,
-    ):
-
-        if path.is_dir():
-            path.rmdir()
-
-    plugin_dir.rmdir()
+    shutil.rmtree(plugin_dir)
 
     return True, f"Plugin '{name}' removed."
 
 
 def get_plugin_path(name: str):
 
-    name = name.strip()
+    valid, result = validate_plugin_name(name)
 
-    if not name:
+    if not valid:
         return None
 
-    plugin_dir = get_user_plugin_path(name)
+    plugin_dir = get_user_plugin_path(result)
 
     if not plugin_dir.exists():
+        return None
+
+    if not plugin_dir.is_dir():
         return None
 
     return plugin_dir

@@ -65,3 +65,13 @@ commands = {
 
     "exit": exit_jarvis,
 }
+
+
+# Description and usage for commands registered at runtime by plugins.
+#
+# commands{} only maps a name to its handler, so a plugin's description and
+# usage used to be thrown away and `help` could not see plugin commands at
+# all. PluginContext fills this in as it registers them.
+#
+#   name -> {"description": str, "usage": str, "plugin": str}
+command_info = {}

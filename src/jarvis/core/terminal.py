@@ -34,3 +34,19 @@ def _get_session():
 
 def read(prompt):
     return _get_session().prompt(prompt)
+
+
+def read_plain(prompt):
+    """Read a line of free text, e.g. an answer inside a wizard.
+
+    Uses the same PromptSession as the main loop. Mixing builtin input() with
+    prompt_toolkit lets the two fight over the same stdin buffer and silently
+    drop a line, so everything that reads from the user goes through here.
+    Command completion is turned off: the answers are prose, not commands.
+    """
+
+    return _get_session().prompt(
+        prompt,
+        completer=None,
+        complete_while_typing=False,
+    )

@@ -136,6 +136,37 @@ class PluginManagerPlugin(Plugin):
             )
         )
 
+        # =====================================================
+        # No-code plugin building
+        # =====================================================
+
+        context.register_command(
+            Command(
+                name="plugin-new",
+                description="Build a plugin interactively. No coding needed.",
+                usage="plugin-new [name]",
+                handler=self.plugin_new,
+            )
+        )
+
+        context.register_command(
+            Command(
+                name="plugin-add-command",
+                description="Add another command to a plugin you built.",
+                usage="plugin-add-command <plugin>",
+                handler=self.plugin_add_command,
+            )
+        )
+
+        context.register_command(
+            Command(
+                name="plugin-show",
+                description="Show what a plugin you built does.",
+                usage="plugin-show <plugin>",
+                handler=self.plugin_show,
+            )
+        )
+
         context.register_command(
             Command(
                 name="plugin-reload",
@@ -527,6 +558,121 @@ class PluginManagerPlugin(Plugin):
                 f"but hot-loading failed: {e}"
             )
             
+    # =========================================================
+    # No-code plugin building
+    # =========================================================
+
+    def _hot_load(self, name):
+        """Discover and install a just-written plugin. Returns (ok, message)."""
+
+        from jarvis.plugins.discovery import discover_user_plugins
+
+        plugin_class = None
+
+        for candidate in discover_user_plugins():
+
+            try:
+                if candidate().name == name:
+                    plugin_class = candidate
+                    break
+
+            except Exception:
+                continue
+
+        if plugin_class is None:
+            return False, (
+                f"Plugin '{name}' was saved but could not be loaded."
+            )
+
+        self.context.available_plugins[name] = plugin_class
+
+        # install() refuses when the plugin is already installed, which is the
+        # normal case when reloading after an edit. Enabling is what actually
+        # re-registers the commands.
+        if is_installed(name):
+
+            if is_enabled(name):
+                self.loader.disable(name)
+
+            return self.loader.enable(name)
+
+        return self.loader.install(name)
+
+    def plugin_new(self, args):
+
+        from jarvis.plugins.wizard import run_wizard
+
+        name = args[0] if args else None
+
+        ok, message, plugin_name = run_wizard(name=name)
+
+        print(message)
+
+        if not ok:
+            return
+
+        ok, message = self._hot_load(plugin_name)
+
+        print(message)
+
+        if ok:
+            print()
+            print(
+                f"Ready. Type 'plugin-show {plugin_name}' to see it, "
+                f"or just run its commands."
+            )
+
+    def plugin_add_command(self, args):
+
+        if not args:
+            print("Usage: plugin-add-command <plugin>")
+            return
+
+        name = args[0]
+
+        path = get_plugin_path(name)
+
+        if path is None:
+            print(f"User plugin '{name}' not found.")
+            return
+
+        from jarvis.plugins.wizard import add_command_to_plugin
+
+        ok, message = add_command_to_plugin(path)
+
+        print(message)
+
+        if not ok:
+            return
+
+        # Reload so the new command works immediately.
+        self.plugin_reload([name])
+
+    def plugin_show(self, args):
+
+        if not args:
+            print("Usage: plugin-show <plugin>")
+            return
+
+        name = args[0]
+
+        path = get_plugin_path(name)
+
+        if path is None:
+            print(f"User plugin '{name}' not found.")
+            return
+
+        from jarvis.plugins.manifest import load_manifest
+        from jarvis.plugins.wizard import describe_manifest
+
+        data, error = load_manifest(path)
+
+        if error:
+            print(error)
+            return
+
+        print(describe_manifest(data))
+
     def plugin_reload(self, args):
 
         if not args:
@@ -540,51 +686,9 @@ class PluginManagerPlugin(Plugin):
             return
 
         try:
-            # Disable first so the existing commands are removed.
-            if is_enabled(name):
-                success, message = (
-                    self.loader.disable(name)
-                )
-
-                if not success:
-                    print(message)
-                    return
-
-            # Re-discover user plugins.
-            from jarvis.plugins.discovery import (
-                discover_user_plugins,
-            )
-
-            plugin_classes = discover_user_plugins()
-
-            plugin_class = None
-
-            for candidate in plugin_classes:
-
-                try:
-                    plugin = candidate()
-
-                    if plugin.name == name:
-                        plugin_class = candidate
-                        break
-
-                except Exception:
-                    continue
-
-            if plugin_class is None:
-                print(
-                    f"Plugin '{name}' could not be reloaded."
-                )
-                return
-
-            self.context.available_plugins[name] = (
-                plugin_class
-            )
-
-            # Install/load it again.
-            success, message = (
-                self.loader.install(name)
-            )
+            # _hot_load re-discovers from disk, then disables and re-enables
+            # so the freshly-read definition replaces the running one.
+            success, message = self._hot_load(name)
 
             print(message)
 

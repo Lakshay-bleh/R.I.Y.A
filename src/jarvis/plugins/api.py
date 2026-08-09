@@ -12,6 +12,39 @@ class Command:
     plugin: object = None
 
 
+def _record_command_info(command, owner):
+    """Publish a plugin command's metadata for `help`.
+
+    Imported lazily and guarded: a PluginContext built with its own dict (as
+    the tests do) must not depend on the global registry being importable.
+    """
+
+    try:
+        from jarvis.core.registry import command_info
+
+    except Exception:
+        return
+
+    plugin_name = getattr(owner, "name", None)
+
+    command_info[command.name] = {
+        "description": command.description or "",
+        "usage": command.usage or command.name,
+        "plugin": plugin_name,
+    }
+
+
+def _forget_command_info(name):
+
+    try:
+        from jarvis.core.registry import command_info
+
+    except Exception:
+        return
+
+    command_info.pop(name, None)
+
+
 class PluginContext:
 
     def __init__(
@@ -95,6 +128,10 @@ class PluginContext:
 
         self.command_owners[command.name] = owner
 
+        # Keep the description and usage so `help` can document plugin
+        # commands. Without this only the handler survived registration.
+        _record_command_info(command, owner)
+
     def unregister_command(
         self,
         name: str,
@@ -102,6 +139,8 @@ class PluginContext:
 
         self.commands.pop(name, None)
         self.command_owners.pop(name, None)
+
+        _forget_command_info(name)
 
     def unregister_plugin_commands(
         self,

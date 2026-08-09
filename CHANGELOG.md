@@ -1,3 +1,45 @@
+# v0.4.1
+
+Plugins you can build without writing any code
+- plugin-new: build a plugin by answering questions, no Python and no restart
+- plugin-add-command: add another command to a plugin you already built
+- plugin-show: show what a plugin does
+- Plugins are stored as plain data in ~/.jarvis/plugins/<name>/plugin.json
+- Four step types: say, run, open, ask
+- Placeholders: {1} {2} for typed words, {*} for all of them, {name} for a saved answer
+- run steps execute the program directly instead of through a shell, so typed
+  text stays a literal argument
+
+Fixed
+- help now lists plugin commands and user-created plugins; 15 commands
+  (every plugin-* command and note) had no help entry at all
+- help printed the same category heading twice
+- A fresh install had an empty plugin registry, so no plugin registered any
+  command, including plugin-manager, which owns plugin-install and
+  plugin-list. plugin-manager is now enabled on first run
+- Disabling a plugin left its commands behind unless its handlers were bound
+  methods, so reloading failed with "command is already registered"
+- plugin-reload called install() on an already-installed plugin, which does
+  nothing; it now disables and re-enables
+- The built binary shipped without the plugin system: jarvis.plugins.examples
+  had no __init__.py, making it a namespace package that PyInstaller drops
+- main.py discarded the exit code, so a failing check could not fail a build
+- mkdir passed parent= instead of parents= to Path.mkdir and always failed
+- version shelled out to `git describe`, which never works inside a binary
+
+Build and packaging
+- Windows, Linux and macOS binaries are uploaded as artifacts on every push,
+  pull request and manual run; releases are published only on a v* tag
+- prompt_toolkit was declared nowhere, so CI shipped a binary that crashed on
+  launch; requirements.txt is now the single source of truth and pyproject
+  reads it
+- CI runs pip check, an import guard, the test suite, and then runs the binary
+  it is about to publish
+- Added --selftest, which verifies the plugin system loaded
+- setup.sh and setup.ps1 create the virtualenv and install everything in one
+  command
+- .venv is no longer committed; a Linux virtualenv cannot work on Windows
+
 # v0.4.0
 Plugin added by users 
 Reload, delete, list path for plugins
@@ -23,14 +65,14 @@ Update dependency safety
 # v0.3.19
 centralize plugin dependency installation
 finished plugin version tracking
-Version comparision added
+Version comparison added
 Update version of plugin added plugin-update
 
 # v0.3.18
-added plugin-info : help for plugins
+added plugin-info: help for plugins
 
 # v0.3.17
-Automatic dependecny installation
+Automatic dependency installation
 fixed plugin lifecycle refactor
 dependency cycle detection
 improved plugin-list output
@@ -42,7 +84,7 @@ API Hardening done
 added error handling for plugins
 
 # v0.3.14
-Fixed and added find depenedencies
+Fixed and added find dependencies
 
 # v0.3.13
 added dependency api and checking
@@ -136,7 +178,7 @@ added plugin and chromium for it
 added notes plugin
 
 # v0.3.1 
-impemented weather, sys info, random plugins 
+implemented weather, sys info, random plugins 
 also made a common file
 
 # v0.3.0
@@ -158,9 +200,9 @@ Added support for:
 Redirection
 
 # v0.2.10
-changes some files for github builds
+changed some files for github builds
+added better parser version using AST, Lexer and Tokenizer
 
-added parser better version using AST, Lexer and Tokenizer
 # v0.2.9
 Added arrow key history 
 
@@ -170,7 +212,7 @@ Made it cross platform using prompt_toolkit
 
 # v0.2.7
 Upgraded the parser 
-Redefined parsing folder strcuture
+Redefined parsing folder structure
 
 # v0.2.6
 local variables added
@@ -227,9 +269,9 @@ Made changes in folder structure to make it future expandable
 
 added src/jarvis
 added pyproject.toml
-added github actions
-added vevv setup
+added GitHub Actions
+added venv setup
 
 # v0.1.0
 
-Intial Release with CLI and setup (exe)
+Initial release with CLI and setup (exe)

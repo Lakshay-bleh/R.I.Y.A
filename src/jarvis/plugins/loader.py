@@ -26,9 +26,9 @@ from jarvis.plugins.registry import (
     set_installed_version,
     uninstall,
     update_version,
+    bootstrap_defaults,
 )
 
-from jarvis.plugins.discovery import discover_plugins
 
 
 class PluginLoader:
@@ -126,6 +126,10 @@ class PluginLoader:
             discover_user_plugins()
         )
 
+        # On a brand-new install nothing is in the registry yet, so without
+        # this no plugin - not even plugin-manager - would register a command.
+        bootstrap_defaults()
+
         loaded = []
 
         for plugin_class in plugin_classes:
@@ -182,6 +186,56 @@ class PluginLoader:
                 continue
 
         return loaded
+
+    def discover_user_plugins(self):
+
+        plugins = discover_user_plugins()
+
+        for plugin_class in plugins:
+
+            try:
+                plugin = plugin_class()
+
+                self.context.available_plugins[
+                    plugin.name
+                ] = plugin_class
+
+            except Exception as exc:
+
+                print(
+                    f"User plugin discovery failed: "
+                    f"{plugin_class}: {exc}"
+                )
+
+        return plugins
+
+    def refresh_user_plugins(self):
+
+        plugins = discover_user_plugins()
+
+        discovered = []
+
+        for plugin_class in plugins:
+
+            try:
+                plugin = plugin_class()
+
+                name = plugin.name
+
+                self.context.available_plugins[
+                    name
+                ] = plugin_class
+
+                discovered.append(name)
+
+            except Exception as exc:
+
+                print(
+                    f"User plugin refresh failed: "
+                    f"{plugin_class}: {exc}"
+                )
+
+        return discovered
 
     # =====================================================
     # Enable
@@ -262,26 +316,13 @@ class PluginLoader:
 
             plugin.shutdown()
 
-            commands_to_remove = []
-
-            for command_name, handler in (
-                self.context.commands.items()
-            ):
-
-                if getattr(
-                    handler,
-                    "__self__",
-                    None,
-                ) is plugin:
-
-                    commands_to_remove.append(
-                        command_name
-                    )
-
-            for command_name in commands_to_remove:
-                self.context.unregister_command(
-                    command_name
-                )
+            # Ask the context which commands this plugin owns. The previous
+            # version matched handler.__self__, which only works for bound
+            # methods - a plugin registering a plain function (every manifest
+            # plugin, and the Python template's nested handler) kept its
+            # commands after being disabled, and then failed to re-enable with
+            # "command is already registered".
+            self.context.unregister_plugin_commands(plugin)
 
             set_enabled(name, False)
 

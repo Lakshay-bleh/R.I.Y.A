@@ -2,6 +2,8 @@
 
 Cross-platform AI Command Line Assistant.
 
+Where this is going: [ROADMAP.md](ROADMAP.md).
+
 ## Download a prebuilt binary
 
 Every push to `main` builds a standalone executable for Windows, Linux and macOS.
@@ -60,6 +62,74 @@ Pass `--build` (`-Build` on PowerShell) to also produce the standalone binary in
 `requirements.txt` holds the runtime dependencies and is the single source of
 truth — `pyproject.toml` reads it, so adding a dependency in one place is enough.
 `requirements-dev.txt` adds the build and test tooling.
+
+## Making your own plugin (no coding)
+
+Type `plugin-new` inside JARVIS and answer the questions. That's the whole thing —
+no Python, no files to edit, no restart.
+
+```
+JARVIS > plugin-new
+
+Plugin name: quicknotes
+What does this plugin do [quicknotes commands.]: Quick notes
+
+Command name (what you will type in JARVIS): qnote
+Short description [Run qnote.]: Save a quick note
+Usage line [qnote]: qnote
+
+  What should this step do?
+    1. say   - Print a message
+    2. run   - Run a program and show its output
+    3. open  - Open a URL or file
+    4. ask   - Ask the user a question and reuse the answer
+  Choose [1]: 4
+  Question to ask the user: What should I note down?
+  Remember the answer as (a short name, used later as {name}): text
+
+Add another step to this command? (y/N): y
+  Choose [1]: 1
+  Text to print: Noted: {text}
+
+Add another step to this command? (y/N): n
+Add another command? (y/N): n
+Save this plugin? (Y/n): y
+```
+
+Your command works immediately:
+
+```
+JARVIS > qnote
+What should I note down? buy milk
+Noted: buy milk
+```
+
+### Placeholders
+
+Use these anywhere in a step's text:
+
+| Placeholder | Means |
+| --- | --- |
+| `{1}`, `{2}`, … | the first, second, … word typed after the command |
+| `{*}` | everything typed after the command |
+| `{name}` | an answer saved earlier by an `ask` step |
+
+### Managing what you built
+
+| Command | Does |
+| --- | --- |
+| `plugin-new [name]` | build a plugin by answering questions |
+| `plugin-add-command <plugin>` | add another command to it |
+| `plugin-show <plugin>` | show what it does |
+| `plugin-list` | list every plugin |
+| `plugin-remove <plugin>` | delete it |
+
+Plugins live in `~/.jarvis/plugins/<name>/plugin.json`. That file is plain data,
+so you can edit or share it, but you never have to open it.
+
+`run` steps execute the program directly rather than through a shell, so text
+you type is passed as a literal argument and cannot be turned into extra
+commands.
 
 ## Tests
 

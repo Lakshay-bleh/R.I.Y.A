@@ -31,7 +31,7 @@ echo "==> Installing dependencies"
 
 if [ "${1:-}" = "--build" ]; then
   echo "==> Building standalone binary"
-  "$VENV_PY" -m PyInstaller --onefile --name JARVIS --clean --noconfirm main.py
+  "$VENV_PY" -m PyInstaller --onefile --name JARVIS --clean --noconfirm --collect-submodules jarvis.plugins main.py
   echo "==> Built dist/JARVIS"
 fi
 

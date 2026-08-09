@@ -236,6 +236,28 @@ help_data = {
             "Use $NAME to reference a variable."
         ),
     },
+    "note": {
+        "category": "Notes",
+        "description": "Save and manage short notes.",
+        "usage": "note <action> [value]",
+        "arguments": (
+            "add <text>          Save a new note\n"
+            "list                Show all notes\n"
+            "show <number>       Show one note\n"
+            "delete <number>     Delete one note\n"
+            "clear               Delete every note"
+        ),
+        "example": (
+            "note add buy milk\n"
+            "note list\n"
+            "note show 1\n"
+            "note delete 1\n"
+            "note clear"
+        ),
+        "notes": (
+            "Notes are stored in ~/.jarvis and persist between sessions."
+        ),
+    },
     "operators": {
         "category": "Shell",
         "description": "Built-in shell operators.",

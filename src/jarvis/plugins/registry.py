@@ -90,6 +90,49 @@ def is_enabled(name: str) -> bool:
     )
 
 
+# Plugins enabled the very first time JARVIS runs.
+#
+# Without this a brand-new install has an empty registry, so no plugin
+# registers any command - including plugin-manager, which owns plugin-install
+# and plugin-list. The user would be locked out of the plugin system with no
+# in-app way back in.
+BOOTSTRAP_PLUGINS = ("plugin-manager",)
+
+
+def is_first_run() -> bool:
+    return not load_registry().get("plugins")
+
+
+def bootstrap_defaults(available_names=()):
+    """Mark the essential plugins installed on a first run.
+
+    Returns the list of names that were bootstrapped.
+    """
+
+    if not is_first_run():
+        return []
+
+    data = load_registry()
+    bootstrapped = []
+
+    for name in BOOTSTRAP_PLUGINS:
+
+        if available_names and name not in available_names:
+            continue
+
+        data["plugins"][name] = {
+            "installed": True,
+            "enabled": True,
+        }
+
+        bootstrapped.append(name)
+
+    if bootstrapped:
+        save_registry(data)
+
+    return bootstrapped
+
+
 def install(name: str, version: str):
     data = load_registry()
 

@@ -36,7 +36,7 @@ Write-Host "==> Installing dependencies"
 
 if ($Build) {
     Write-Host "==> Building standalone binary"
-    & $venvPy -m PyInstaller --onefile --name JARVIS --clean --noconfirm main.py
+    & $venvPy -m PyInstaller --onefile --name JARVIS --clean --noconfirm --collect-submodules jarvis.plugins main.py
     Write-Host "==> Built dist\JARVIS.exe"
 }
 
