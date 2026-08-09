@@ -43,8 +43,19 @@ class PluginContext:
         # Current workspace.
         self.workspace = None
 
+    # =====================================================
+    # Workspace API
+    # =====================================================
+
     def set_workspace(self, workspace):
         self.workspace = workspace
+
+    def get_workspace(self):
+        return self.workspace
+
+    # =====================================================
+    # Command API
+    # =====================================================
 
     def register_command(
         self,
@@ -52,14 +63,28 @@ class PluginContext:
         plugin=None,
     ):
 
+        if not isinstance(command, Command):
+            raise TypeError(
+                "command must be a Command instance."
+            )
+
         if command.name in self.commands:
             raise ValueError(
                 f"Command '{command.name}' is already registered."
             )
 
+        if not callable(command.handler):
+            raise TypeError(
+                f"Handler for command '{command.name}' "
+                f"must be callable."
+            )
+
         self.commands[command.name] = command.handler
 
         owner = plugin
+
+        if owner is None:
+            owner = command.plugin
 
         if owner is None:
             owner = getattr(
@@ -70,12 +95,18 @@ class PluginContext:
 
         self.command_owners[command.name] = owner
 
-    def unregister_command(self, name: str):
+    def unregister_command(
+        self,
+        name: str,
+    ):
 
         self.commands.pop(name, None)
         self.command_owners.pop(name, None)
 
-    def unregister_plugin_commands(self, plugin):
+    def unregister_plugin_commands(
+        self,
+        plugin,
+    ):
 
         commands_to_remove = []
 
@@ -118,7 +149,10 @@ class Plugin(ABC):
         pass
 
     @abstractmethod
-    def setup(self, context: PluginContext):
+    def setup(
+        self,
+        context: PluginContext,
+    ):
         pass
 
     def shutdown(self):
@@ -165,17 +199,22 @@ def validate_plugin(plugin):
             "Plugin dependencies must be a list."
         )
 
-    for dependency in plugin.dependencies:
+    else:
 
-        if (
-            not isinstance(dependency, str)
-            or not dependency
-        ):
+        for dependency in plugin.dependencies:
 
-            errors.append(
-                "Plugin dependencies must contain "
-                "non-empty strings."
-            )
+            if (
+                not isinstance(
+                    dependency,
+                    str,
+                )
+                or not dependency
+            ):
+
+                errors.append(
+                    "Plugin dependencies must contain "
+                    "non-empty strings."
+                )
 
     if not callable(plugin.setup):
 

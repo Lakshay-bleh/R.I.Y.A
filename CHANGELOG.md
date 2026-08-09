@@ -1,3 +1,6 @@
+# v0.4.0
+Plugin added by users 
+
 # v0.3.24
 plugin command loading tests done
 All tests done 

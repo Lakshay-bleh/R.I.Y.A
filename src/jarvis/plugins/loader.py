@@ -8,7 +8,10 @@ from jarvis.plugins.api import (
 )
 
 from jarvis.core.registry import commands
-from jarvis.plugins.discovery import discover_plugins
+from jarvis.plugins.discovery import (
+    discover_plugins,
+    discover_user_plugins
+)
 
 from jarvis.plugins.dependencies import (
     check_dependencies,
@@ -24,6 +27,8 @@ from jarvis.plugins.registry import (
     uninstall,
     update_version,
 )
+
+from jarvis.plugins.discovery import discover_plugins
 
 
 class PluginLoader:
@@ -115,6 +120,11 @@ class PluginLoader:
     def discover_and_load(self, package_name: str):
 
         plugin_classes = discover_plugins(package_name)
+
+        # Also discover plugins created by the user.
+        plugin_classes.extend(
+            discover_user_plugins()
+        )
 
         loaded = []
 
