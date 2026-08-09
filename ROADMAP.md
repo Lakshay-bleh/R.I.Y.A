@@ -8,7 +8,7 @@ because the next one is unsafe or impossible without it.
 
 ---
 
-## Where we are now (v0.5.0)
+## Where we are now (v0.4.1)
 
 About 11,000 lines of Python, 71 tests, Windows/Linux/macOS binaries.
 

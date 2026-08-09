@@ -86,6 +86,9 @@ class PluginContext:
     def get_workspace(self):
         return self.workspace
 
+    def clear_workspace(self):
+        self.workspace = None
+
     # =====================================================
     # Command API
     # =====================================================

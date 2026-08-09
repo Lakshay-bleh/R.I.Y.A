@@ -1,3 +1,6 @@
+# v0.4.2
+Workspaces configuration done
+
 # v0.4.1
 
 Plugins you can build without writing any code

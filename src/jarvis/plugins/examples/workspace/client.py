@@ -142,6 +142,16 @@ def get_current():
 
     return None
 
+def clear_current():
+
+    if not STATE_FILE.exists():
+        return False, "No active workspace."
+
+    STATE_FILE.unlink(
+        missing_ok=True
+    )
+
+    return True, "Workspace closed."
 
 def delete(name: str):
 

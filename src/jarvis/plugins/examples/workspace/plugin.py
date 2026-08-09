@@ -5,6 +5,7 @@ from jarvis.plugins.api import (
 )
 
 from jarvis.plugins.examples.workspace.client import (
+    clear_current,
     create,
     list_workspaces,
     open_workspace,
@@ -12,6 +13,14 @@ from jarvis.plugins.examples.workspace.client import (
     get_current,
     delete,
     info,
+)
+
+from jarvis.plugins.examples.workspace.config import (
+    load_config,
+    get_config,
+    set_config,
+    reset_config,
+    reset_key,
 )
 
 
@@ -75,6 +84,20 @@ class WorkspacePlugin(Plugin):
                 description="Show workspace information.",
                 usage="workspace-info <name>",
                 handler=self.workspace_info,
+            ),
+
+            Command(
+                name="workspace-config",
+                description="Show or modify workspace configuration.",
+                usage="workspace-config [key] [value]",
+                handler=self.workspace_config,
+            ),
+
+            Command(
+                name="workspace-config-reset",
+                description="Reset workspace configuration.",
+                usage="workspace-config-reset [key]",
+                handler=self.workspace_config_reset,
             ),
         ]
 
@@ -201,3 +224,107 @@ class WorkspacePlugin(Plugin):
             self.context.clear_workspace()
 
         print(output)
+
+    # ========================================================
+    # CONFIG
+    # ========================================================
+
+    def workspace_config(self, args):
+
+        current = get_current()
+
+        if current is None:
+            print("No active workspace.")
+            return
+
+        # Show all configuration
+        if not args:
+
+            success, data = load_config(current)
+
+            if not success:
+                print(data)
+                return
+
+            if not data:
+                print("Workspace configuration is empty.")
+                return
+
+            print("Workspace configuration")
+            print()
+
+            for key, value in data.items():
+                print(f"{key:<20} = {value}")
+
+            return
+
+        key = args[0]
+
+        # Show one configuration value
+        if len(args) == 1:
+
+            success, value = get_config(
+                current,
+                key,
+            )
+
+            if not success:
+                print(value)
+                return
+
+            print(f"{key} = {value}")
+            return
+
+        # Set configuration value
+        value = " ".join(args[1:])
+
+        success, message = set_config(
+            current,
+            key,
+            value,
+        )
+
+        if success:
+            print(f"Updated '{key}'")
+        else:
+            print(message)
+
+
+    # ========================================================
+    # CONFIG RESET
+    # ========================================================
+
+    def workspace_config_reset(self, args):
+
+        current = get_current()
+
+        if current is None:
+            print("No active workspace.")
+            return
+
+        # Reset all
+        if not args:
+
+            success, message = reset_config(
+                current
+            )
+
+            if success:
+                print("Workspace configuration reset.")
+            else:
+                print(message)
+
+            return
+
+        # Reset one key
+        key = args[0]
+
+        success, message = reset_key(
+            current,
+            key,
+        )
+
+        if success:
+            print(f"Reset '{key}'")
+        else:
+            print(message)
