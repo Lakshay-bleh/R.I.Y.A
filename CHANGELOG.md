@@ -1,3 +1,6 @@
+# v0.4.3
+config resolver added
+
 # v0.4.2
 Workspaces configuration done
 
