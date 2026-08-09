@@ -40,6 +40,12 @@ class PluginContext:
         # Track which plugin owns each command.
         self.command_owners = {}
 
+        # Current workspace.
+        self.workspace = None
+
+    def set_workspace(self, workspace):
+        self.workspace = workspace
+
     def register_command(
         self,
         command: Command,
