@@ -1,5 +1,3 @@
-# src/jarvis/packages/__init__.py
-
 from .api import (
     Package,
     validate_package,
@@ -19,16 +17,11 @@ from .dependencies import (
 )
 
 from .repositories import (
-    ensure_repository_registry,
-    load_repositories,
-    save_repositories,
-    validate_repository_url,
     add_repository,
     remove_repository,
     repository_exists,
     get_repository,
     list_repositories,
-    set_repository_enabled,
     enable_repository,
     disable_repository,
     get_enabled_repositories,
@@ -39,25 +32,28 @@ from .repositories import (
 )
 
 from .search import (
-    search,
-    format_results,
+    search_packages,
 )
 
-from .versions import (
-    parse_version,
-    is_valid_version,
-    compare_versions,
-    is_newer_version,
-    is_older_version,
-    same_version,
-    get_version_status,
+from .lock import (
+    create_lock,
+    load_lock,
+    save_lock,
+    update_lock,
+    lock_package,
+    unlock_package,
+    remove_from_lock,
+    is_locked,
+    get_locked_package,
+    list_locked_packages,
+    validate_lock,
+    check_lock,
 )
 
-from .upgrades import (
-    get_available_version,
-    check_update,
-    check_updates,
-    should_update,
+from .freeze import (
+    freeze_packages,
+    freeze_text,
+    save_freeze,
 )
 
 
@@ -73,16 +69,11 @@ __all__ = [
     "dependency_graph",
     "resolve_dependencies",
 
-    "ensure_repository_registry",
-    "load_repositories",
-    "save_repositories",
-    "validate_repository_url",
     "add_repository",
     "remove_repository",
     "repository_exists",
     "get_repository",
     "list_repositories",
-    "set_repository_enabled",
     "enable_repository",
     "disable_repository",
     "get_enabled_repositories",
@@ -91,19 +82,20 @@ __all__ = [
     "find_package",
     "search_packages",
 
-    "search",
-    "format_results",
+    "create_lock",
+    "load_lock",
+    "save_lock",
+    "update_lock",
+    "lock_package",
+    "unlock_package",
+    "remove_from_lock",
+    "is_locked",
+    "get_locked_package",
+    "list_locked_packages",
+    "validate_lock",
+    "check_lock",
 
-    "parse_version",
-    "is_valid_version",
-    "compare_versions",
-    "is_newer_version",
-    "is_older_version",
-    "same_version",
-    "get_version_status",
-
-    "get_available_version",
-    "check_update",
-    "check_updates",
-    "should_update",
+    "freeze_packages",
+    "freeze_text",
+    "save_freeze",
 ]
