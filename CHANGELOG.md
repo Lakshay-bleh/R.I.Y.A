@@ -1,3 +1,6 @@
+# v0.8.1
+Tool Architecture done 
+
 # v0.7.6
 Memory release
  CLI commands

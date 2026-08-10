@@ -1,108 +1,65 @@
-v0.7 — Memory
+v0.8.0  Tool Architecture
+v0.8.1  Tool API
+v0.8.2  Tool Definition
+v0.8.3  Tool Metadata
+v0.8.4  Tool Registration
+v0.8.5  Tool Discovery
+v0.8.6  Tool Lookup
+v0.8.7  Tool Execution
+v0.8.8  Tool Result Format
 
-Goal: RIYA can remember things.
+v0.8.9  Tool Lifecycle
+v0.8.10 Register / Enable / Disable / Remove
+v0.8.11 List / Inspect / Execute
 
-Memory types
- User preferences
- Facts
- Conversations
- Tasks
- Workspace memories
- System memories
+v0.8.12 Permission System
+v0.8.13 Tool Approval
+v0.8.14 Dangerous-tool Detection
+v0.8.15 Confirmation Mechanism
+v0.8.16 Execution Limits
+v0.8.17 Error Isolation
+v0.8.18 Tool Timeout
 
-Memory management
- Memory metadata
- Importance
- Tags
- Expiration
- Memory cleanup
- Memory limits
+v0.8.19 Built-in Tool Foundation
+v0.8.20 Filesystem Tool
+v0.8.21 Shell Tool
+v0.8.22 Process Tool
+v0.8.23 System Information Tool
+v0.8.24 Network Tool
+v0.8.25 Application Launcher
+v0.8.26 Workspace Tool
+v0.8.27 Package Tool
+v0.8.28 Memory Tool
 
-Later intelligence layer
- Semantic search
- Embeddings
- Similarity retrieval
- Context selection
- Memory ranking
+v0.8.29 Tool Arguments
+v0.8.30 Tool Schemas
+v0.8.31 Tool Outputs
+v0.8.32 Tool Chaining
+v0.8.33 Tool Pipelines
 
-Final
- Memory tests
- Persistence tests
- CLI commands
- Documentation
- Integration
- Release v0.7
-
-
-
-
-
-
-
-
-
-v0.8 — Tool Framework
-
-Goal: RIYA can actually use capabilities/tools.
-
-This is a very important milestone.
-
-Tool architecture
- Tool API
- Tool definition
- Tool metadata
- Tool registration
- Tool discovery
- Tool lookup
- Tool execution
- Tool result format
-Tool lifecycle
- Register
- Enable
- Disable
- Remove
- List
- Inspect
- Execute
-Safety
- Permission system
- Tool approval
- Dangerous-tool detection
- Confirmation mechanism
- Execution limits
- Error isolation
- Tool timeout
-Built-in tools
-
-Eventually:
-
- Filesystem tool
- Shell tool
- Process tool
- System information
- Network tool
- Application launcher
- Workspace tool
- Package tool
- Memory tool
-Tool composition
- Tool arguments
- Tool schemas
- Tool outputs
- Tool chaining
- Tool pipelines
-Final
- Tool tests
- Security tests
- Documentation
- Integration
- Release v0.8
+v0.8.34 Tool Tests
+v0.8.35 Security Tests
+v0.8.36 Documentation
+v0.8.37 Integration
+v0.8.38 Release v0.8
 
 
-
-
-
-
+                 Tool Framework
+                       │
+                ┌──────▼──────┐
+                │ ToolRegistry │
+                └──────┬──────┘
+                       │
+              ┌────────┼────────┐
+              ▼        ▼        ▼
+          filesystem  shell   memory
+              │        │        │
+              └────────┼────────┘
+                       ▼
+                  ToolExecutor
+                       │
+                       ▼
+                    Result
 
 
 
