@@ -262,3 +262,85 @@ def clear_current_workspace():
     save_registry(data)
 
     return True
+
+# =====================================================
+# Per-workspace working directory
+# =====================================================
+#
+# RIYA remembers where you were inside each workspace, so reopening a project
+# puts you back. Kept in the registry entry rather than a separate state file
+# so a workspace and its saved location cannot get out of step.
+
+def get_workspace_directory(name: str):
+    """Last directory used inside a workspace, or its root."""
+
+    data = get_workspace(name)
+
+    if data is None:
+        return None
+
+    directory = data.get("directory")
+
+    root = Path(data["path"]).expanduser()
+
+    if not directory:
+        return root
+
+    path = Path(directory).expanduser()
+
+    # A remembered directory that has since been deleted must not strand the
+    # user; fall back to the root.
+    if not path.is_dir():
+        return root
+
+    return path
+
+
+def set_workspace_directory(name: str, directory):
+    """Remember a directory inside a workspace.
+
+    Refuses paths outside the workspace root.
+    """
+
+    data = get_workspace(name)
+
+    if data is None:
+        return False, f"Workspace '{name}' does not exist."
+
+    root = Path(data["path"]).expanduser().resolve()
+
+    path = Path(directory).expanduser()
+
+    if not path.is_absolute():
+        path = Path.cwd() / path
+
+    try:
+        path = path.resolve()
+
+    except OSError as error:
+        return False, f"Invalid directory: {error}"
+
+    if not path.is_dir():
+        return False, f"Not a directory: {path}"
+
+    try:
+        path.relative_to(root)
+
+    except ValueError:
+        return False, (
+            f"Directory is outside workspace '{name}': {path}"
+        )
+
+    registry = load_registry()
+    registry["workspaces"][name]["directory"] = str(path)
+    save_registry(registry)
+
+    return True, str(path)
+
+
+def get_current_name():
+    """Name of the open workspace, or None."""
+
+    data = get_current_workspace()
+
+    return data.get("name") if data else None

@@ -1,3 +1,18 @@
+# v0.6.1
+Workspace separated from the plugin system
+
+- Workspace is a top-level subsystem, no longer an example plugin
+- Removed the duplicate workspace plugin
+- prompt, config resolver, config and cd now use riya.workspace
+- Workspace layout module: standard directories, root marker, resources
+- Workspace-local configuration
+- Workspace-local environment variables
+- Workspace-local packages bound to a riya.packages environment
+- Workspace initialization for existing directories
+- Per-workspace working directory memory
+- Clear boundaries: workspace owns projects, packages owns packages,
+  plugins owns the plugin system
+
 # v0.6.0
 Workspace system complete.
 

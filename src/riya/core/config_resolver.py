@@ -3,7 +3,7 @@ from riya.core.config import (
     get_config as get_global_config,
 )
 
-from riya.plugins.examples.workspace.config import (
+from riya.workspace.config import (
     get_config as get_workspace_config,
 )
 
@@ -56,7 +56,7 @@ def resolve_all_config(workspace=None):
 
     # Workspace configuration
     if workspace:
-        from riya.plugins.examples.workspace.config import (
+        from riya.workspace.config import (
             load_config,
         )
 

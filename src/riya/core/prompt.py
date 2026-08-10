@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from riya.core.config import get_config
-from riya.plugins.examples.workspace.client import get_current
+from riya.workspace.registry import get_current_name as get_current
 
 
 # Shell name

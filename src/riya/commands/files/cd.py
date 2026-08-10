@@ -37,11 +37,15 @@ def cd(args):
     # persist the new directory.
     try:
 
-        from riya.plugins.examples.workspace.client import (
-            get_current,
+        from riya.workspace.registry import (
+            get_current_name as get_current,
+            get_workspace,
             set_workspace_directory,
-            workspace_path,
         )
+
+        def workspace_path(name):
+            data = get_workspace(name)
+            return Path(data["path"]) if data else Path.cwd()
 
         current_workspace = get_current()
 

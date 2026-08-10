@@ -104,7 +104,7 @@ def config_command(args, workspace=None):
     # If a workspace is active, write to workspace config.
     if workspace:
 
-        from riya.plugins.examples.workspace.config import (
+        from riya.workspace.config import (
             set_config as set_workspace_config,
         )
 

@@ -2,6 +2,8 @@ from pathlib import Path
 import json
 import shutil
 
+from riya.workspace import layout
+
 from riya.workspace.api import (
     Workspace,
     validate_workspace,
@@ -50,14 +52,9 @@ class WorkspaceManager:
                 exist_ok=False,
             )
 
-            (root / ".riya").mkdir()
-            (root / "src").mkdir()
-            (root / "tests").mkdir()
-            (root / "data").mkdir()
+            layout.create_structure(root)
 
-            workspace_file = (
-                root / ".riya-workspace.json"
-            )
+            workspace_file = layout.marker_file(root)
 
             workspace_file.write_text(
                 json.dumps(
@@ -124,6 +121,78 @@ class WorkspaceManager:
             f"Workspace '{workspace.name}' created.",
         )
     
+    def init(self, name: str, path=None, description=""):
+        """Turn an existing directory into a workspace.
+
+        `create` refuses to touch a directory that already exists, which makes
+        it useless for adopting a project you already have. This fills in the
+        missing structure and registers it, leaving existing files alone.
+        """
+
+        from riya.workspace import layout
+
+        root = Path(path or Path.cwd()).expanduser().resolve()
+
+        if not root.exists():
+            return False, f"Directory does not exist: {root}"
+
+        if not root.is_dir():
+            return False, f"Not a directory: {root}"
+
+        if workspace_exists(name):
+            return False, f"Workspace '{name}' already exists."
+
+        existing = layout.find_workspace_root(root)
+
+        if existing is not None and existing == root:
+            return False, f"{root} is already a workspace."
+
+        workspace = Workspace(
+            name=name,
+            path=str(root),
+            description=description,
+        )
+
+        errors = validate_workspace(workspace)
+
+        if errors:
+            return False, "; ".join(errors)
+
+        try:
+            layout.create_structure(root)
+
+            layout.marker_file(root).write_text(
+                json.dumps(
+                    {
+                        "name": workspace.name,
+                        "path": str(root),
+                        "description": workspace.description,
+                        "metadata": workspace.metadata,
+                        "config": workspace.config,
+                    },
+                    indent=4,
+                    sort_keys=True,
+                ),
+                encoding="utf-8",
+            )
+
+            register_workspace(
+                name=workspace.name,
+                path=str(root),
+                description=workspace.description,
+                metadata=workspace.metadata,
+                config=workspace.config,
+            )
+
+        except Exception as error:
+            # Deliberately not removing anything: this directory held the
+            # user's files before we touched it.
+            return False, (
+                f"Failed to initialise workspace '{name}': {error}"
+            )
+
+        return True, f"Workspace '{name}' initialised at {root}."
+
     def delete(
         self,
         name: str,
