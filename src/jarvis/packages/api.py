@@ -1,9 +1,11 @@
+# src/jarvis/packages/api.py
+
 from dataclasses import dataclass, field
 
 
 @dataclass
 class Package:
-    name: str   
+    name: str
     version: str
     description: str = ""
     dependencies: list[str] = field(default_factory=list)
@@ -16,12 +18,12 @@ def validate_package(package: Package):
     if not isinstance(package, Package):
         return ["package must be a Package instance."]
 
-    if not isinstance(package.name, str) or not package.name:
+    if not isinstance(package.name, str) or not package.name.strip():
         errors.append(
             "Package name must be a non-empty string."
         )
 
-    if not isinstance(package.version, str) or not package.version:
+    if not isinstance(package.version, str) or not package.version.strip():
         errors.append(
             "Package version must be a non-empty string."
         )
@@ -39,12 +41,13 @@ def validate_package(package: Package):
         for dependency in package.dependencies:
             if (
                 not isinstance(dependency, str)
-                or not dependency
+                or not dependency.strip()
             ):
                 errors.append(
                     "Package dependencies must contain "
                     "non-empty strings."
                 )
+                break
 
     if not isinstance(package.metadata, dict):
         errors.append(

@@ -1,7 +1,13 @@
+# src/jarvis/packages/manager.py
+
 from pathlib import Path
 import shutil
 
-from jarvis.packages.api import Package, validate_package
+from jarvis.packages.api import (
+    Package,
+    validate_package,
+)
+
 from jarvis.packages.registry import (
     is_installed,
     get_package,
@@ -10,12 +16,12 @@ from jarvis.packages.registry import (
     list_packages,
 )
 
-from jarvis.packages.manifest import (
-    create_manifest,
-    load_manifest,
-)
 
-PACKAGE_DIR = Path.home() / ".jarvis" / "packages"
+PACKAGE_DIR = (
+    Path.home()
+    / ".jarvis"
+    / "packages"
+)
 
 
 class PackageManager:
@@ -36,7 +42,8 @@ class PackageManager:
         if is_installed(package.name):
             return (
                 False,
-                f"Package '{package.name}' is already installed.",
+                f"Package '{package.name}' "
+                "is already installed.",
             )
 
         package_path = PACKAGE_DIR / package.name
@@ -46,11 +53,10 @@ class PackageManager:
             exist_ok=False,
         )
 
-        create_manifest(package)
-
         register_package(
             name=package.name,
             version=package.version,
+            description=package.description,
             dependencies=package.dependencies,
             metadata=package.metadata,
         )
@@ -82,4 +88,13 @@ class PackageManager:
 
     def info(self, name: str):
 
-        return load_manifest(name)
+        package = get_package(name)
+
+        if package is None:
+            return None
+
+        return package
+
+    def list(self):
+
+        return list_packages()

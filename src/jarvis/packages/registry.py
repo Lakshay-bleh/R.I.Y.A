@@ -1,3 +1,5 @@
+# src/jarvis/packages/registry.py
+
 import json
 from pathlib import Path
 
@@ -13,10 +15,6 @@ def _default_registry():
 
 
 def ensure_registry():
-    """
-    Ensure the package registry directory and file exist.
-    """
-
     PACKAGE_DIR.mkdir(
         parents=True,
         exist_ok=True,
@@ -34,10 +32,6 @@ def ensure_registry():
 
 
 def load_registry():
-    """
-    Load the package registry.
-    """
-
     ensure_registry()
 
     try:
@@ -46,7 +40,6 @@ def load_registry():
                 encoding="utf-8"
             )
         )
-
     except (
         json.JSONDecodeError,
         OSError,
@@ -56,35 +49,25 @@ def load_registry():
     if not isinstance(data, dict):
         data = _default_registry()
 
-    if not isinstance(
-        data.get("packages"),
-        dict,
-    ):
+    if not isinstance(data.get("packages"), dict):
         data["packages"] = {}
 
     return data
 
 
 def save_registry(registry):
-    """
-    Save the package registry.
-    """
-
-    PACKAGE_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
     if not isinstance(registry, dict):
         raise TypeError(
             "registry must be a dictionary."
         )
 
-    if not isinstance(
-        registry.get("packages"),
-        dict,
-    ):
+    if not isinstance(registry.get("packages"), dict):
         registry["packages"] = {}
+
+    PACKAGE_DIR.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
     REGISTRY_FILE.write_text(
         json.dumps(
@@ -98,19 +81,18 @@ def save_registry(registry):
 
 def is_installed(name: str):
     registry = load_registry()
-
     return name in registry["packages"]
 
 
 def get_package(name: str):
     registry = load_registry()
-
     return registry["packages"].get(name)
 
 
 def register_package(
     name: str,
     version: str,
+    description: str = "",
     dependencies=None,
     metadata=None,
 ):
@@ -118,6 +100,7 @@ def register_package(
 
     registry["packages"][name] = {
         "version": version,
+        "description": description,
         "dependencies": (
             dependencies
             if dependencies is not None
