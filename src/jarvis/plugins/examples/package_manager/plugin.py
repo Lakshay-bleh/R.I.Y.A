@@ -1,3 +1,5 @@
+# src/jarvis/plugins/examples/package_manager/plugin.py
+
 from jarvis.plugins.api import (
     Plugin,
     PluginContext,
@@ -16,6 +18,11 @@ from jarvis.plugins.examples.package_manager.client import (
     pip_version,
 )
 
+from jarvis.packages.search import (
+    search,
+    format_results,
+)
+
 
 class PackageManagerPlugin(Plugin):
 
@@ -29,7 +36,10 @@ class PackageManagerPlugin(Plugin):
 
     @property
     def description(self) -> str:
-        return "Manage Python packages using the active JARVIS Python environment."
+        return (
+            "Manage Python packages using "
+            "the active JARVIS Python environment."
+        )
 
     def setup(self, context: PluginContext):
 
@@ -72,8 +82,18 @@ class PackageManagerPlugin(Plugin):
             ),
 
             Command(
+                name="pkg-search",
+                description="Search packages in enabled repositories.",
+                usage="pkg-search <query>",
+                handler=self.pkg_search,
+            ),
+
+            Command(
                 name="pkg-freeze",
-                description="Show installed packages in requirements format.",
+                description=(
+                    "Show installed packages "
+                    "in requirements format."
+                ),
                 usage="pkg-freeze",
                 handler=self.pkg_freeze,
             ),
@@ -87,7 +107,10 @@ class PackageManagerPlugin(Plugin):
 
             Command(
                 name="pkg-check",
-                description="Check installed packages for dependency conflicts.",
+                description=(
+                    "Check installed packages "
+                    "for dependency conflicts."
+                ),
                 usage="pkg-check",
                 handler=self.pkg_check,
             ),
@@ -123,10 +146,6 @@ class PackageManagerPlugin(Plugin):
 
         return args[0]
 
-    # ========================================================
-    # Install
-    # ========================================================
-
     def pkg_install(self, args):
 
         package = self.require_argument(
@@ -140,10 +159,6 @@ class PackageManagerPlugin(Plugin):
         self.output(
             install(package)
         )
-
-    # ========================================================
-    # Uninstall
-    # ========================================================
 
     def pkg_uninstall(self, args):
 
@@ -159,10 +174,6 @@ class PackageManagerPlugin(Plugin):
             uninstall(package)
         )
 
-    # ========================================================
-    # Update
-    # ========================================================
-
     def pkg_update(self, args):
 
         package = self.require_argument(
@@ -177,18 +188,11 @@ class PackageManagerPlugin(Plugin):
             update(package)
         )
 
-    # ========================================================
-    # List
-    # ========================================================
-
     def pkg_list(self, args):
+
         self.output(
             list_packages()
         )
-
-    # ========================================================
-    # Show
-    # ========================================================
 
     def pkg_show(self, args):
 
@@ -204,38 +208,46 @@ class PackageManagerPlugin(Plugin):
             show(package)
         )
 
-    # ========================================================
-    # Freeze
-    # ========================================================
+    def pkg_search(self, args):
+
+        if not args:
+            print(
+                "Usage: pkg-search <query>"
+            )
+            return
+
+        query = " ".join(args)
+
+        success, results = search(query)
+
+        if not success:
+            print(results)
+            return
+
+        print(
+            format_results(results)
+        )
 
     def pkg_freeze(self, args):
+
         self.output(
             freeze()
         )
 
-    # ========================================================
-    # Outdated
-    # ========================================================
-
     def pkg_outdated(self, args):
+
         self.output(
             outdated()
         )
 
-    # ========================================================
-    # Check
-    # ========================================================
-
     def pkg_check(self, args):
+
         self.output(
             check()
         )
 
-    # ========================================================
-    # Version
-    # ========================================================
-
     def pkg_version(self, args):
+
         self.output(
             pip_version()
         )

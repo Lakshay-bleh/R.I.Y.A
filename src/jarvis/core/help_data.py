@@ -342,6 +342,11 @@ help_data = {
             "Execution will be available in a future version."
         ),
     },
+    "pkg-search": {
+        "description": "Search packages in enabled repositories.",
+        "usage": "pkg-search <query>",
+        "example": "pkg-search calculator",
+    },
     "exit": {
         "description": "Exit the JARVIS shell.",
         "usage": "exit",

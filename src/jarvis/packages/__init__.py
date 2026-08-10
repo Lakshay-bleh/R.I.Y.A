@@ -19,6 +19,10 @@ from .dependencies import (
 )
 
 from .repositories import (
+    ensure_repository_registry,
+    load_repositories,
+    save_repositories,
+    validate_repository_url,
     add_repository,
     remove_repository,
     repository_exists,
@@ -34,6 +38,11 @@ from .repositories import (
     search_packages,
 )
 
+from .search import (
+    search,
+    format_results,
+)
+
 
 __all__ = [
     "Package",
@@ -47,6 +56,10 @@ __all__ = [
     "dependency_graph",
     "resolve_dependencies",
 
+    "ensure_repository_registry",
+    "load_repositories",
+    "save_repositories",
+    "validate_repository_url",
     "add_repository",
     "remove_repository",
     "repository_exists",
@@ -60,4 +73,7 @@ __all__ = [
     "search_repository",
     "find_package",
     "search_packages",
+
+    "search",
+    "format_results",
 ]
