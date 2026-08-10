@@ -1,3 +1,12 @@
+# v0.4.6
+persist the current directory per workspace
+Workspace-aware file operations
+Workspace environment
+Lifecycle polish + edge-case tests
+
+# v0.4.5
+woskpace directory persistence
+
 # v0.4.4
 Make config workspace-aware
 

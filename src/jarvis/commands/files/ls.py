@@ -1,7 +1,7 @@
 from pathlib import Path
 
 
-def ls(args):
+def ls(args, workspace=None):
     if args:
         directory = Path(args[0]).expanduser()
     else:
@@ -13,15 +13,19 @@ def ls(args):
     directory = directory.resolve()
 
     if not directory.exists():
-        print(f"ls: cannot access '{directory}': No such file or directory")
+        print(
+            f"ls: cannot access '{directory}': "
+            "No such file or directory"
+        )
         return
 
     if not directory.is_dir():
-        print(f"ls: '{directory}' is not a directory")
+        print(
+            f"ls: '{directory}' is not a directory"
+        )
         return
 
-    for item in sorted(Path.cwd().iterdir()):
-
+    for item in sorted(directory.iterdir()):
         if item.is_dir():
             print("[DIR]", item.name)
         else:

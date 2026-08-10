@@ -1,4 +1,4 @@
-import os
+# src/jarvis/plugins/examples/workspace/plugin.py
 
 from jarvis.plugins.api import (
     Plugin,
@@ -15,15 +15,14 @@ from jarvis.plugins.examples.workspace.client import (
     get_current,
     delete,
     info,
-    workspace_path,
 )
 
-from jarvis.plugins.examples.workspace.config import (
-    load_config,
-    get_config,
-    set_config,
-    reset_config,
-    reset_key,
+from jarvis.plugins.examples.workspace.environment import (
+    set_variable,
+    get_variable,
+    list_variables,
+    unset_variable,
+    reset_environment,
 )
 
 
@@ -35,7 +34,7 @@ class WorkspacePlugin(Plugin):
 
     @property
     def version(self) -> str:
-        return "1.1.0"
+        return "1.2.0"
 
     @property
     def description(self) -> str:
@@ -90,36 +89,44 @@ class WorkspacePlugin(Plugin):
             ),
 
             Command(
-                name="workspace-config",
-                description="Show or modify workspace configuration.",
-                usage="workspace-config [key] [value]",
-                handler=self.workspace_config,
-            ),
-
-            Command(
-                name="workspace-config-reset",
-                description="Reset workspace configuration.",
-                usage="workspace-config-reset [key]",
-                handler=self.workspace_config_reset,
-            ),
-            Command(
                 name="workspace-close",
                 description="Close the active workspace.",
                 usage="workspace-close",
                 handler=self.workspace_close,
             ),
+
             Command(
-                name="workspace-path",
-                description="Show the path of the active workspace.",
-                usage="workspace-path",
-                handler=self.workspace_path,
+                name="env-set",
+                description="Set a workspace environment variable.",
+                usage="env-set <key> <value>",
+                handler=self.env_set,
+            ),
+
+            Command(
+                name="env-get",
+                description="Get a workspace environment variable.",
+                usage="env-get <key>",
+                handler=self.env_get,
+            ),
+
+            Command(
+                name="env-unset",
+                description="Remove a workspace environment variable.",
+                usage="env-unset <key>",
+                handler=self.env_unset,
+            ),
+
+            Command(
+                name="env-reset",
+                description="Reset workspace environment variables.",
+                usage="env-reset",
+                handler=self.env_reset,
             ),
         ]
 
         for command in commands:
             context.register_command(command)
 
-        # Restore previously selected workspace
         current = get_current()
 
         if current:
@@ -175,8 +182,7 @@ class WorkspacePlugin(Plugin):
         if not success:
             print(result)
             return
-        
-        os.chdir(output)
+
         self.context.set_workspace(name)
 
         print(f"Workspace switched to: {name}")
@@ -208,10 +214,16 @@ class WorkspacePlugin(Plugin):
 
         name = args[0]
 
-        success, output = delete(name)
+        current = get_current()
 
-        if success:
-            self.context.clear_workspace()
+        if current == name:
+            print(
+                "Cannot delete the active workspace. "
+                "Use workspace-close first."
+            )
+            return
+
+        success, output = delete(name)
 
         print(output)
 
@@ -229,9 +241,10 @@ class WorkspacePlugin(Plugin):
 
         print(output)
 
-    # =========================================================
+    # ========================================================
     # CLOSE
-    # =========================================================
+    # ========================================================
+
     def workspace_close(self, args):
 
         success, output = clear_current()
@@ -242,115 +255,122 @@ class WorkspacePlugin(Plugin):
         print(output)
 
     # ========================================================
-    # CONFIG
+    # ENV HELPERS
     # ========================================================
 
-    def workspace_config(self, args):
+    def require_workspace(self):
 
-        current = get_current()
+        workspace = self.context.get_workspace()
 
-        if current is None:
+        if workspace is None:
             print("No active workspace.")
+            return None
+
+        return workspace
+
+    # ========================================================
+    # ENV SET
+    # ========================================================
+
+    def env_set(self, args):
+
+        workspace = self.require_workspace()
+
+        if workspace is None:
             return
 
-        # Show all configuration
-        if not args:
-
-            success, data = load_config(current)
-
-            if not success:
-                print(data)
-                return
-
-            if not data:
-                print("Workspace configuration is empty.")
-                return
-
-            print("Workspace configuration")
-            print()
-
-            for key, value in data.items():
-                print(f"{key:<20} = {value}")
-
+        if len(args) < 2:
+            print("Usage: env-set <key> <value>")
             return
 
         key = args[0]
-
-        # Show one configuration value
-        if len(args) == 1:
-
-            success, value = get_config(
-                current,
-                key,
-            )
-
-            if not success:
-                print(value)
-                return
-
-            print(f"{key} = {value}")
-            return
-
-        # Set configuration value
         value = " ".join(args[1:])
 
-        success, message = set_config(
-            current,
+        success, output = set_variable(
+            workspace,
             key,
             value,
         )
 
-        if success:
-            print(f"Updated '{key}'")
-        else:
-            print(message)
-
+        print(output)
 
     # ========================================================
-    # CONFIG RESET
+    # ENV GET
     # ========================================================
 
-    def workspace_config_reset(self, args):
+    def env_get(self, args):
 
-        current = get_current()
+        workspace = self.require_workspace()
 
-        if current is None:
-            print("No active workspace.")
+        if workspace is None:
             return
 
-        # Reset all
         if not args:
-
-            success, message = reset_config(
-                current
-            )
-
-            if success:
-                print("Workspace configuration reset.")
-            else:
-                print(message)
-
+            print("Usage: env-get <key>")
             return
 
-        # Reset one key
-        key = args[0]
-
-        success, message = reset_key(
-            current,
-            key,
+        success, output = get_variable(
+            workspace,
+            args[0],
         )
 
         if success:
-            print(f"Reset '{key}'")
+            print(f"{args[0]}={output}")
         else:
-            print(message)
+            print(output)
 
-    def workspace_path(self, args):
+    # ========================================================
+    # ENV LIST
+    # ========================================================
 
-        current = get_current()
+    def env(self, args):
 
-        if current is None:
-            print("No active workspace.")
+        workspace = self.require_workspace()
+
+        if workspace is None:
             return
 
-        print(workspace_path(current))
+        success, output = list_variables(
+            workspace
+        )
+
+        print(output)
+
+    # ========================================================
+    # ENV UNSET
+    # ========================================================
+
+    def env_unset(self, args):
+
+        workspace = self.require_workspace()
+
+        if workspace is None:
+            return
+
+        if not args:
+            print("Usage: env-unset <key>")
+            return
+
+        success, output = unset_variable(
+            workspace,
+            args[0],
+        )
+
+        print(output)
+
+    # ========================================================
+    # ENV RESET
+    # ========================================================
+
+    def env_reset(self, args):
+
+        workspace = self.require_workspace()
+
+        if workspace is None:
+            return
+
+        success, output = reset_environment(
+            workspace
+        )
+
+        print(output)

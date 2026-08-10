@@ -1,7 +1,7 @@
 from pathlib import Path
 
 
-def touch(args):
+def touch(args, workspace=None):
     if not args:
         print("Usage: touch <file>")
         return
@@ -12,10 +12,21 @@ def touch(args):
         if not path.is_absolute():
             path = Path.cwd() / path
 
+        path = path.resolve()
+
         if path.exists():
             print(f"touch: '{file}' already exists")
             continue
 
-        path.touch(exist_ok=True)
+        try:
+            path.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
 
-        print(f"Created file: {path.name}")
+            path.touch()
+
+            print(f"Created file: {path.name}")
+
+        except OSError as e:
+            print(f"touch: cannot create '{file}': {e}")

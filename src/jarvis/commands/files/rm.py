@@ -1,6 +1,8 @@
 from pathlib import Path
+import shutil
 
-def rm(args):
+
+def rm(args, workspace=None):
     if not args:
         print("Usage: rm <file>")
         return
@@ -11,14 +13,22 @@ def rm(args):
         if not path.is_absolute():
             path = Path.cwd() / path
 
+        path = path.resolve()
+
         if not path.exists():
-            print(f"{file} not found")
+            print(f"rm: '{file}': No such file or directory")
             continue
 
         if path.is_dir():
-            print(f"{file} is a directory")
+            print(
+                f"rm: '{file}': Is a directory "
+                "(use a directory removal command)"
+            )
             continue
 
-        path.unlink()
+        try:
+            path.unlink()
+            print(f"Deleted {file}")
 
-        print(f"Deleted {file}")
+        except OSError as e:
+            print(f"rm: cannot delete '{file}': {e}")

@@ -1,21 +1,29 @@
 from pathlib import Path
 
-def cat(args):
+
+def cat(args, workspace=None):
     if not args:
         print("Usage: cat <file>")
         return
 
-    path = Path(args[0]).expanduser()
+    for file in args:
+        path = Path(file).expanduser()
 
-    if not path.is_absolute():
-        path = Path.cwd() / path
+        if not path.is_absolute():
+            path = Path.cwd() / path
 
-    if not path.exists():
-        print("File not found.")
-        return
+        path = path.resolve()
 
-    if path.is_dir():
-        print("Cannot read a directory.")
-        return
+        if not path.exists():
+            print(f"cat: '{file}': No such file or directory")
+            continue
 
-    print(path.read_text())
+        if path.is_dir():
+            print(f"cat: '{file}': Is a directory")
+            continue
+
+        try:
+            print(path.read_text(encoding="utf-8"))
+
+        except OSError as e:
+            print(f"cat: cannot read '{file}': {e}")
