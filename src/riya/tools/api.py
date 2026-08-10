@@ -1,3 +1,8 @@
+# Annotations are deferred because this class defines a method
+# named list(), which shadows the builtin inside the class body
+# and would break every later list[...] annotation.
+from __future__ import annotations
+
 from typing import Any
 
 from riya.tools.definition import Tool
@@ -40,11 +45,18 @@ class ToolAPI:
     def register(
         self,
         tool: Tool,
+        replace: bool = False,
     ) -> Tool:
 
-        self.registry.register(tool)
+        return self.registry.register(tool, replace=replace)
 
-        return tool
+    def register_all(
+        self,
+        tools,
+        replace: bool = False,
+    ) -> list:
+
+        return self.registry.register_all(tools, replace=replace)
 
     # ========================================================
     # CREATE + REGISTER
@@ -56,6 +68,7 @@ class ToolAPI:
         description: str,
         handler,
         metadata: dict[str, Any] | None = None,
+        replace: bool = False,
     ) -> Tool:
 
         tool = Tool(
@@ -65,7 +78,7 @@ class ToolAPI:
             metadata=metadata or {},
         )
 
-        self.register(tool)
+        self.register(tool, replace=replace)
 
         return tool
 
@@ -95,9 +108,66 @@ class ToolAPI:
     # LIST
     # ========================================================
 
-    def list(self) -> list[Tool]:
+    def list(self, enabled_only: bool = False) -> list[Tool]:
 
-        return self.registry.list()
+        return self.registry.list(enabled_only=enabled_only)
+
+    def names(self) -> list[str]:
+
+        return self.registry.names()
+
+    def count(self) -> int:
+
+        return self.registry.count()
+
+    # ========================================================
+    # DISCOVERY
+    # ========================================================
+
+    def find(
+        self,
+        category=None,
+        tag=None,
+        capability=None,
+        enabled_only: bool = False,
+    ) -> list[Tool]:
+
+        return self.registry.find(
+            category=category,
+            tag=tag,
+            capability=capability,
+            enabled_only=enabled_only,
+        )
+
+    def search(self, query: str) -> list[Tool]:
+
+        return self.registry.search(query)
+
+    def categories(self) -> list[str]:
+
+        return self.registry.categories()
+
+    def tags(self) -> list[str]:
+
+        return self.registry.tags()
+
+    def capabilities(self) -> list[str]:
+
+        return self.registry.capabilities()
+
+    # ========================================================
+    # LOOKUP
+    # ========================================================
+
+    def require(self, name: str) -> Tool:
+
+        return self.registry.require(name)
+
+    def inspect(self, name: str):
+
+        tool = self.get(name)
+
+        return None if tool is None else tool.inspect()
 
     # ========================================================
     # REMOVE
@@ -109,6 +179,10 @@ class ToolAPI:
     ) -> bool:
 
         return self.registry.remove(name)
+
+    def clear(self) -> int:
+
+        return self.registry.clear()
 
     # ========================================================
     # ENABLE
@@ -162,3 +236,7 @@ class ToolAPI:
             *args,
             **kwargs,
         )
+
+    def execute_all(self, calls) -> list[ToolResult]:
+
+        return self.executor.execute_all(calls)

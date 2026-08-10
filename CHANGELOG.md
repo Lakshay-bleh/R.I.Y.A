@@ -1,3 +1,40 @@
+# v0.8.8
+Tool Result Format
+ Truthy results
+ unwrap and unwrap_or
+ Result serialization
+ Tool name and duration on results
+
+# v0.8.7
+Tool Execution
+ Handler errors become failed results
+ Bad arguments become failed results
+ Handlers may return their own result
+ Batch execution
+
+# v0.8.6
+Tool Lookup
+ require with a helpful error
+ Sorted names
+ Registry containment and iteration
+
+# v0.8.5
+Tool Discovery
+ Find by category
+ Find by tag
+ Find by capability
+ Combined filters
+ Text search
+ Category, tag and capability listings
+
+# v0.8.4
+Tool Registration
+ Duplicate detection
+ Deliberate replacement
+ Batch registration
+ All-or-nothing batches
+ Registry clear
+
 # v0.8.3
 Tool Metadata
  Structured ToolMetadata
