@@ -10,6 +10,10 @@ from jarvis.packages.registry import (
     list_packages,
 )
 
+from jarvis.packages.manifest import (
+    create_manifest,
+    load_manifest,
+)
 
 PACKAGE_DIR = Path.home() / ".jarvis" / "packages"
 
@@ -41,6 +45,8 @@ class PackageManager:
             parents=True,
             exist_ok=False,
         )
+
+        create_manifest(package)
 
         register_package(
             name=package.name,
@@ -76,13 +82,4 @@ class PackageManager:
 
     def info(self, name: str):
 
-        package = get_package(name)
-
-        if package is None:
-            return None
-
-        return package
-
-    def list(self):
-
-        return list_packages()
+        return load_manifest(name)

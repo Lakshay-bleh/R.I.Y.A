@@ -1,3 +1,60 @@
+# v0.5.18
+v0.5 complete/release
+
+# v0.5.17
+Final testing
+
+# v0.5.16
+v0.5 integration and cleanup
+
+# v0.5.15
+Package manager documentation and help
+
+# v0.5.14
+Package manager error handling
+
+# v0.5.13
+Package manager testing
+
+# v0.5.12
+Package rollback
+
+# v0.5.11
+Package cache
+
+# v0.5.10
+Package validation
+
+# v0.5.9
+Package commands and executable entry points
+
+# v0.5.8
+Package environments
+
+# v0.5.7
+Package lock and freeze
+
+# v0.5.6
+Package versions and upgrades
+
+# v0.5.5
+Package search
+
+# v0.5.4
+Package repositories
+
+# v0.5.3
+Package installation and uninstallation safety
+
+# v0.5.2
+Dependency management
+
+# v0.5.1
+Package metadata and manifests
+
+# v0.5.0
+Package manager foundation
+
 # v0.4.6
 persist the current directory per workspace
 Workspace-aware file operations
