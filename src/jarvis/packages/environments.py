@@ -1,3 +1,6 @@
+
+import sys
+
 import json
 import re
 from pathlib import Path
@@ -7,6 +10,9 @@ JARVIS_DIR = Path.home() / ".jarvis"
 ENVIRONMENTS_DIR = JARVIS_DIR / "environments"
 CURRENT_ENV_FILE = JARVIS_DIR / "current-environment.json"
 
+def get_python():
+    """Return the Python executable used by JARVIS."""
+    return sys.executable
 
 def _default_current():
     return {"environment": None}

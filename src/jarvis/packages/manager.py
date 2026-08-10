@@ -75,6 +75,7 @@ class PackageManager:
                 description=package.description,
                 dependencies=package.dependencies,
                 metadata=package.metadata,
+                entry_points=package.entry_points,
             )
 
         except Exception as error:

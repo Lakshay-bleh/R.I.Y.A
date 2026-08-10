@@ -92,15 +92,20 @@ def get_package(name: str):
 def register_package(
     name: str,
     version: str,
-    description: str = "",
+    description="",
     dependencies=None,
     metadata=None,
+    entry_points=None,
 ):
     registry = load_registry()
 
     registry["packages"][name] = {
         "version": version,
-        "description": description,
+        "description": (
+            description
+            if description is not None
+            else ""
+        ),
         "dependencies": (
             dependencies
             if dependencies is not None
@@ -109,6 +114,11 @@ def register_package(
         "metadata": (
             metadata
             if metadata is not None
+            else {}
+        ),
+        "entry_points": (
+            entry_points
+            if entry_points is not None
             else {}
         ),
     }

@@ -72,6 +72,16 @@ from .environment_manager import (
     EnvironmentManager,
 )
 
+from .executables import (
+    register_entry_point,
+    unregister_entry_point,
+    entry_point_exists,
+    get_entry_point,
+    list_entry_points,
+    resolve_entry_point,
+    run_entry_point,
+)
+
 __all__ = [
     "Package",
     "validate_package",
@@ -124,4 +134,13 @@ __all__ = [
     "get_environment_info",
     "get_environment_paths",
     "EnvironmentManager",
+
+    "register_entry_point",
+    "unregister_entry_point",
+    "entry_point_exists",
+    "get_entry_point",
+    "list_entry_points",
+    "resolve_entry_point",
+    "run_entry_point",
 ]
+
