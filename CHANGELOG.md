@@ -1,3 +1,12 @@
+# v0.7.5
+Intelligence layer
+ Embeddings
+ Swappable embedder
+ Cosine similarity
+ Similarity retrieval
+ Memory ranking
+ Context selection
+
 # v0.7.4
 Memory lifecycle
  Expiration

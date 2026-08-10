@@ -18,6 +18,7 @@ from riya.memory.models import (
     utc_now,
 )
 
+from riya.memory import embeddings, ranking
 from riya.memory.store import MemoryStore
 
 
@@ -332,6 +333,112 @@ class MemoryManager:
             for memory in candidates
             if needle in str(memory.value).lower()
         ]
+
+    # ========================================================
+    # INTELLIGENCE
+    # ========================================================
+
+    def similar(
+        self,
+        query: str,
+        limit=None,
+        min_score=0.0,
+        memory_type=None,
+        tags=None,
+        min_importance=None,
+    ) -> list:
+        """Return memories that resemble the query, closest first.
+
+        Unlike search(), this does not need the query to appear
+        verbatim: it compares embeddings, so overlapping wording is
+        enough. Results below min_score are dropped.
+        """
+
+        if not isinstance(query, str):
+            raise TypeError(
+                "Search queries must be strings."
+            )
+
+        if not query.strip():
+            return []
+
+        candidates = self.list(
+            memory_type,
+            tags=tags,
+            min_importance=min_importance,
+        )
+
+        query_vector = embeddings.embed(query)
+
+        scored = []
+
+        for memory in candidates:
+            value = embeddings.cosine(
+                embeddings.embed(memory.value),
+                query_vector,
+            )
+
+            # Zero similarity means nothing in common at all.
+            if value <= 0.0 or value < min_score:
+                continue
+
+            scored.append((memory, value))
+
+        scored.sort(
+            key=lambda pair: (-pair[1], pair[0].id)
+        )
+
+        if limit is not None:
+            if isinstance(limit, bool) or not isinstance(limit, int):
+                raise ValueError(
+                    "limit must be an integer or None."
+                )
+
+            scored = scored[:limit]
+
+        return [memory for memory, _ in scored]
+
+    def rank(
+        self,
+        query=None,
+        limit=None,
+        memory_type=None,
+        tags=None,
+        min_importance=None,
+    ) -> list:
+        """Return (memory, score) pairs, most relevant first."""
+
+        return ranking.rank(
+            self.list(
+                memory_type,
+                tags=tags,
+                min_importance=min_importance,
+            ),
+            query=query,
+            limit=limit,
+        )
+
+    def context(
+        self,
+        query=None,
+        budget=ranking.DEFAULT_CONTEXT_BUDGET,
+        memory_type=None,
+        tags=None,
+        min_importance=None,
+        min_score=0.0,
+    ) -> list:
+        """Return the best memories that fit in a character budget."""
+
+        return ranking.select_context(
+            self.list(
+                memory_type,
+                tags=tags,
+                min_importance=min_importance,
+            ),
+            query=query,
+            budget=budget,
+            min_score=min_score,
+        )
 
     # ========================================================
     # UPDATE
