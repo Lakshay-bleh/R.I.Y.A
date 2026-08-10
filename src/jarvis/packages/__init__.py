@@ -56,6 +56,21 @@ from .freeze import (
     save_freeze,
 )
 
+from .environments import (
+    create_environment,
+    delete_environment,
+    open_environment,
+    close_environment,
+    get_current_environment,
+    list_environments,
+    environment_exists,
+    get_environment_info,
+    get_environment_paths,
+)
+
+from .environment_manager import (
+    EnvironmentManager,
+)
 
 __all__ = [
     "Package",
@@ -98,4 +113,15 @@ __all__ = [
     "freeze_packages",
     "freeze_text",
     "save_freeze",
+
+    "create_environment",
+    "delete_environment",
+    "open_environment",
+    "close_environment",
+    "get_current_environment",
+    "list_environments",
+    "environment_exists",
+    "get_environment_info",
+    "get_environment_paths",
+    "EnvironmentManager",
 ]
