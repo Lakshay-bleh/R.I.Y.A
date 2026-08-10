@@ -1,5 +1,3 @@
-# src/jarvis/packages/manager.py
-
 from pathlib import Path
 import shutil
 
@@ -16,7 +14,6 @@ from jarvis.packages.registry import (
     list_packages,
 )
 
-
 PACKAGE_DIR = (
     Path.home()
     / ".jarvis"
@@ -27,7 +24,6 @@ PACKAGE_DIR = (
 class PackageManager:
 
     def __init__(self):
-
         PACKAGE_DIR.mkdir(
             parents=True,
             exist_ok=True,
@@ -38,7 +34,6 @@ class PackageManager:
         package: Package,
         check_dependencies=False,
     ):
-
         errors = validate_package(package)
 
         if errors:
@@ -51,8 +46,8 @@ class PackageManager:
                 "is already installed.",
             )
 
+        # Only check dependencies when explicitly requested.
         if check_dependencies:
-
             missing = [
                 dependency
                 for dependency in package.dependencies
@@ -66,22 +61,35 @@ class PackageManager:
                     + ", ".join(missing),
                 )
 
-        package_path = (
-            PACKAGE_DIR / package.name
-        )
+        package_path = PACKAGE_DIR / package.name
 
-        package_path.mkdir(
-            parents=True,
-            exist_ok=False,
-        )
+        try:
+            package_path.mkdir(
+                parents=True,
+                exist_ok=False,
+            )
 
-        register_package(
-            name=package.name,
-            version=package.version,
-            description=package.description,
-            dependencies=package.dependencies,
-            metadata=package.metadata,
-        )
+            register_package(
+                name=package.name,
+                version=package.version,
+                description=package.description,
+                dependencies=package.dependencies,
+                metadata=package.metadata,
+            )
+
+        except Exception as error:
+            # Roll back the package directory if registration fails.
+            if package_path.exists():
+                shutil.rmtree(
+                    package_path,
+                    ignore_errors=True,
+                )
+
+            return (
+                False,
+                f"Failed to install "
+                f"'{package.name}': {error}",
+            )
 
         return (
             True,
@@ -100,10 +108,18 @@ class PackageManager:
             PACKAGE_DIR / name
         )
 
-        if package_path.exists():
-            shutil.rmtree(package_path)
+        try:
+            if package_path.exists():
+                shutil.rmtree(package_path)
 
-        unregister_package(name)
+            unregister_package(name)
+
+        except Exception as error:
+            return (
+                False,
+                f"Failed to uninstall "
+                f"'{name}': {error}",
+            )
 
         return (
             True,
@@ -120,5 +136,4 @@ class PackageManager:
         return package
 
     def list(self):
-
         return list_packages()
