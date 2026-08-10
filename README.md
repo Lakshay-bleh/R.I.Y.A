@@ -63,6 +63,91 @@ Pass `--build` (`-Build` on PowerShell) to also produce the standalone binary in
 truth — `pyproject.toml` reads it, so adding a dependency in one place is enough.
 `requirements-dev.txt` adds the build and test tooling.
 
+## Workspaces
+
+A workspace is a project. It has a root directory, a standard layout, its own
+configuration, its own environment variables, and its own package environment.
+Settings inside a workspace override your global ones while it is open.
+
+```bash
+workspace create api ~/projects/api   # new project
+workspace init existing-project       # adopt a directory you already have
+workspace open api
+workspace current
+workspace close
+```
+
+A new workspace gets this layout:
+
+```
+api/
+  .riya-workspace.json   marks the root
+  .riya/
+    config.json          workspace-local configuration
+    environment.json     workspace-local environment variables
+    packages/            workspace-local package environment
+  src/
+  tests/
+  data/
+```
+
+### Per-workspace settings
+
+```bash
+workspace config                    # show all
+workspace config editor vim         # set
+workspace config editor             # get
+
+workspace env                       # show all
+workspace env API_URL http://local  # set
+workspace env unset API_URL
+workspace env reset
+```
+
+`config` values take priority over your global config while the workspace is
+open. `env` variables belong to the project, not to you, so they travel with
+the directory.
+
+### Per-workspace packages
+
+```bash
+workspace packages init       # create this project's package environment
+workspace packages activate
+workspace packages status
+workspace packages deactivate
+```
+
+### All commands
+
+| Command | Does |
+| --- | --- |
+| `workspace create <name> <path>` | Create a new workspace |
+| `workspace init <name> [path]` | Turn an existing directory into one |
+| `workspace open <name>` | Open a workspace |
+| `workspace close` | Close the open workspace |
+| `workspace current` | Show the open workspace |
+| `workspace list` | List all workspaces |
+| `workspace info <name>` | Show details |
+| `workspace delete <name> [--files]` | Delete it (keeps files unless `--files`) |
+
+RIYA remembers where you were inside each workspace, and `cd` will not take you
+outside the one that is open.
+
+## How the subsystems fit together
+
+Three separate things, deliberately kept apart:
+
+| Subsystem | Owns | Does not own |
+| --- | --- | --- |
+| `riya.workspace` | Projects, their layout, local config/env | Package management |
+| `riya.packages` | Package environments, registry, locking | Projects |
+| `riya.plugins` | The plugin system and bundled plugins | Either of the above |
+
+A workspace *binds* to a package environment owned by `riya.packages` rather
+than implementing its own, and neither depends on the plugin system. Workspace
+used to live in `plugins/examples/`, which meant core code depended on a plugin
+a user could uninstall — it is now a first-class subsystem.
+
 ## Making your own plugin (no coding)
 
 Type `plugin-new` inside RIYA and answer the questions. That's the whole thing —

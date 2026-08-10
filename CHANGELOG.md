@@ -1,3 +1,12 @@
+# v0.6.3
+Workspace tests and documentation
+
+- Workspace subsystem test suite: layout, config, environment,
+  packages, init and the command line
+- Tests guarding the subsystem boundaries
+- README: workspaces, per-workspace settings, subsystem boundaries
+- v0.6 complete
+
 # v0.6.2
 Workspace command line
 
