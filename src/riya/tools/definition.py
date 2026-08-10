@@ -8,6 +8,8 @@ ToolDefinition object used to describe and validate tools.
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from riya.tools.metadata import ToolMetadata
+
 
 @dataclass
 class Tool:
@@ -29,8 +31,8 @@ class Tool:
         default_factory=dict
     )
 
-    metadata: dict[str, Any] = field(
-        default_factory=dict
+    metadata: Any = field(
+        default_factory=ToolMetadata
     )
 
     enabled: bool = True
@@ -76,9 +78,14 @@ class Tool:
                 "Tool output_schema must be a dictionary."
             )
 
-        if not isinstance(self.metadata, dict):
+        # A plain dictionary is still a fine way to describe a tool;
+        # it becomes ToolMetadata so callers get one shape back.
+        if isinstance(self.metadata, dict):
+            self.metadata = ToolMetadata.from_dict(self.metadata)
+
+        if not isinstance(self.metadata, ToolMetadata):
             raise TypeError(
-                "Tool metadata must be a dictionary."
+                "Tool metadata must be a ToolMetadata or a dictionary."
             )
 
         if not isinstance(self.enabled, bool):
@@ -138,9 +145,7 @@ class Tool:
             "output_schema": dict(
                 self.output_schema
             ),
-            "metadata": dict(
-                self.metadata
-            ),
+            "metadata": self.metadata.to_dict(),
             "enabled": self.enabled,
         }
 
@@ -179,8 +184,8 @@ class ToolDefinition:
         default_factory=dict
     )
 
-    metadata: dict[str, Any] = field(
-        default_factory=dict
+    metadata: Any = field(
+        default_factory=ToolMetadata
     )
 
     def __post_init__(self):
@@ -224,9 +229,14 @@ class ToolDefinition:
                 "Tool output_schema must be a dictionary."
             )
 
-        if not isinstance(self.metadata, dict):
+        # A plain dictionary is still a fine way to describe a tool;
+        # it becomes ToolMetadata so callers get one shape back.
+        if isinstance(self.metadata, dict):
+            self.metadata = ToolMetadata.from_dict(self.metadata)
+
+        if not isinstance(self.metadata, ToolMetadata):
             raise TypeError(
-                "Tool metadata must be a dictionary."
+                "Tool metadata must be a ToolMetadata or a dictionary."
             )
 
         return True
@@ -243,9 +253,7 @@ class ToolDefinition:
             "output_schema": dict(
                 self.output_schema
             ),
-            "metadata": dict(
-                self.metadata
-            ),
+            "metadata": self.metadata.to_dict(),
         }
 
     def to_tool(self) -> Tool:
@@ -261,9 +269,7 @@ class ToolDefinition:
             output_schema=dict(
                 self.output_schema
             ),
-            metadata=dict(
-                self.metadata
-            ),
+            metadata=self.metadata,
         )
 
     def __repr__(self) -> str:

@@ -1,3 +1,12 @@
+# v0.8.3
+Tool Metadata
+ Structured ToolMetadata
+ Version, author, category
+ Tags and capabilities
+ Metadata on Tool
+ Dictionary or object accepted
+ Metadata serialization
+
 # v0.8.2
 Tools Definition done
 
