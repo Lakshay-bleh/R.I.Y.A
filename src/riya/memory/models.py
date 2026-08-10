@@ -2,7 +2,7 @@
 # Minimum : key, val, createdAt, updatedAt
 
 from dataclasses import dataclass, asdict, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any
 
@@ -55,6 +55,72 @@ _TYPE_ALIASES = {
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def parse_timestamp(value):
+    """Return an aware datetime from an ISO string or datetime."""
+
+    if value is None:
+        return None
+
+    if isinstance(value, datetime):
+        moment = value
+
+    elif isinstance(value, str):
+        try:
+            moment = datetime.fromisoformat(value)
+
+        except ValueError:
+            raise ValueError(
+                f"Invalid timestamp: {value!r}"
+            )
+
+    else:
+        raise ValueError(
+            f"Timestamps must be ISO strings or datetimes, got {value!r}."
+        )
+
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+
+    return moment
+
+
+def normalize_expiry(expires_at=None, expires_in=None):
+    """Return an ISO expiry string from either an instant or a delay.
+
+    expires_at is an absolute moment; expires_in is a number of
+    seconds from now. Passing both is a mistake, not a merge.
+    """
+
+    if expires_at is not None and expires_in is not None:
+        raise ValueError(
+            "Pass expires_at or expires_in, not both."
+        )
+
+    if expires_in is not None:
+        if isinstance(expires_in, bool) or not isinstance(
+            expires_in, (int, float)
+        ):
+            raise ValueError(
+                "expires_in must be a number of seconds."
+            )
+
+        if expires_in <= 0:
+            raise ValueError(
+                "expires_in must be greater than zero."
+            )
+
+        moment = datetime.now(timezone.utc) + timedelta(
+            seconds=expires_in
+        )
+
+        return moment.isoformat()
+
+    if expires_at is not None:
+        return parse_timestamp(expires_at).isoformat()
+
+    return None
 
 
 MIN_IMPORTANCE = 0
@@ -125,6 +191,19 @@ class Memory:
     importance: int = MIN_IMPORTANCE
     tags: list = field(default_factory=list)
     metadata: dict = field(default_factory=dict)
+    expires_at: str = None
+
+    def is_expired(self, now=None) -> bool:
+        """Return True if this memory's expiry has passed."""
+
+        if not self.expires_at:
+            return False
+
+        moment = parse_timestamp(now) if now is not None else datetime.now(
+            timezone.utc
+        )
+
+        return moment >= parse_timestamp(self.expires_at)
 
     def has_tag(self, tag: str) -> bool:
         """Return True if this memory carries the given tag."""
@@ -152,4 +231,7 @@ class Memory:
             ),
             tags=normalize_tags(data.get("tags")),
             metadata=dict(data.get("metadata") or {}),
+            expires_at=normalize_expiry(
+                expires_at=data.get("expires_at")
+            ),
         )

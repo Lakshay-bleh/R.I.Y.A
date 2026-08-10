@@ -11,8 +11,10 @@ from riya.memory.models import (
     MIN_IMPORTANCE,
     Memory,
     MemoryType,
+    normalize_expiry,
     normalize_importance,
     normalize_tags,
+    parse_timestamp,
     utc_now,
 )
 
@@ -25,12 +27,14 @@ ID_LENGTH = 12
 
 class MemoryManager:
 
-    def __init__(self, store=None):
+    def __init__(self, store=None, max_memories=None):
         self.store = (
             store
             if store is not None
             else MemoryStore()
         )
+
+        self.max_memories = self._validate_limit(max_memories)
 
         self._memories = self._load()
 
@@ -70,6 +74,76 @@ class MemoryManager:
         )
 
     @staticmethod
+    def _validate_limit(max_memories):
+        """A limit is either None (unbounded) or a positive int."""
+
+        if max_memories is None:
+            return None
+
+        if isinstance(max_memories, bool) or not isinstance(
+            max_memories, int
+        ):
+            raise ValueError(
+                "max_memories must be an integer or None."
+            )
+
+        if max_memories < 1:
+            raise ValueError(
+                "max_memories must be at least 1."
+            )
+
+        return max_memories
+
+    def _live(self) -> list:
+        """Every memory that has not expired yet."""
+
+        return [
+            memory
+            for memory in self._memories.values()
+            if not memory.is_expired()
+        ]
+
+    def _enforce_limit(self) -> int:
+        """Drop the least valuable memories until we are under the limit.
+
+        Expired memories go first. After that the lowest importance
+        loses, and ties are broken by the oldest update.
+        """
+
+        if self.max_memories is None:
+            return 0
+
+        removed = 0
+
+        if len(self._memories) > self.max_memories:
+            for memory in list(self._memories.values()):
+                if len(self._memories) <= self.max_memories:
+                    break
+
+                if memory.is_expired():
+                    del self._memories[memory.id]
+                    removed += 1
+
+        if len(self._memories) <= self.max_memories:
+            return removed
+
+        ordered = sorted(
+            self._memories.values(),
+            key=lambda memory: (
+                memory.importance,
+                parse_timestamp(memory.updated_at),
+            ),
+        )
+
+        surplus = len(self._memories) - self.max_memories
+
+        for memory in ordered[:surplus]:
+            del self._memories[memory.id]
+            removed += 1
+
+        return removed
+
+    @staticmethod
     def _generate_id() -> str:
         return ID_PREFIX + uuid4().hex[:ID_LENGTH]
 
@@ -98,6 +172,8 @@ class MemoryManager:
         importance: int = MIN_IMPORTANCE,
         tags=None,
         metadata=None,
+        expires_at=None,
+        expires_in=None,
     ) -> Memory:
         """Store a new memory and return it."""
 
@@ -114,9 +190,15 @@ class MemoryManager:
             importance=normalize_importance(importance),
             tags=normalize_tags(tags),
             metadata=dict(metadata or {}),
+            expires_at=normalize_expiry(
+                expires_at=expires_at,
+                expires_in=expires_in,
+            ),
         )
 
         self._memories[memory.id] = memory
+
+        self._enforce_limit()
 
         self._save()
 
@@ -127,14 +209,19 @@ class MemoryManager:
     # ========================================================
 
     def get(self, memory_id: str):
-        """Return a memory by id, or None if it is unknown."""
+        """Return a memory by id, or None if unknown or expired."""
 
-        return self._memories.get(memory_id)
+        memory = self._memories.get(memory_id)
+
+        if memory is None or memory.is_expired():
+            return None
+
+        return memory
 
     def exists(self, memory_id: str) -> bool:
-        """Return True if a memory with this id is stored."""
+        """Return True if a live memory with this id is stored."""
 
-        return memory_id in self._memories
+        return self.get(memory_id) is not None
 
     def list(
         self,
@@ -149,7 +236,7 @@ class MemoryManager:
         requested tag, not just one of them.
         """
 
-        memories = list(self._memories.values())
+        memories = self._live()
 
         if memory_type is not None:
             wanted = MemoryType.coerce(memory_type)
@@ -188,15 +275,15 @@ class MemoryManager:
 
         seen = set()
 
-        for memory in self._memories.values():
+        for memory in self._live():
             seen.update(memory.tags)
 
         return sorted(seen)
 
     def count(self) -> int:
-        """Return how many memories are stored."""
+        """Return how many live memories are stored."""
 
-        return len(self._memories)
+        return len(self._live())
 
     # ========================================================
     # SEARCH
@@ -258,10 +345,12 @@ class MemoryManager:
         importance=None,
         tags=None,
         metadata=None,
+        expires_at=None,
+        expires_in=None,
     ):
         """Update a memory in place and return it, or None if missing."""
 
-        memory = self._memories.get(memory_id)
+        memory = self.get(memory_id)
 
         if memory is None:
             return None
@@ -283,6 +372,12 @@ class MemoryManager:
         if metadata is not None:
             memory.metadata = dict(metadata)
 
+        if expires_at is not None or expires_in is not None:
+            memory.expires_at = normalize_expiry(
+                expires_at=expires_at,
+                expires_in=expires_in,
+            )
+
         memory.updated_at = utc_now()
 
         self._save()
@@ -292,7 +387,7 @@ class MemoryManager:
     def add_tag(self, memory_id: str, tag: str):
         """Add one tag to a memory. Returns the memory, or None."""
 
-        memory = self._memories.get(memory_id)
+        memory = self.get(memory_id)
 
         if memory is None:
             return None
@@ -321,7 +416,7 @@ class MemoryManager:
     def remove_tag(self, memory_id: str, tag: str):
         """Remove one tag from a memory. Returns the memory, or None."""
 
-        memory = self._memories.get(memory_id)
+        memory = self.get(memory_id)
 
         if memory is None:
             return None
@@ -351,6 +446,39 @@ class MemoryManager:
     # ========================================================
     # DELETE
     # ========================================================
+
+    def expire(self, memory_id: str):
+        """Expire a memory right now. Returns the memory, or None."""
+
+        memory = self.get(memory_id)
+
+        if memory is None:
+            return None
+
+        memory.expires_at = utc_now()
+
+        memory.updated_at = memory.expires_at
+
+        self._save()
+
+        return memory
+
+    def cleanup(self) -> int:
+        """Permanently remove expired memories. Returns how many went."""
+
+        expired = [
+            memory.id
+            for memory in self._memories.values()
+            if memory.is_expired()
+        ]
+
+        for memory_id in expired:
+            del self._memories[memory_id]
+
+        if expired:
+            self._save()
+
+        return len(expired)
 
     def delete(self, memory_id: str) -> bool:
         """Delete a memory. Returns True if something was deleted."""

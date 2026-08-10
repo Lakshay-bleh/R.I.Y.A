@@ -1,3 +1,12 @@
+# v0.7.4
+Memory lifecycle
+ Expiration
+ Expire on demand
+ Expired memories hidden from reads
+ Memory cleanup
+ Memory limits
+ Eviction by importance then age
+
 # v0.7.3
 Memory management
  Memory metadata
