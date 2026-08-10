@@ -410,9 +410,7 @@ def find_package(
 
     repositories = get_enabled_repositories()
 
-    for repository in repositories:
-
-        repository_name = repository
+    for repository_name in repositories:
 
         success, packages = load_repository(
             repository_name
