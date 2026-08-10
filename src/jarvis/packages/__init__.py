@@ -43,6 +43,23 @@ from .search import (
     format_results,
 )
 
+from .versions import (
+    parse_version,
+    is_valid_version,
+    compare_versions,
+    is_newer_version,
+    is_older_version,
+    same_version,
+    get_version_status,
+)
+
+from .upgrades import (
+    get_available_version,
+    check_update,
+    check_updates,
+    should_update,
+)
+
 
 __all__ = [
     "Package",
@@ -76,4 +93,17 @@ __all__ = [
 
     "search",
     "format_results",
+
+    "parse_version",
+    "is_valid_version",
+    "compare_versions",
+    "is_newer_version",
+    "is_older_version",
+    "same_version",
+    "get_version_status",
+
+    "get_available_version",
+    "check_update",
+    "check_updates",
+    "should_update",
 ]
