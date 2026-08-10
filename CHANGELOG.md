@@ -1,3 +1,13 @@
+# v0.7.3
+Memory management
+ Memory metadata
+ Importance
+ Tags
+ Filter by tag
+ Filter by importance
+ Tag listing
+ Backward compatible records
+
 # v0.7.2
 Memory search
  Deterministic text search

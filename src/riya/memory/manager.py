@@ -8,8 +8,11 @@ from typing import Any
 from uuid import uuid4
 
 from riya.memory.models import (
+    MIN_IMPORTANCE,
     Memory,
     MemoryType,
+    normalize_importance,
+    normalize_tags,
     utc_now,
 )
 
@@ -92,6 +95,9 @@ class MemoryManager:
         self,
         value: Any,
         memory_type=MemoryType.FACT,
+        importance: int = MIN_IMPORTANCE,
+        tags=None,
+        metadata=None,
     ) -> Memory:
         """Store a new memory and return it."""
 
@@ -105,6 +111,9 @@ class MemoryManager:
             value=value,
             created_at=timestamp,
             updated_at=timestamp,
+            importance=normalize_importance(importance),
+            tags=normalize_tags(tags),
+            metadata=dict(metadata or {}),
         )
 
         self._memories[memory.id] = memory
@@ -127,21 +136,62 @@ class MemoryManager:
 
         return memory_id in self._memories
 
-    def list(self, memory_type=None) -> list:
-        """Return every memory, optionally filtered by type."""
+    def list(
+        self,
+        memory_type=None,
+        tags=None,
+        min_importance=None,
+    ) -> list:
+        """Return memories, narrowed by type, tags and importance.
+
+        Filters combine: passing tags and a min_importance returns
+        only memories that satisfy both. A memory must carry every
+        requested tag, not just one of them.
+        """
 
         memories = list(self._memories.values())
 
-        if memory_type is None:
-            return memories
+        if memory_type is not None:
+            wanted = MemoryType.coerce(memory_type)
 
-        wanted = MemoryType.coerce(memory_type)
+            memories = [
+                memory
+                for memory in memories
+                if memory.type == wanted
+            ]
 
-        return [
-            memory
-            for memory in memories
-            if memory.type == wanted
-        ]
+        wanted_tags = normalize_tags(tags)
+
+        if wanted_tags:
+            memories = [
+                memory
+                for memory in memories
+                if all(
+                    tag in memory.tags
+                    for tag in wanted_tags
+                )
+            ]
+
+        if min_importance is not None:
+            floor = normalize_importance(min_importance)
+
+            memories = [
+                memory
+                for memory in memories
+                if memory.importance >= floor
+            ]
+
+        return memories
+
+    def tags(self) -> list:
+        """Return every tag currently in use, sorted."""
+
+        seen = set()
+
+        for memory in self._memories.values():
+            seen.update(memory.tags)
+
+        return sorted(seen)
 
     def count(self) -> int:
         """Return how many memories are stored."""
@@ -156,6 +206,8 @@ class MemoryManager:
         self,
         query: str,
         memory_type=None,
+        tags=None,
+        min_importance=None,
     ) -> list:
         """Find memories whose value contains query.
 
@@ -182,9 +234,15 @@ class MemoryManager:
         if not needle:
             return []
 
+        candidates = self.list(
+            memory_type,
+            tags=tags,
+            min_importance=min_importance,
+        )
+
         return [
             memory
-            for memory in self.list(memory_type)
+            for memory in candidates
             if needle in str(memory.value).lower()
         ]
 
@@ -197,6 +255,9 @@ class MemoryManager:
         memory_id: str,
         value: Any = None,
         memory_type=None,
+        importance=None,
+        tags=None,
+        metadata=None,
     ):
         """Update a memory in place and return it, or None if missing."""
 
@@ -213,11 +274,79 @@ class MemoryManager:
         if memory_type is not None:
             memory.type = MemoryType.coerce(memory_type)
 
+        if importance is not None:
+            memory.importance = normalize_importance(importance)
+
+        if tags is not None:
+            memory.tags = normalize_tags(tags)
+
+        if metadata is not None:
+            memory.metadata = dict(metadata)
+
         memory.updated_at = utc_now()
 
         self._save()
 
         return memory
+
+    def add_tag(self, memory_id: str, tag: str):
+        """Add one tag to a memory. Returns the memory, or None."""
+
+        memory = self._memories.get(memory_id)
+
+        if memory is None:
+            return None
+
+        wanted = normalize_tags(tag)
+
+        if not wanted:
+            raise ValueError(
+                "Tags cannot be empty."
+            )
+
+        changed = False
+
+        for name in wanted:
+            if name not in memory.tags:
+                memory.tags.append(name)
+                changed = True
+
+        if changed:
+            memory.updated_at = utc_now()
+
+            self._save()
+
+        return memory
+
+    def remove_tag(self, memory_id: str, tag: str):
+        """Remove one tag from a memory. Returns the memory, or None."""
+
+        memory = self._memories.get(memory_id)
+
+        if memory is None:
+            return None
+
+        changed = False
+
+        for name in normalize_tags(tag):
+            if name in memory.tags:
+                memory.tags.remove(name)
+                changed = True
+
+        if changed:
+            memory.updated_at = utc_now()
+
+            self._save()
+
+        return memory
+
+    def set_importance(self, memory_id: str, importance: int):
+        """Set a memory's importance. Returns the memory, or None."""
+
+        return self.update(
+            memory_id,
+            importance=normalize_importance(importance),
+        )
 
     # ========================================================
     # DELETE
