@@ -128,13 +128,50 @@ class PackageManager:
         )
 
     def info(self, name: str):
+        data = get_package(name)
 
-        package = get_package(name)
-
-        if package is None:
+        if data is None:
             return None
 
-        return package
+        if isinstance(data, Package):
+            return data
+
+        if not isinstance(data, dict):
+            return None
+
+        # Registry may return package data directly,
+        # or wrap it inside a "package" key.
+        if "package" in data and isinstance(
+            data["package"],
+            dict,
+        ):
+            data = data["package"]
+
+        package_name = data.get("name") or name
+
+        return Package(
+            name=package_name,
+            version=data.get(
+                "version",
+                "",
+            ),
+            description=data.get(
+                "description",
+                "",
+            ),
+            dependencies=data.get(
+                "dependencies",
+                [],
+            ),
+            metadata=data.get(
+                "metadata",
+                {},
+            ),
+            entry_points=data.get(
+                "entry_points",
+                {},
+            ),
+        )
 
     def list(self):
         return list_packages()

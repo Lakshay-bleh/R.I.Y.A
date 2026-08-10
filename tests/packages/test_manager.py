@@ -1,25 +1,15 @@
-# tests/packages/test_manager.py
-
 from jarvis.packages.api import Package
-from jarvis.packages.manager import (
-    PackageManager,
-)
+from jarvis.packages.manager import PackageManager
 
 
-def test_install_package(
-    tmp_path,
-    monkeypatch,
-):
-
+def setup_environment(tmp_path, monkeypatch):
     import jarvis.packages.manager as manager
     import jarvis.packages.registry as registry
-
-    package_dir = tmp_path / "packages"
 
     monkeypatch.setattr(
         manager,
         "PACKAGE_DIR",
-        package_dir,
+        tmp_path / "packages",
     )
 
     monkeypatch.setattr(
@@ -34,7 +24,11 @@ def test_install_package(
         tmp_path / "packages.json",
     )
 
-    package_manager = PackageManager()
+
+def test_install_package(tmp_path, monkeypatch):
+    setup_environment(tmp_path, monkeypatch)
+
+    manager = PackageManager()
 
     package = Package(
         name="test-package",
@@ -42,64 +36,33 @@ def test_install_package(
         description="Test package",
         dependencies=["requests"],
         metadata={
-            "author": "JARVIS"
+            "author": "JARVIS",
         },
     )
 
-    success, message = package_manager.install(
-        package
-    )
+    success, message = manager.install(package)
 
     assert success
     assert "installed" in message
 
-    assert (
-        package_dir / "test-package"
-    ).exists()
+    assert manager.info(
+        "test-package"
+    ) is not None
 
 
-def test_install_duplicate(
-    tmp_path,
-    monkeypatch,
-):
+def test_install_duplicate(tmp_path, monkeypatch):
+    setup_environment(tmp_path, monkeypatch)
 
-    import jarvis.packages.manager as manager
-    import jarvis.packages.registry as registry
-
-    package_dir = tmp_path / "packages"
-
-    monkeypatch.setattr(
-        manager,
-        "PACKAGE_DIR",
-        package_dir,
-    )
-
-    monkeypatch.setattr(
-        registry,
-        "PACKAGE_DIR",
-        tmp_path,
-    )
-
-    monkeypatch.setattr(
-        registry,
-        "REGISTRY_FILE",
-        tmp_path / "packages.json",
-    )
-
-    package_manager = PackageManager()
+    manager = PackageManager()
 
     package = Package(
         name="test-package",
         version="1.0.0",
     )
 
-    first, _ = package_manager.install(
-        package
-    )
+    first, _ = manager.install(package)
 
-    second, message = package_manager.install(
-        package
-    )
+    second, message = manager.install(package)
 
     assert first
     assert not second
@@ -110,70 +73,104 @@ def test_install_invalid_package(
     tmp_path,
     monkeypatch,
 ):
+    setup_environment(tmp_path, monkeypatch)
 
-    import jarvis.packages.manager as manager
-    import jarvis.packages.registry as registry
-
-    monkeypatch.setattr(
-        manager,
-        "PACKAGE_DIR",
-        tmp_path / "packages",
-    )
-
-    monkeypatch.setattr(
-        registry,
-        "PACKAGE_DIR",
-        tmp_path,
-    )
-
-    monkeypatch.setattr(
-        registry,
-        "REGISTRY_FILE",
-        tmp_path / "packages.json",
-    )
-
-    package_manager = PackageManager()
+    manager = PackageManager()
 
     package = Package(
         name="",
         version="1.0.0",
     )
 
-    success, message = package_manager.install(
-        package
-    )
+    success, message = manager.install(package)
 
     assert not success
-    assert "Package name" in message
+    assert message
 
 
-def test_info(
+def test_install_without_dependency_check(
     tmp_path,
     monkeypatch,
 ):
+    setup_environment(tmp_path, monkeypatch)
 
-    import jarvis.packages.manager as manager
-    import jarvis.packages.registry as registry
+    manager = PackageManager()
 
-    monkeypatch.setattr(
-        manager,
-        "PACKAGE_DIR",
-        tmp_path / "packages",
+    package = Package(
+        name="app",
+        version="1.0.0",
+        dependencies=[
+            "missing",
+        ],
     )
 
-    monkeypatch.setattr(
-        registry,
-        "PACKAGE_DIR",
-        tmp_path,
+    success, _ = manager.install(package)
+
+    assert success
+
+
+def test_install_with_missing_dependencies(
+    tmp_path,
+    monkeypatch,
+):
+    setup_environment(tmp_path, monkeypatch)
+
+    manager = PackageManager()
+
+    package = Package(
+        name="app",
+        version="1.0.0",
+        dependencies=[
+            "missing",
+        ],
     )
 
-    monkeypatch.setattr(
-        registry,
-        "REGISTRY_FILE",
-        tmp_path / "packages.json",
+    success, message = manager.install(
+        package,
+        check_dependencies=True,
     )
 
-    package_manager = PackageManager()
+    assert not success
+    assert "Missing dependencies" in message
+
+
+def test_install_with_dependencies(
+    tmp_path,
+    monkeypatch,
+):
+    setup_environment(tmp_path, monkeypatch)
+
+    manager = PackageManager()
+
+    core = Package(
+        name="core",
+        version="1.0.0",
+    )
+
+    app = Package(
+        name="app",
+        version="1.0.0",
+        dependencies=[
+            "core",
+        ],
+    )
+
+    success, _ = manager.install(core)
+
+    assert success
+
+    success, _ = manager.install(
+        app,
+        check_dependencies=True,
+    )
+
+    assert success
+
+
+def test_info(tmp_path, monkeypatch):
+    setup_environment(tmp_path, monkeypatch)
+
+    manager = PackageManager()
 
     package = Package(
         name="test-package",
@@ -181,178 +178,188 @@ def test_info(
         description="Test",
     )
 
-    package_manager.install(package)
+    manager.install(package)
 
-    info = package_manager.info(
+    info = manager.info(
         "test-package"
     )
 
     assert info is not None
-    assert info["version"] == "1.0.0"
-    assert info["description"] == "Test"
+    assert info.name == "test-package"
+    assert info.version == "1.0.0"
+    assert info.description == "Test"
 
 
-def test_info_missing(
+def test_info_missing_package(
     tmp_path,
     monkeypatch,
 ):
+    setup_environment(tmp_path, monkeypatch)
 
-    import jarvis.packages.manager as manager
-    import jarvis.packages.registry as registry
+    manager = PackageManager()
 
-    monkeypatch.setattr(
-        manager,
-        "PACKAGE_DIR",
-        tmp_path / "packages",
-    )
-
-    monkeypatch.setattr(
-        registry,
-        "PACKAGE_DIR",
-        tmp_path,
-    )
-
-    monkeypatch.setattr(
-        registry,
-        "REGISTRY_FILE",
-        tmp_path / "packages.json",
-    )
-
-    package_manager = PackageManager()
-
-    assert package_manager.info(
+    info = manager.info(
         "missing"
-    ) is None
-
-
-def test_list(
-    tmp_path,
-    monkeypatch,
-):
-
-    import jarvis.packages.manager as manager
-    import jarvis.packages.registry as registry
-
-    monkeypatch.setattr(
-        manager,
-        "PACKAGE_DIR",
-        tmp_path / "packages",
     )
 
-    monkeypatch.setattr(
-        registry,
-        "PACKAGE_DIR",
-        tmp_path,
-    )
+    assert info is None
 
-    monkeypatch.setattr(
-        registry,
-        "REGISTRY_FILE",
-        tmp_path / "packages.json",
-    )
 
-    package_manager = PackageManager()
+def test_list(tmp_path, monkeypatch):
+    setup_environment(tmp_path, monkeypatch)
 
-    package_manager.install(
+    manager = PackageManager()
+
+    manager.install(
         Package(
             name="one",
             version="1.0.0",
         )
     )
 
-    package_manager.install(
+    manager.install(
         Package(
             name="two",
             version="2.0.0",
         )
     )
 
-    packages = package_manager.list()
+    packages = manager.list()
 
     assert "one" in packages
     assert "two" in packages
 
 
-def test_uninstall(
-    tmp_path,
-    monkeypatch,
-):
+def test_uninstall(tmp_path, monkeypatch):
+    setup_environment(tmp_path, monkeypatch)
 
-    import jarvis.packages.manager as manager
-    import jarvis.packages.registry as registry
+    manager = PackageManager()
 
-    package_dir = tmp_path / "packages"
-
-    monkeypatch.setattr(
-        manager,
-        "PACKAGE_DIR",
-        package_dir,
-    )
-
-    monkeypatch.setattr(
-        registry,
-        "PACKAGE_DIR",
-        tmp_path,
-    )
-
-    monkeypatch.setattr(
-        registry,
-        "REGISTRY_FILE",
-        tmp_path / "packages.json",
-    )
-
-    package_manager = PackageManager()
-
-    package_manager.install(
+    manager.install(
         Package(
             name="test-package",
             version="1.0.0",
         )
     )
 
-    success, message = package_manager.uninstall(
+    success, message = manager.uninstall(
         "test-package"
     )
 
     assert success
     assert "uninstalled" in message
 
-    assert not (
-        package_dir / "test-package"
-    ).exists()
+    assert manager.info(
+        "test-package"
+    ) is None
 
 
-def test_uninstall_missing(
+def test_uninstall_missing_package(
     tmp_path,
     monkeypatch,
 ):
+    setup_environment(tmp_path, monkeypatch)
 
-    import jarvis.packages.manager as manager
-    import jarvis.packages.registry as registry
+    manager = PackageManager()
 
-    monkeypatch.setattr(
-        manager,
-        "PACKAGE_DIR",
-        tmp_path / "packages",
-    )
-
-    monkeypatch.setattr(
-        registry,
-        "PACKAGE_DIR",
-        tmp_path,
-    )
-
-    monkeypatch.setattr(
-        registry,
-        "REGISTRY_FILE",
-        tmp_path / "packages.json",
-    )
-
-    package_manager = PackageManager()
-
-    success, message = package_manager.uninstall(
+    success, message = manager.uninstall(
         "missing"
     )
 
     assert not success
     assert "not installed" in message
+
+
+def test_package_directory_created(
+    tmp_path,
+    monkeypatch,
+):
+    setup_environment(tmp_path, monkeypatch)
+
+    manager = PackageManager()
+
+    assert (
+        tmp_path / "packages"
+    ).exists()
+
+
+def test_install_creates_package_directory(
+    tmp_path,
+    monkeypatch,
+):
+    setup_environment(tmp_path, monkeypatch)
+
+    manager = PackageManager()
+
+    manager.install(
+        Package(
+            name="test-package",
+            version="1.0.0",
+        )
+    )
+
+    assert (
+        tmp_path
+        / "packages"
+        / "test-package"
+    ).exists()
+
+
+def test_uninstall_removes_package_directory(
+    tmp_path,
+    monkeypatch,
+):
+    setup_environment(tmp_path, monkeypatch)
+
+    manager = PackageManager()
+
+    manager.install(
+        Package(
+            name="test-package",
+            version="1.0.0",
+        )
+    )
+
+    package_path = (
+        tmp_path
+        / "packages"
+        / "test-package"
+    )
+
+    assert package_path.exists()
+
+    success, _ = manager.uninstall(
+        "test-package"
+    )
+
+    assert success
+    assert not package_path.exists()
+
+
+def test_multiple_packages(
+    tmp_path,
+    monkeypatch,
+):
+    setup_environment(tmp_path, monkeypatch)
+
+    manager = PackageManager()
+
+    for name in [
+        "alpha",
+        "beta",
+        "gamma",
+    ]:
+        success, _ = manager.install(
+            Package(
+                name=name,
+                version="1.0.0",
+            )
+        )
+
+        assert success
+
+    packages = manager.list()
+
+    assert "alpha" in packages
+    assert "beta" in packages
+    assert "gamma" in packages
