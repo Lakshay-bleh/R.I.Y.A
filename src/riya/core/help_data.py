@@ -236,6 +236,41 @@ help_data = {
             "Use $NAME to reference a variable."
         ),
     },
+    "workspace": {
+        "category": "Workspace",
+        "description": "Create and manage project workspaces.",
+        "usage": "workspace <action> [arguments]",
+        "arguments": (
+            "create <name> <path>       Create a new workspace\n"
+            "init <name> [path]         Turn an existing directory into one\n"
+            "open <name>                Open a workspace\n"
+            "close                      Close the open workspace\n"
+            "current                    Show the open workspace\n"
+            "list                       List all workspaces\n"
+            "info <name>                Show details of a workspace\n"
+            "delete <name> [--files]    Delete a workspace\n"
+            "config [key] [value]       Workspace-local configuration\n"
+            "env [key] [value]          Workspace-local environment\n"
+            "env unset <key>            Remove a workspace variable\n"
+            "env reset                  Clear workspace variables\n"
+            "packages [action]          status, init, activate, deactivate"
+        ),
+        "example": (
+            "workspace create api ~/projects/api\n"
+            "workspace init existing-project\n"
+            "workspace open api\n"
+            "workspace config editor vim\n"
+            "workspace env API_URL http://localhost\n"
+            "workspace packages activate\n"
+            "workspace close"
+        ),
+        "notes": (
+            "A workspace is a project with its own configuration,\n"
+            "environment variables and package environment.\n"
+            "Workspace settings override global settings while it is open.\n"
+            "Deleting a workspace keeps its files unless --files is given."
+        ),
+    },
     "note": {
         "category": "Notes",
         "description": "Save and manage short notes.",

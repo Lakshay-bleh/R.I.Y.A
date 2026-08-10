@@ -1,3 +1,10 @@
+# v0.6.2
+Workspace command line
+
+- workspace registered as a core command
+- workspace init, config, env and packages subcommands
+- Help entry covering every workspace action
+
 # v0.6.1
 Workspace separated from the plugin system
 
