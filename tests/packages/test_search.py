@@ -1,7 +1,7 @@
 # tests/packages/test_search.py
 
-from jarvis.packages import repositories
-from jarvis.packages.search import (
+from riya.packages import repositories
+from riya.packages.search import (
     search,
     format_results,
 )
@@ -14,7 +14,7 @@ def setup_repository(tmp_path, monkeypatch):
 
     monkeypatch.setattr(
         repositories,
-        "JARVIS_DIR",
+        "RIYA_DIR",
         tmp_path,
     )
 

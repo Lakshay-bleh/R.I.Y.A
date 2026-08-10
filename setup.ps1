@@ -1,6 +1,6 @@
 # One-shot dev setup for Windows (PowerShell).
 #   .\setup.ps1          -> create .venv and install everything
-#   .\setup.ps1 -Build   -> also build JARVIS.exe into dist\
+#   .\setup.ps1 -Build   -> also build riya.exe into dist\
 param([switch]$Build)
 
 $ErrorActionPreference = "Stop"
@@ -36,12 +36,12 @@ Write-Host "==> Installing dependencies"
 
 if ($Build) {
     Write-Host "==> Building standalone binary"
-    & $venvPy -m PyInstaller --onefile --name JARVIS --clean --noconfirm --collect-submodules jarvis.plugins main.py
-    Write-Host "==> Built dist\JARVIS.exe"
+    & $venvPy -m PyInstaller --onefile --name riya --clean --noconfirm --collect-submodules riya.plugins main.py
+    Write-Host "==> Built dist\riya.exe"
 }
 
 Write-Host ""
-Write-Host "Done. Start JARVIS with:"
-Write-Host "    .\.venv\Scripts\jarvis.exe"
+Write-Host "Done. Start riya with:"
+Write-Host "    .\.venv\Scripts\riya.exe"
 Write-Host "or activate the venv first:"
-Write-Host "    .\.venv\Scripts\Activate.ps1; jarvis"
+Write-Host "    .\.venv\Scripts\Activate.ps1; riya"

@@ -14,7 +14,7 @@ def test_platform_is_detected():
 def test_every_command_module_imports():
     # Catches a missing dependency or a bad import path before we ship a
     # binary that would crash on first launch.
-    from jarvis.core.registry import commands
+    from riya.core.registry import commands
 
     assert "help" in commands
     assert "exit" in commands
@@ -22,7 +22,7 @@ def test_every_command_module_imports():
 
 
 def test_version_is_available_without_git():
-    from jarvis import __version__
+    from riya import __version__
 
     assert __version__
 
@@ -31,7 +31,7 @@ def test_mkdir_creates_nested_directory(tmp_path):
     # Regression: mkdir passed `parent=True` to Path.mkdir, which takes
     # `parents`. Creating any directory whose parent did not already exist
     # failed with "unexpected keyword argument 'parent'".
-    from jarvis.commands.files.mkdir import mkdir
+    from riya.commands.files.mkdir import mkdir
 
     target = tmp_path / "a" / "b" / "c"
 
@@ -41,7 +41,7 @@ def test_mkdir_creates_nested_directory(tmp_path):
 
 
 def test_mkdir_creates_single_directory(tmp_path):
-    from jarvis.commands.files.mkdir import mkdir
+    from riya.commands.files.mkdir import mkdir
 
     target = tmp_path / "solo"
 

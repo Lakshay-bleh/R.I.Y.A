@@ -5,16 +5,16 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.commands.help import _all_entries, help_menu
-from jarvis.core.help_data import help_data
-from jarvis.core.registry import command_info, commands
+from riya.commands.help import _all_entries, help_menu
+from riya.core.help_data import help_data
+from riya.core.registry import command_info, commands
 
 
 @pytest.fixture
 def registered_plugin_command():
     """Register a plugin command the way PluginContext does, then clean up."""
 
-    from jarvis.plugins.api import Command, PluginContext
+    from riya.plugins.api import Command, PluginContext
 
     class FakePlugin:
         name = "demo"
@@ -59,7 +59,7 @@ def test_plugin_commands_appear_in_help(registered_plugin_command):
 
 
 def test_unregistering_removes_the_help_entry():
-    from jarvis.plugins.api import Command, PluginContext
+    from riya.plugins.api import Command, PluginContext
 
     context = PluginContext({})
     context.register_command(
@@ -120,7 +120,7 @@ def test_help_for_unknown_command(capsys):
 
 
 def test_version_matches_changelog():
-    from jarvis import __version__
+    from riya import __version__
 
     changelog = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
     top = re.search(r"^# v([0-9][0-9.]*)", changelog.read_text(), re.M)

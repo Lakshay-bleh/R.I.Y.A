@@ -1,7 +1,7 @@
 # tests/packages/test_upgrades.py
 
-from jarvis.packages import registry
-from jarvis.packages.upgrades import (
+from riya.packages import registry
+from riya.packages.upgrades import (
     get_available_version,
     check_update,
     check_updates,
@@ -89,11 +89,11 @@ def test_available_version(
         encoding="utf-8",
     )
 
-    from jarvis.packages import repositories
+    from riya.packages import repositories
 
     monkeypatch.setattr(
         repositories,
-        "JARVIS_DIR",
+        "RIYA_DIR",
         tmp_path,
     )
 
@@ -134,11 +134,11 @@ def test_check_update(
         "1.0.0",
     )
 
-    from jarvis.packages import repositories
+    from riya.packages import repositories
 
     monkeypatch.setattr(
         repositories,
-        "JARVIS_DIR",
+        "RIYA_DIR",
         tmp_path,
     )
 
@@ -202,11 +202,11 @@ def test_check_updates(
         "2.0.0",
     )
 
-    from jarvis.packages import repositories
+    from riya.packages import repositories
 
     monkeypatch.setattr(
         repositories,
-        "JARVIS_DIR",
+        "RIYA_DIR",
         tmp_path,
     )
 

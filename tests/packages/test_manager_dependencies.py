@@ -1,8 +1,8 @@
 # tests/packages/test_manager_dependencies.py
 
-from jarvis.packages.api import Package
-from jarvis.packages.manager import PackageManager
-from jarvis.packages import registry
+from riya.packages.api import Package
+from riya.packages.manager import PackageManager
+from riya.packages import registry
 
 
 def setup_environment(
@@ -10,7 +10,7 @@ def setup_environment(
     monkeypatch,
 ):
 
-    import jarvis.packages.manager as manager
+    import riya.packages.manager as manager
 
     package_dir = (
         tmp_path / "packages"

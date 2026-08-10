@@ -1,4 +1,4 @@
-# JARVIS Roadmap
+# RIYA Roadmap
 
 From a cross-platform shell to something that runs your laptop, then hardware,
 then arguably an OS.
@@ -84,7 +84,7 @@ and it costs less than another ten plugins.
 ### 3. Don't write a kernel
 
 Covered in Phase 8. Short version: "my own OS" is achievable as a Linux image
-where JARVIS is the shell and service layer. Writing a kernel is a different
+where RIYA is the shell and service layer. Writing a kernel is a different
 project that would consume years and deliver less than the distro path. Details
 and the honest tradeoff are below.
 
@@ -104,7 +104,7 @@ and the honest tradeoff are below.
 - **A real error model.** Replace bare `except Exception: print(f"Error: {e}")`
   with typed errors (`CommandError`, `PluginError`, `PermissionDenied`) so
   callers can distinguish "bad input" from "plugin crashed".
-- **Structured logging** to `~/.jarvis/logs/`. You cannot debug an autonomous
+- **Structured logging** to `~/.riya/logs/`. You cannot debug an autonomous
   agent from stdout.
 
 **Done when:** `cat file | grep x | wc -l` works, a long job can be listed and
@@ -159,7 +159,7 @@ to your registered commands. That constraint *is* the safety property.
   a rename journal. Full undo is impossible, but covering file operations covers
   most real accidents.
 
-**Done when:** you can hand a stranger's plugin to JARVIS and know the blast
+**Done when:** you can hand a stranger's plugin to RIYA and know the blast
 radius before it runs.
 
 ---
@@ -194,9 +194,9 @@ monitor" works.
 
 ## Phase 5 — Always-on
 
-**Goal:** JARVIS exists when no terminal is open.
+**Goal:** RIYA exists when no terminal is open.
 
-- **Daemon** (`jarvisd`) holding plugin state, the file index, and history.
+- **Daemon** (`riyad`) holding plugin state, the file index, and history.
 - **IPC**: a local socket with a small protocol. The CLI becomes one client
   among several.
 - **Clients**: tray icon, global hotkey overlay, later a phone client.
@@ -233,13 +233,13 @@ log from Phase 3 stops being nice-to-have.
 
 ## Phase 7 — Hardware
 
-**Goal:** JARVIS controls things that aren't the laptop.
+**Goal:** RIYA controls things that aren't the laptop.
 
 - **Transport layer** first: serial/USB, BLE, MQTT over WiFi, GPIO when running
   on a Pi. One abstraction, several backends — the same shape as the OS-specific
   window control in Phase 4.
 - **Device abstraction.** Devices declare capabilities (`switch`, `dimmer`,
-  `sensor:temperature`, `motor`) so JARVIS talks to *kinds* of things, not to
+  `sensor:temperature`, `motor`) so RIYA talks to *kinds* of things, not to
   specific products.
 - **Discovery and pairing.** mDNS/BLE scan, `device-list`, `device-pair`.
 - **Firmware side.** ESP32 or Pi Pico W speaking a small documented protocol.
@@ -247,7 +247,7 @@ log from Phase 3 stops being nice-to-have.
 - **Start with existing standards.** Home Assistant, Matter, MQTT. Support those
   before inventing your own, so you have real devices to test against on day one.
 - **Then custom hardware.** A desk unit: mic array, speaker, display, presence
-  sensor. This is the point where "my own JARVIS" becomes a physical object.
+  sensor. This is the point where "my own RIYA" becomes a physical object.
 
 **Reality check:** hardware iteration is measured in weeks per revision, not
 hours. Prototype on a breadboard with off-the-shelf modules for a long time
@@ -260,15 +260,15 @@ before designing a PCB.
 You have three real options. I'd pick the second.
 
 ### Option A — Desktop environment
-JARVIS replaces your shell and window manager on an existing Linux install.
+RIYA replaces your shell and window manager on an existing Linux install.
 Weeks to months. You keep hardware support, package management, security
 updates. Lowest risk, and honestly delivers most of the feeling of "my own OS".
 
 ### Option B — Custom distribution *(recommended)*
-A bootable image — Linux kernel, minimal userland, JARVIS as PID 1's main
+A bootable image — Linux kernel, minimal userland, RIYA as PID 1's main
 service and the primary interface. Built with Yocto or Buildroot. Months to a
 year. You control boot, the interface, the update mechanism, and what runs.
-Users see a machine that boots into JARVIS and nothing else.
+Users see a machine that boots into RIYA and nothing else.
 
 This is what people mean when they say "I built my own OS", and it's what almost
 every appliance you own actually is.
@@ -280,11 +280,11 @@ drivers, and a WiFi driver for your specific chipset. Linux is ~30 million lines
 because that surface is genuinely that large.
 
 Worth doing if the goal is *learning how kernels work* — it's an outstanding
-education. Not worth it if the goal is a working JARVIS machine, because you'd
-spend three years on drivers and none on JARVIS.
+education. Not worth it if the goal is a working RIYA machine, because you'd
+spend three years on drivers and none on RIYA.
 
 **Recommendation:** Option B. If you want the kernel education, do it as a
-separate hobby project on an emulator — don't couple JARVIS's fate to it.
+separate hobby project on an emulator — don't couple RIYA's fate to it.
 
 ---
 

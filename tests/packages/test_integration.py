@@ -1,6 +1,6 @@
-from jarvis.packages.api import Package
-from jarvis.packages.manager import PackageManager
-from jarvis.packages import integration
+from riya.packages.api import Package
+from riya.packages.manager import PackageManager
+from riya.packages import integration
 
 
 def test_package_from_data():
@@ -10,7 +10,7 @@ def test_package_from_data():
         "description": "Test package",
         "dependencies": ["core"],
         "metadata": {
-            "author": "JARVIS",
+            "author": "riya",
         },
         "entry_points": {
             "test": "test.main",
@@ -23,7 +23,7 @@ def test_package_from_data():
     assert package.name == "test-package"
     assert package.version == "1.0.0"
     assert package.dependencies == ["core"]
-    assert package.metadata["author"] == "JARVIS"
+    assert package.metadata["author"] == "riya"
     assert package.entry_points["test"] == "test.main"
 
 
@@ -63,8 +63,8 @@ def test_package_status(
     tmp_path,
     monkeypatch,
 ):
-    import jarvis.packages.manager as manager_module
-    import jarvis.packages.registry as registry
+    import riya.packages.manager as manager_module
+    import riya.packages.registry as registry
 
     monkeypatch.setattr(
         manager_module,
@@ -108,8 +108,8 @@ def test_package_summary(
     tmp_path,
     monkeypatch,
 ):
-    import jarvis.packages.manager as manager_module
-    import jarvis.packages.registry as registry
+    import riya.packages.manager as manager_module
+    import riya.packages.registry as registry
 
     monkeypatch.setattr(
         manager_module,
@@ -154,7 +154,7 @@ def test_missing_package_state(
     tmp_path,
     monkeypatch,
 ):
-    import jarvis.packages.registry as registry
+    import riya.packages.registry as registry
 
     monkeypatch.setattr(
         registry,
@@ -181,7 +181,7 @@ def test_missing_package_not_ready(
     tmp_path,
     monkeypatch,
 ):
-    import jarvis.packages.registry as registry
+    import riya.packages.registry as registry
 
     monkeypatch.setattr(
         registry,

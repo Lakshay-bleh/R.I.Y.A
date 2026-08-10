@@ -2,7 +2,7 @@
 
 import json
 
-from jarvis.packages import registry
+from riya.packages import registry
 
 
 def test_registry_created(tmp_path, monkeypatch):
@@ -50,7 +50,7 @@ def test_register_package(tmp_path, monkeypatch):
         description="Test package",
         dependencies=["requests"],
         metadata={
-            "author": "JARVIS"
+            "author": "riya"
         },
     )
 
@@ -61,7 +61,7 @@ def test_register_package(tmp_path, monkeypatch):
     assert package["version"] == "1.0.0"
     assert package["description"] == "Test package"
     assert package["dependencies"] == ["requests"]
-    assert package["metadata"]["author"] == "JARVIS"
+    assert package["metadata"]["author"] == "riya"
 
 
 def test_is_installed(tmp_path, monkeypatch):

@@ -1,6 +1,6 @@
 import sys
 
-from jarvis.cli import main
+from riya.cli import main
 
 if __name__ == "__main__":
     # Propagate the return code. Without sys.exit() the process always exited

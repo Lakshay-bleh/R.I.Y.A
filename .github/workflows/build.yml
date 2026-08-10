@@ -1,4 +1,4 @@
-name: Build & Release JARVIS
+name: Build & Release RIYA
 
 on:
   push:
@@ -27,14 +27,14 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            artifact: JARVIS-linux
-            binary: dist/JARVIS
+            artifact: riya-linux
+            binary: dist/riya
           - os: windows-latest
-            artifact: JARVIS-windows.exe
-            binary: dist/JARVIS.exe
+            artifact: riya-windows.exe
+            binary: dist/riya.exe
           - os: macos-latest
-            artifact: JARVIS-macos
-            binary: dist/JARVIS
+            artifact: riya-macos
+            binary: dist/riya
 
     steps:
       - uses: actions/checkout@v4
@@ -56,28 +56,28 @@ jobs:
       - name: Verify dependencies resolve
         run: |
           pip check
-          python -c "import jarvis.cli, jarvis.core.registry; print('entry point + all command modules import OK')"
+          python -c "import riya.cli, riya.core.registry; print('entry point + all command modules import OK')"
 
       - name: Run tests
         run: pytest tests -q
 
       - name: Build binary
-        run: pyinstaller --onefile --name JARVIS --clean --noconfirm --collect-submodules jarvis.plugins main.py
+        run: pyinstaller --onefile --name riya --clean --noconfirm --collect-submodules riya.plugins main.py
 
       # The real regression test: run the artifact we are about to publish.
       # --version is handled before any TTY work, so this is safe headless.
       - name: Smoke test binary (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
-          chmod +x dist/JARVIS
-          ./dist/JARVIS --version
-          ./dist/JARVIS --selftest
+          chmod +x dist/riya
+          ./dist/riya --version
+          ./dist/riya --selftest
 
       - name: Smoke test binary (Windows)
         if: runner.os == 'Windows'
         run: |
-          .\dist\JARVIS.exe --version
-          .\dist\JARVIS.exe --selftest
+          .\dist\riya.exe --version
+          .\dist\riya.exe --selftest
 
       - name: Rename binary
         shell: bash

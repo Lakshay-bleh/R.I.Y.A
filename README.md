@@ -1,4 +1,4 @@
-# JARVIS
+# RIYA
 
 Cross-platform AI Command Line Assistant.
 
@@ -10,23 +10,23 @@ Every push to `main` builds a standalone executable for Windows, Linux and macOS
 No Python install is needed to run it.
 
 1. Open the **Actions** tab on GitHub.
-2. Click the most recent green **Build & Release JARVIS** run.
+2. Click the most recent green **Build & Release RIYA** run.
 3. Scroll to the **Artifacts** box at the bottom and download the file for your OS.
 
 GitHub always serves artifacts as a `.zip`, so unzip it first.
 
 | OS | Artifact | Run it |
 | --- | --- | --- |
-| Windows | `JARVIS-windows.exe` | double-click, or `.\JARVIS-windows.exe` |
-| Linux | `JARVIS-linux` | `chmod +x JARVIS-linux && ./JARVIS-linux` |
-| macOS | `JARVIS-macos` | `chmod +x JARVIS-macos && ./JARVIS-macos` |
+| Windows | `riya-windows.exe` | double-click, or `.\riya-windows.exe` |
+| Linux | `riya-linux` | `chmod +x riya-linux && ./riya-linux` |
+| macOS | `riya-macos` | `chmod +x riya-macos && ./riya-macos` |
 
 Tagged releases (`git tag v0.3.2 && git push --tags`) additionally attach these
 binaries to a GitHub Release.
 
 > On macOS the binary is unsigned, so Gatekeeper will block the first launch.
 > Allow it under *System Settings → Privacy & Security*, or run
-> `xattr -d com.apple.quarantine JARVIS-macos`.
+> `xattr -d com.apple.quarantine riya-macos`.
 
 ## Development setup
 
@@ -47,8 +47,8 @@ One command creates the virtualenv and installs everything.
 Then start it:
 
 ```bash
-.venv/bin/jarvis          # Linux / macOS
-.venv\Scripts\jarvis.exe  # Windows
+.venv/bin/riya          # Linux / macOS
+.venv\Scripts\riya.exe  # Windows
 ```
 
 Pass `--build` (`-Build` on PowerShell) to also produce the standalone binary in `dist/`.
@@ -65,16 +65,16 @@ truth — `pyproject.toml` reads it, so adding a dependency in one place is enou
 
 ## Making your own plugin (no coding)
 
-Type `plugin-new` inside JARVIS and answer the questions. That's the whole thing —
+Type `plugin-new` inside RIYA and answer the questions. That's the whole thing —
 no Python, no files to edit, no restart.
 
 ```
-JARVIS > plugin-new
+RIYA > plugin-new
 
 Plugin name: quicknotes
 What does this plugin do [quicknotes commands.]: Quick notes
 
-Command name (what you will type in JARVIS): qnote
+Command name (what you will type in RIYA): qnote
 Short description [Run qnote.]: Save a quick note
 Usage line [qnote]: qnote
 
@@ -99,7 +99,7 @@ Save this plugin? (Y/n): y
 Your command works immediately:
 
 ```
-JARVIS > qnote
+RIYA > qnote
 What should I note down? buy milk
 Noted: buy milk
 ```
@@ -124,7 +124,7 @@ Use these anywhere in a step's text:
 | `plugin-list` | list every plugin |
 | `plugin-remove <plugin>` | delete it |
 
-Plugins live in `~/.jarvis/plugins/<name>/plugin.json`. That file is plain data,
+Plugins live in `~/.riya/plugins/<name>/plugin.json`. That file is plain data,
 so you can edit or share it, but you never have to open it.
 
 `run` steps execute the program directly rather than through a shell, so text

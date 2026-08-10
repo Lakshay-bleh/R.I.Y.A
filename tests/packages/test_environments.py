@@ -1,19 +1,19 @@
-from jarvis.packages import environments
+from riya.packages import environments
 
 
 def setup_environment(
     tmp_path,
     monkeypatch,
 ):
-    jarvis_dir = tmp_path / ".jarvis"
+    riya_dir = tmp_path / ".riya"
     environments_dir = (
-        jarvis_dir / "environments"
+        riya_dir / "environments"
     )
 
     monkeypatch.setattr(
         environments,
-        "JARVIS_DIR",
-        jarvis_dir,
+        "RIYA_DIR",
+        riya_dir,
     )
 
     monkeypatch.setattr(
@@ -25,7 +25,7 @@ def setup_environment(
     monkeypatch.setattr(
         environments,
         "CURRENT_ENV_FILE",
-        jarvis_dir
+        riya_dir
         / "current-environment.json",
     )
 

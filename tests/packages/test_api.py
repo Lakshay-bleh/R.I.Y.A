@@ -1,6 +1,6 @@
 # tests/packages/test_api.py
 
-from jarvis.packages.api import (
+from riya.packages.api import (
     Package,
     validate_package,
 )
@@ -14,7 +14,7 @@ def test_valid_package():
         description="Test package.",
         dependencies=["requests"],
         metadata={
-            "author": "JARVIS",
+            "author": "riya",
         },
     )
 

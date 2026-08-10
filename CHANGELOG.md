@@ -77,7 +77,7 @@ Plugins you can build without writing any code
 - plugin-new: build a plugin by answering questions, no Python and no restart
 - plugin-add-command: add another command to a plugin you already built
 - plugin-show: show what a plugin does
-- Plugins are stored as plain data in ~/.jarvis/plugins/<name>/plugin.json
+- Plugins are stored as plain data in ~/.riya/plugins/<name>/plugin.json
 - Four step types: say, run, open, ask
 - Placeholders: {1} {2} for typed words, {*} for all of them, {name} for a saved answer
 - run steps execute the program directly instead of through a shell, so typed
@@ -94,7 +94,7 @@ Fixed
   methods, so reloading failed with "command is already registered"
 - plugin-reload called install() on an already-installed plugin, which does
   nothing; it now disables and re-enables
-- The built binary shipped without the plugin system: jarvis.plugins.examples
+- The built binary shipped without the plugin system: riya.plugins.examples
   had no __init__.py, making it a namespace package that PyInstaller drops
 - main.py discarded the exit code, so a failing check could not fail a build
 - mkdir passed parent= instead of parents= to Path.mkdir and always failed
@@ -340,7 +340,7 @@ CLI Framework
 
 Made changes in folder structure to make it future expandable
 
-added src/jarvis
+added src/riya
 added pyproject.toml
 added GitHub Actions
 added venv setup

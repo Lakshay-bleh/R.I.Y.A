@@ -1,4 +1,4 @@
-from jarvis.packages.help import (
+from riya.packages.help import (
     get_package_help,
     package_help_exists,
     format_package_help,
@@ -77,7 +77,7 @@ def test_format_all_help():
 
     assert isinstance(result, str)
 
-    assert "JARVIS Package Manager" in result
+    assert "RIYA Package Manager" in result
     assert "install" in result
     assert "uninstall" in result
     assert "info" in result
@@ -103,4 +103,4 @@ def test_package_manager_help():
     result = package_manager_help()
 
     assert isinstance(result, str)
-    assert "JARVIS Package Manager" in result
+    assert "RIYA Package Manager" in result

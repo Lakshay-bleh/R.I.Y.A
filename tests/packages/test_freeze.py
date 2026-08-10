@@ -1,4 +1,4 @@
-from jarvis.packages import freeze
+from riya.packages import freeze
 
 
 def test_freeze_packages(

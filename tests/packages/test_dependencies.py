@@ -1,7 +1,7 @@
 # tests/packages/test_dependencies.py
 
-from jarvis.packages import dependencies
-from jarvis.packages import registry
+from riya.packages import dependencies
+from riya.packages import registry
 
 
 def setup_registry(tmp_path, monkeypatch):

@@ -1,15 +1,15 @@
 import pytest
 
-from jarvis.plugins.api import Plugin, PluginContext, Command
-from jarvis.plugins.loader import PluginLoader
-from jarvis.plugins.registry import (
+from riya.plugins.api import Plugin, PluginContext, Command
+from riya.plugins.loader import PluginLoader
+from riya.plugins.registry import (
     is_enabled,
     is_installed,
     get_installed_version,
     load_registry,
     save_registry,
 )
-from jarvis.core.registry import commands
+from riya.core.registry import commands
 
 # ============================================================
 # Helpers
@@ -18,7 +18,7 @@ from jarvis.core.registry import commands
 def make_loader():
     command_registry = {}
     loader = PluginLoader(command_registry)
-    loader.discover_and_load("jarvis.plugins.examples")
+    loader.discover_and_load("riya.plugins.examples")
     return loader
 
 
@@ -601,7 +601,7 @@ def test_update_rollback():
 
 def test_plugin_validation():
 
-    from jarvis.plugins.api import validate_plugin
+    from riya.plugins.api import validate_plugin
 
     loader = make_loader()
 

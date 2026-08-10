@@ -31,12 +31,12 @@ echo "==> Installing dependencies"
 
 if [ "${1:-}" = "--build" ]; then
   echo "==> Building standalone binary"
-  "$VENV_PY" -m PyInstaller --onefile --name JARVIS --clean --noconfirm --collect-submodules jarvis.plugins main.py
-  echo "==> Built dist/JARVIS"
+  "$VENV_PY" -m PyInstaller --onefile --name riya --clean --noconfirm --collect-submodules riya.plugins main.py
+  echo "==> Built dist/riya"
 fi
 
 echo
-echo "Done. Start JARVIS with:"
-echo "    .venv/bin/jarvis"
+echo "Done. Start riya with:"
+echo "    .venv/bin/riya"
 echo "or activate the venv first:"
-echo "    source .venv/bin/activate && jarvis"
+echo "    source .venv/bin/activate && riya"

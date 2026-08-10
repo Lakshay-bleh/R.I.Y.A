@@ -1,4 +1,4 @@
-# src/jarvis/packages/repositories.py
+# src/riya/packages/repositories.py
 
 import json
 from pathlib import Path
@@ -6,8 +6,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
-JARVIS_DIR = Path.home() / ".jarvis"
-REPOSITORY_FILE = JARVIS_DIR / "repositories.json"
+RIYA_DIR = Path.home() / ".riya"
+REPOSITORY_FILE = RIYA_DIR / "repositories.json"
 
 
 def _default_registry():
@@ -17,7 +17,7 @@ def _default_registry():
 
 
 def ensure_repository_registry():
-    JARVIS_DIR.mkdir(
+    RIYA_DIR.mkdir(
         parents=True,
         exist_ok=True,
     )
@@ -72,7 +72,7 @@ def save_repositories(data):
     ):
         data["repositories"] = {}
 
-    JARVIS_DIR.mkdir(
+    RIYA_DIR.mkdir(
         parents=True,
         exist_ok=True,
     )
@@ -256,7 +256,7 @@ def _load_remote_repository(url):
     request = Request(
         url,
         headers={
-            "User-Agent": "JARVIS-Package-Manager"
+            "User-Agent": "riya-Package-Manager"
         },
     )
 

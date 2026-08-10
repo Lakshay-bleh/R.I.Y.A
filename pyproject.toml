@@ -3,18 +3,15 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "jarvis"
-description = "JARVIS CLI Assistant"
+name = "riya"
+description = "RIYA CLI Assistant"
 readme = "README.md"
 requires-python = ">=3.10"
 
-# Both are read from one place each, so nothing can drift:
-#   version      -> src/jarvis/__init__.py
-#   dependencies -> requirements.txt
 dynamic = ["version", "dependencies"]
 
 [tool.setuptools.dynamic]
-version = { attr = "jarvis.__version__" }
+version = { attr = "riya.__version__" }
 dependencies = { file = ["requirements.txt"] }
 
 [tool.setuptools]
@@ -24,4 +21,4 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [project.scripts]
-jarvis = "jarvis.cli:main"
+riya = "riya.cli:main"

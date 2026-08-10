@@ -1,6 +1,6 @@
 # tests/packages/test_versions.py
 
-from jarvis.packages.versions import (
+from riya.packages.versions import (
     parse_version,
     is_valid_version,
     compare_versions,

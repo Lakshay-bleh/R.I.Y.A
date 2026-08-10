@@ -1,10 +1,10 @@
-from jarvis.packages import lock
+from riya.packages import lock
 
 
 def setup_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(
         lock,
-        "JARVIS_DIR",
+        "RIYA_DIR",
         tmp_path,
     )
 

@@ -1,10 +1,10 @@
-from jarvis.packages.api import Package
-from jarvis.packages.manager import PackageManager
+from riya.packages.api import Package
+from riya.packages.manager import PackageManager
 
 
 def setup_environment(tmp_path, monkeypatch):
-    import jarvis.packages.manager as manager
-    import jarvis.packages.registry as registry
+    import riya.packages.manager as manager
+    import riya.packages.registry as registry
 
     monkeypatch.setattr(
         manager,
@@ -36,7 +36,7 @@ def test_install_package(tmp_path, monkeypatch):
         description="Test package",
         dependencies=["requests"],
         metadata={
-            "author": "JARVIS",
+            "author": "riya",
         },
     )
 

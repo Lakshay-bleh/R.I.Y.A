@@ -1,5 +1,5 @@
-from jarvis.plugins.api import Plugin, Command
-from jarvis.plugins.loader import PluginLoader
+from riya.plugins.api import Plugin, Command
+from riya.plugins.loader import PluginLoader
 
 
 class PluginA(Plugin):

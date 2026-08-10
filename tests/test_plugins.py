@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from jarvis.plugins import discovery, manifest, user_plugin, wizard
+from riya.plugins import discovery, manifest, user_plugin, wizard
 
 
 @pytest.fixture
@@ -44,15 +44,15 @@ def scripted(answers):
 def test_every_plugin_package_has_an_init_file():
     """Guards a PyInstaller packaging bug.
 
-    jarvis.plugins.examples had no __init__.py, so it was a namespace
+    riya.plugins.examples had no __init__.py, so it was a namespace
     package. PyInstaller cannot collect those, and the shipped binary lost
     the entire plugin system while --version still passed.
     """
 
-    import jarvis.plugins
+    import riya.plugins
     from pathlib import Path
 
-    root = Path(jarvis.plugins.__file__).parent
+    root = Path(riya.plugins.__file__).parent
 
     missing = [
         str(directory.relative_to(root))
@@ -209,7 +209,7 @@ def test_multiple_steps_are_joined():
 # =====================================================
 
 def test_build_plugin_class_produces_a_real_plugin():
-    from jarvis.plugins.api import Plugin, validate_plugin
+    from riya.plugins.api import Plugin, validate_plugin
 
     data = {
         "name": "greet",
@@ -232,7 +232,7 @@ def test_build_plugin_class_produces_a_real_plugin():
 
 
 def test_built_plugin_registers_working_commands():
-    from jarvis.plugins.api import PluginContext
+    from riya.plugins.api import PluginContext
 
     data = {
         "name": "greet",
@@ -255,7 +255,7 @@ def test_manifest_plugin_commands_can_be_unregistered():
     # Regression: loader.disable() matched handler.__self__, which is absent
     # on the plain functions manifest plugins register, so disabling left the
     # commands behind.
-    from jarvis.plugins.api import PluginContext
+    from riya.plugins.api import PluginContext
 
     data = {
         "name": "t",
@@ -274,7 +274,7 @@ def test_manifest_plugin_commands_can_be_unregistered():
 def test_manifest_plugin_survives_a_disable_enable_cycle():
     # This is what plugin-reload does after an edit; it used to raise
     # "Command 'tcmd' is already registered".
-    from jarvis.plugins.api import PluginContext
+    from riya.plugins.api import PluginContext
 
     data = {
         "name": "t",
@@ -295,7 +295,7 @@ def test_manifest_plugin_survives_a_disable_enable_cycle():
 
 
 def test_reloaded_manifest_picks_up_a_new_command(plugin_home):
-    from jarvis.plugins.api import PluginContext
+    from riya.plugins.api import PluginContext
 
     wizard.run_wizard(prompt=scripted([
         "tools", "d", "one", "d", "one", "1", "1", "n", "n", "y",
@@ -392,7 +392,7 @@ def test_wizard_builds_a_plugin_end_to_end(plugin_home):
 
 
 def test_wizard_plugin_actually_runs(plugin_home):
-    from jarvis.plugins.api import PluginContext
+    from riya.plugins.api import PluginContext
 
     wizard.run_wizard(prompt=scripted([
         "greet", "d", "greet", "d", "greet", "1", "Hello, {1}!", "n", "n", "y",
@@ -493,8 +493,8 @@ def test_existing_command_names_includes_core_commands():
 def test_wizard_plugin_never_collides_with_live_registry(plugin_home):
     # The default reserved set must come from the real registry, so a plugin
     # built with defaults can always be registered.
-    from jarvis.plugins.api import PluginContext
-    from jarvis.core.registry import commands as core_commands
+    from riya.plugins.api import PluginContext
+    from riya.core.registry import commands as core_commands
 
     wizard.run_wizard(prompt=scripted([
         "mine", "d", "mycommand", "d", "mycommand", "1", "hi", "n", "n", "y",
