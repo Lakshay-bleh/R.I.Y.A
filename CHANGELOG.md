@@ -1,4 +1,7 @@
 # v0.8.2
+Tools Definition done
+
+# v0.8.1
 Tool API done
 
 Application / CLI / Agent
@@ -10,7 +13,7 @@ Application / CLI / Agent
     ▼           ▼
  Registry    Executor
 
-# v0.8.1
+# v0.8.0
 Tool Architecture done 
 
 # v0.7.6
