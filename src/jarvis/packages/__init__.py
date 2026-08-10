@@ -82,6 +82,21 @@ from .executables import (
     run_entry_point,
 )
 
+from .cache import (
+    ensure_cache,
+    load_cache,
+    save_cache,
+    cache_path,
+    cache_exists,
+    get_cached_package,
+    cache_package,
+    remove_cached_package,
+    clear_cache,
+    list_cached_packages,
+    cache_size,
+    package_checksum,
+)
+
 __all__ = [
     "Package",
     "validate_package",
@@ -142,5 +157,18 @@ __all__ = [
     "list_entry_points",
     "resolve_entry_point",
     "run_entry_point",
+
+    "ensure_cache",
+    "load_cache",
+    "save_cache",
+    "cache_path",
+    "cache_exists",
+    "get_cached_package",
+    "cache_package",
+    "remove_cached_package",
+    "clear_cache",
+    "list_cached_packages",
+    "cache_size",
+    "package_checksum",
 ]
 
