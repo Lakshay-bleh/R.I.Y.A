@@ -97,6 +97,21 @@ from .cache import (
     package_checksum,
 )
 
+from .rollback import (
+    ensure_rollback_registry,
+    load_rollback_registry,
+    save_rollback_registry,
+    rollback_exists,
+    get_rollback,
+    list_rollbacks,
+    backup_package,
+    restore_package,
+    remove_rollback,
+    clear_rollbacks,
+    rollback_version,
+    rollback_metadata,
+)
+
 __all__ = [
     "Package",
     "validate_package",
@@ -170,5 +185,19 @@ __all__ = [
     "list_cached_packages",
     "cache_size",
     "package_checksum",
+    
+    "ensure_rollback_registry",
+    "load_rollback_registry",
+    "save_rollback_registry",
+    "rollback_exists",
+    "get_rollback",
+    "list_rollbacks",
+    "backup_package",
+    "restore_package",
+    "remove_rollback",
+    "clear_rollbacks",
+    "rollback_version",
+    "rollback_metadata",
 ]
+
 
