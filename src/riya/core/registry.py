@@ -25,6 +25,7 @@ from riya.commands.time import show_time
 from riya.commands.version import get_version
 from riya.commands.note import note_command
 from riya.commands.workspace import workspace_command
+from riya.commands.memory import memory_command
 
 from riya.commands.config import config_command
 from riya.commands.env import environment_commands
@@ -63,6 +64,8 @@ commands = {
     "var": var_command,
 
     "note": note_command,
+
+    "memory": memory_command,
 
     "workspace": workspace_command,
 

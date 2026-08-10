@@ -271,6 +271,49 @@ help_data = {
             "Deleting a workspace keeps its files unless --files is given."
         ),
     },
+    "memory": {
+        "category": "Memory",
+        "description": "Remember, recall and manage what RIYA knows.",
+        "usage": "memory <action> [arguments] [options]",
+        "arguments": (
+            "add <text>              Remember something\n"
+            "list                    List remembered things\n"
+            "show <id>               Show one memory in full\n"
+            "search <text>           Find memories containing text\n"
+            "similar <text>          Find memories that read alike\n"
+            "tag <id> <tag>          Add a tag to a memory\n"
+            "untag <id> <tag>        Remove a tag from a memory\n"
+            "tags                    List every tag in use\n"
+            "forget <id>             Delete one memory\n"
+            "cleanup                 Remove expired memories\n"
+            "count                   How many memories are stored\n"
+            "clear                   Delete every memory\n"
+            "\n"
+            "--type <type>           fact, user_preference, conversation,\n"
+            "                        task, workspace, system\n"
+            "--tag <tag>             Filter or apply a tag (repeatable)\n"
+            "--importance <n>        0-10 when adding, minimum when listing\n"
+            "--expires-in <seconds>  Forget automatically after a delay"
+        ),
+        "example": (
+            "memory add RIYA is my AI operating system\n"
+            "memory add I prefer dark mode --type user_preference\n"
+            "memory add deploy on friday --importance 8 --tag work\n"
+            "memory add build passing --expires-in 3600\n"
+            "memory search riya\n"
+            "memory similar operating system\n"
+            "memory list --tag work --importance 5\n"
+            "memory cleanup"
+        ),
+        "notes": (
+            "Memories are stored in ~/.riya/memory and persist between\n"
+            "sessions. search matches text exactly; similar compares\n"
+            "wording, so it finds memories that share words with the\n"
+            "query without containing it verbatim.\n"
+            "Expired memories stop appearing immediately but are only\n"
+            "removed from disk by cleanup."
+        ),
+    },
     "note": {
         "category": "Notes",
         "description": "Save and manage short notes.",

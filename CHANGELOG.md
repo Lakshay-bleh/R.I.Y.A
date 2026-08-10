@@ -1,3 +1,12 @@
+# v0.7.6
+Memory release
+ CLI commands
+ Help entry
+ Command tests
+ Documentation
+ Integration
+ Release v0.7
+
 # v0.7.5
 Intelligence layer
  Embeddings
