@@ -112,6 +112,13 @@ from .rollback import (
     rollback_metadata,
 )
 
+from .help import (
+    get_package_help,
+    package_help_exists,
+    format_package_help,
+    package_manager_help,
+)
+
 __all__ = [
     "Package",
     "validate_package",
@@ -185,7 +192,7 @@ __all__ = [
     "list_cached_packages",
     "cache_size",
     "package_checksum",
-    
+
     "ensure_rollback_registry",
     "load_rollback_registry",
     "save_rollback_registry",
@@ -198,6 +205,11 @@ __all__ = [
     "clear_rollbacks",
     "rollback_version",
     "rollback_metadata",
+
+    "get_package_help",
+    "package_help_exists",
+    "format_package_help",
+    "package_manager_help",
 ]
 
 
