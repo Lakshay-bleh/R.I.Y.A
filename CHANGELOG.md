@@ -1,3 +1,22 @@
+# v0.6.0
+Workspace system complete.
+
+- Workspace creation
+- Workspace deletion
+- Workspace opening and closing
+- Current workspace tracking
+- Workspace detection
+- Workspace listing and information
+- Workspace metadata
+- Workspace configuration
+- Workspace root and standard directories
+- Workspace initialization
+- Workspace-local configuration
+- Workspace lifecycle
+- Complete workspace test suite
+- Error handling
+- Documentation and integration
+
 # v0.5.17
 v0.5 complete/release
 Final testing
