@@ -27,12 +27,17 @@ PACKAGE_DIR = (
 class PackageManager:
 
     def __init__(self):
+
         PACKAGE_DIR.mkdir(
             parents=True,
             exist_ok=True,
         )
 
-    def install(self, package: Package):
+    def install(
+        self,
+        package: Package,
+        check_dependencies=False,
+    ):
 
         errors = validate_package(package)
 
@@ -46,7 +51,24 @@ class PackageManager:
                 "is already installed.",
             )
 
-        package_path = PACKAGE_DIR / package.name
+        if check_dependencies:
+
+            missing = [
+                dependency
+                for dependency in package.dependencies
+                if not is_installed(dependency)
+            ]
+
+            if missing:
+                return (
+                    False,
+                    "Missing dependencies: "
+                    + ", ".join(missing),
+                )
+
+        package_path = (
+            PACKAGE_DIR / package.name
+        )
 
         package_path.mkdir(
             parents=True,
@@ -74,7 +96,9 @@ class PackageManager:
                 f"Package '{name}' is not installed.",
             )
 
-        package_path = PACKAGE_DIR / name
+        package_path = (
+            PACKAGE_DIR / name
+        )
 
         if package_path.exists():
             shutil.rmtree(package_path)

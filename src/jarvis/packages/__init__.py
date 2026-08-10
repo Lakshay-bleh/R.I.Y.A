@@ -9,9 +9,24 @@ from .manager import (
     PackageManager,
 )
 
+from .dependencies import (
+    get_dependencies,
+    find_missing_dependencies,
+    find_missing_dependencies_recursive,
+    dependency_exists,
+    dependency_graph,
+    resolve_dependencies,
+)
+
 
 __all__ = [
     "Package",
     "validate_package",
     "PackageManager",
+    "get_dependencies",
+    "find_missing_dependencies",
+    "find_missing_dependencies_recursive",
+    "dependency_exists",
+    "dependency_graph",
+    "resolve_dependencies",
 ]
