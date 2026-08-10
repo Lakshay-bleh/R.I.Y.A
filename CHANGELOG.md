@@ -1,7 +1,5 @@
-# v0.5.18
-v0.5 complete/release
-
 # v0.5.17
+v0.5 complete/release
 Final testing
 
 # v0.5.16
