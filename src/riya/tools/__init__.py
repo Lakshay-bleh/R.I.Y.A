@@ -1,3 +1,4 @@
+from riya.tools.api import ToolAPI
 from riya.tools.definition import Tool
 from riya.tools.result import ToolResult
 from riya.tools.registry import ToolRegistry
@@ -9,4 +10,5 @@ __all__ = [
     "ToolResult",
     "ToolRegistry",
     "ToolExecutor",
+    "ToolAPI",
 ]

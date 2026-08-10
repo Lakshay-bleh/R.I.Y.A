@@ -1,5 +1,3 @@
-v0.8.0  Tool Architecture
-v0.8.1  Tool API
 v0.8.2  Tool Definition
 v0.8.3  Tool Metadata
 v0.8.4  Tool Registration

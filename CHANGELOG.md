@@ -1,3 +1,15 @@
+# v0.8.2
+Tool API done
+
+Application / CLI / Agent
+          │
+          ▼
+       Tool API
+          │
+    ┌─────┴─────┐
+    ▼           ▼
+ Registry    Executor
+
 # v0.8.1
 Tool Architecture done 
 
