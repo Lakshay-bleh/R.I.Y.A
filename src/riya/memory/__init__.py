@@ -3,6 +3,7 @@
     models   the Memory record and its types
     store    JSON persistence
     manager  the API used by the rest of RIYA
+    api      flat helpers over a shared manager
 """
 
 from riya.memory.manager import MemoryManager

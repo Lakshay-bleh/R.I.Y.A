@@ -1,92 +1,133 @@
-import json
-import os
+#Handle persistent storage
+
 from pathlib import Path
+import json
 
 
-RIYA_DIR = Path.home() / ".riya"
-MEMORY_FILE = RIYA_DIR / "memory.json"
+DEFAULT_MEMORY_DIR = (
+    Path.home()
+    / ".riya"
+    / "memory"
+)
 
-# Lets tests (and users) point memory storage somewhere else.
-MEMORY_FILE_ENV = "RIYA_MEMORY_FILE"
-
-STORE_VERSION = 1
-
-
-def default_path():
-    """Return the file memories are stored in."""
-
-    override = os.environ.get(MEMORY_FILE_ENV)
-
-    if override:
-        return Path(override).expanduser()
-
-    return MEMORY_FILE
-
-
-def empty_store():
-    """Return the contents of a store that holds nothing."""
-
-    return {
-        "version": STORE_VERSION,
-        "memories": {},
-    }
+DEFAULT_MEMORY_FILE = (
+    DEFAULT_MEMORY_DIR
+    / "memories.json"
+)
 
 
 class MemoryStore:
-    """Persists memory records as JSON on disk."""
 
     def __init__(self, path=None):
-        if path is None:
-            path = default_path()
 
-        self.path = Path(path).expanduser()
+        self.path = Path(
+            path or DEFAULT_MEMORY_FILE
+        ).expanduser()
 
-    def load(self):
-        """Return the stored data, or an empty store."""
+        self._ensure_storage()
 
-        if not self.path.exists():
-            return empty_store()
+    def _ensure_storage(self):
 
-        try:
-            with self.path.open("r") as file:
-                data = json.load(file)
-
-        except (json.JSONDecodeError, OSError):
-            return empty_store()
-
-        if not isinstance(data, dict):
-            return empty_store()
-
-        memories = data.get("memories")
-
-        if not isinstance(memories, dict):
-            return empty_store()
-
-        return {
-            "version": data.get("version", STORE_VERSION),
-            "memories": memories,
-        }
-
-    def save(self, memories):
-        """Write the given memory records to disk."""
-
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-
-        data = {
-            "version": STORE_VERSION,
-            "memories": memories,
-        }
-
-        temporary = self.path.with_name(
-            self.path.name + ".tmp"
+        self.path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
         )
 
-        with temporary.open("w") as file:
-            json.dump(data, file, indent=4)
+        if not self.path.exists():
 
-        os.replace(temporary, self.path)
+            self._write(
+                {
+                    "version": 1,
+                    "memories": {},
+                }
+            )
+
+    def _read(self) -> dict:
+
+        if not self.path.exists():
+            return {
+                "version": 1,
+                "memories": {},
+            }
+
+        try:
+
+            content = self.path.read_text(
+                encoding="utf-8"
+            )
+
+            if not content.strip():
+
+                return {
+                    "version": 1,
+                    "memories": {},
+                }
+
+            data = json.loads(content)
+
+        except (
+            OSError,
+            json.JSONDecodeError,
+        ):
+
+            return {
+                "version": 1,
+                "memories": {},
+            }
+
+        if not isinstance(data, dict):
+
+            return {
+                "version": 1,
+                "memories": {},
+            }
+
+        if "memories" not in data:
+            data["memories"] = {}
+
+        return data
+
+    def _write(self, data: dict):
+
+        self.path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        temporary = self.path.with_suffix(
+            ".tmp"
+        )
+
+        temporary.write_text(
+            json.dumps(
+                data,
+                indent=4,
+                sort_keys=True,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        temporary.replace(self.path)
+
+    def load(self) -> dict:
+
+        return self._read()
+
+    def save(self, memories: dict):
+
+        data = {
+            "version": 1,
+            "memories": memories,
+        }
+
+        self._write(data)
 
     def clear(self):
-        """Remove every stored memory."""
 
-        self.save({})
+        self._write(
+            {
+                "version": 1,
+                "memories": {},
+            }
+        )

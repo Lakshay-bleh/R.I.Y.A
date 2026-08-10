@@ -1,58 +1,7 @@
-v0.6 — Workspace
-
-Goal: RIYA gets a proper project/workspace system.
-
-Core
- Workspace creation
- Workspace deletion
- Workspace opening
- Workspace closing
- Current workspace tracking
- Workspace detection
- Workspace listing
- Workspace metadata
- Workspace configuration
-Files & structure
- Workspace root
- Standard workspace directories
- Workspace-local configuration
- Workspace-local packages
- Workspace environment
- Workspace files/resources
- Workspace initialization
-CLI
- workspace create
- workspace open
- workspace close
- workspace current
- workspace list
- workspace info
- workspace delete
-Final
- Workspace tests
- Error handling
- Documentation
- Integration
- Release v0.6
 v0.7 — Memory
 
 Goal: RIYA can remember things.
 
-Memory foundation
- Memory API
- Memory records
- Memory IDs
- Memory timestamps
- Memory types
- Persistent storage
-Memory operations
- Store memory
- Retrieve memory
- Update memory
- Delete memory
- List memories
- Search memories
- Clear memories
 Memory types
  User preferences
  Facts
@@ -60,6 +9,7 @@ Memory types
  Tasks
  Workspace memories
  System memories
+
 Memory management
  Memory metadata
  Importance
@@ -67,12 +17,14 @@ Memory management
  Expiration
  Memory cleanup
  Memory limits
+
 Later intelligence layer
  Semantic search
  Embeddings
  Similarity retrieval
  Context selection
  Memory ranking
+
 Final
  Memory tests
  Persistence tests
@@ -80,6 +32,15 @@ Final
  Documentation
  Integration
  Release v0.7
+
+
+
+
+
+
+
+
+
 v0.8 — Tool Framework
 
 Goal: RIYA can actually use capabilities/tools.
@@ -136,6 +97,16 @@ Final
  Documentation
  Integration
  Release v0.8
+
+
+
+
+
+
+
+
+
+
 v0.9 — Local AI
 
 Goal: RIYA gets its local intelligence layer.
@@ -185,6 +156,18 @@ Final
  Documentation
  Integration
  Release v0.9
+
+
+
+
+
+
+
+
+
+
+
+
 v1.0 — Agent Framework
 
 Goal: RIYA becomes an autonomous agent framework.

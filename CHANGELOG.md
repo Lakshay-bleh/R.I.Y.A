@@ -1,3 +1,32 @@
+# v0.7.2
+Memory search
+ Deterministic text search
+ Case-insensitive matching
+ Partial text matching
+ Memory type filter
+ Non-string values searchable
+ Single Memory record in models
+ Single persistence layer in store
+
+# v0.7.1
+Memory operations
+ Store memory
+ Retrieve memory
+ Update memory
+ Delete memory
+ List memories
+ Search memories
+ Clear memories
+
+# v0.7.0
+Memory foundation
+ Memory API
+ Memory records
+ Memory IDs
+ Memory timestamps
+ Memory types
+ Persistent storage
+
 # v0.6.3
 Workspace tests and documentation
 
