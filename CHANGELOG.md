@@ -1,3 +1,26 @@
+# v0.8.11
+List / Inspect / Execute
+ Tool listing through the API
+ Tool inspection
+ Execution events
+ Lifecycle history
+
+# v0.8.10
+Register / Enable / Disable / Remove
+ State tracked on registration
+ Enable and disable move state
+ Removal is terminal
+ Clear removes every tool
+
+# v0.8.9
+Tool Lifecycle
+ Tool states
+ Allowed transitions
+ Lifecycle events
+ Event listeners
+ Listener isolation
+ Event history
+
 # v0.8.8
 Tool Result Format
  Truthy results

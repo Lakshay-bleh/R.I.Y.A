@@ -7,6 +7,7 @@ from typing import Any
 
 from riya.tools.definition import Tool
 from riya.tools.executor import ToolExecutor
+from riya.tools.lifecycle import Lifecycle, ToolEvent, ToolState
 from riya.tools.registry import ToolRegistry
 from riya.tools.result import ToolResult
 
@@ -38,6 +39,17 @@ class ToolAPI:
             self.registry
         )
 
+        self.lifecycle = Lifecycle()
+
+        # A registry handed in may already hold tools; start tracking
+        # them rather than pretending they do not exist.
+        for tool in self.registry.list():
+            self.lifecycle.set_state(
+                tool.name,
+                ToolState.ENABLED if tool.enabled else ToolState.DISABLED,
+                force=True,
+            )
+
     # ========================================================
     # REGISTER
     # ========================================================
@@ -48,7 +60,17 @@ class ToolAPI:
         replace: bool = False,
     ) -> Tool:
 
-        return self.registry.register(tool, replace=replace)
+        registered = self.registry.register(tool, replace=replace)
+
+        self.lifecycle.set_state(
+            registered.name,
+            ToolState.ENABLED if registered.enabled else ToolState.DISABLED,
+            force=True,
+        )
+
+        self.lifecycle.emit(ToolEvent.REGISTERED, registered.name)
+
+        return registered
 
     def register_all(
         self,
@@ -56,7 +78,18 @@ class ToolAPI:
         replace: bool = False,
     ) -> list:
 
-        return self.registry.register_all(tools, replace=replace)
+        registered = self.registry.register_all(tools, replace=replace)
+
+        for tool in registered:
+            self.lifecycle.set_state(
+                tool.name,
+                ToolState.ENABLED if tool.enabled else ToolState.DISABLED,
+                force=True,
+            )
+
+            self.lifecycle.emit(ToolEvent.REGISTERED, tool.name)
+
+        return registered
 
     # ========================================================
     # CREATE + REGISTER
@@ -178,11 +211,47 @@ class ToolAPI:
         name: str,
     ) -> bool:
 
-        return self.registry.remove(name)
+        if not self.registry.remove(name):
+            return False
+
+        self.lifecycle.set_state(name, ToolState.REMOVED, force=True)
+
+        self.lifecycle.emit(ToolEvent.REMOVED, name)
+
+        return True
 
     def clear(self) -> int:
 
-        return self.registry.clear()
+        names = self.registry.names()
+
+        removed = self.registry.clear()
+
+        for name in names:
+            self.lifecycle.set_state(name, ToolState.REMOVED, force=True)
+
+            self.lifecycle.emit(ToolEvent.REMOVED, name)
+
+        return removed
+
+    # ========================================================
+    # LIFECYCLE
+    # ========================================================
+
+    def state(self, name: str):
+
+        return self.lifecycle.state(name)
+
+    def on(self, event, listener):
+
+        return self.lifecycle.on(event, listener)
+
+    def off(self, event, listener) -> bool:
+
+        return self.lifecycle.off(event, listener)
+
+    def history(self, event=None, name=None) -> list:
+
+        return self.lifecycle.history(event=event, name=name)
 
     # ========================================================
     # ENABLE
@@ -198,7 +267,11 @@ class ToolAPI:
         if tool is None:
             return False
 
-        tool.enabled = True
+        tool.enable()
+
+        self.lifecycle.set_state(name, ToolState.ENABLED, force=True)
+
+        self.lifecycle.emit(ToolEvent.ENABLED, name)
 
         return True
 
@@ -216,7 +289,11 @@ class ToolAPI:
         if tool is None:
             return False
 
-        tool.enabled = False
+        tool.disable()
+
+        self.lifecycle.set_state(name, ToolState.DISABLED, force=True)
+
+        self.lifecycle.emit(ToolEvent.DISABLED, name)
 
         return True
 
@@ -231,11 +308,20 @@ class ToolAPI:
         **kwargs,
     ) -> ToolResult:
 
-        return self.executor.execute(
+        result = self.executor.execute(
             name,
             *args,
             **kwargs,
         )
+
+        self.lifecycle.emit(
+            ToolEvent.EXECUTED if result.success else ToolEvent.FAILED,
+            name,
+            success=result.success,
+            error=result.error,
+        )
+
+        return result
 
     def execute_all(self, calls) -> list[ToolResult]:
 
