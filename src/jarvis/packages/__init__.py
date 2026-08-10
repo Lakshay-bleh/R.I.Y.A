@@ -119,6 +119,16 @@ from .help import (
     package_manager_help,
 )
 
+from .integration import (
+    PackageStatus,
+    get_package_status,
+    validate_package_state,
+    package_is_ready,
+    package_summary,
+    verify_package_manager,
+    package_from_data,
+)
+
 __all__ = [
     "Package",
     "validate_package",
@@ -210,6 +220,14 @@ __all__ = [
     "package_help_exists",
     "format_package_help",
     "package_manager_help",
+
+    "PackageStatus",
+    "get_package_status",
+    "validate_package_state",
+    "package_is_ready",
+    "package_summary",
+    "verify_package_manager",
+    "package_from_data",
 ]
 
 
