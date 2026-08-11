@@ -9,7 +9,6 @@ on:
   pull_request:
     branches:
       - main
-  # Lets either of you kick off a build by hand from the Actions tab.
   workflow_dispatch:
 
 permissions:
@@ -21,8 +20,6 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     strategy:
-      # Don't let one platform failing cancel the others - if the Windows
-      # build breaks we still want the Linux binary to be downloadable.
       fail-fast: false
       matrix:
         include:
