@@ -1,6 +1,8 @@
 import pytest
 
+from riya.ai.generation import GenerationConfig
 from riya.ai.model import Model
+from riya.ai.response import ModelResponse
 from riya.ai.testing import MockModelBackend
 
 
@@ -35,19 +37,24 @@ def test_backend_unload():
     backend.unload()
 
     assert backend.is_loaded() is False
-
-
 def test_backend_generate():
     backend = MockModelBackend()
     backend.load(create_model())
 
-    response = backend.generate("Hello")
+    response = backend.generate(
+        "Hello",
+        GenerationConfig(),
+    )
 
-    assert response == "Mock response to: Hello"
+    assert isinstance(response, ModelResponse)
+    assert response.text == "Mock response to: Hello"
 
 
 def test_backend_generate_without_model():
     backend = MockModelBackend()
 
     with pytest.raises(RuntimeError):
-        backend.generate("Hello")
+        backend.generate(
+            "Hello",
+            GenerationConfig(),
+        )

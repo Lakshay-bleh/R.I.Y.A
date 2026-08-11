@@ -4,6 +4,7 @@ import pytest
 
 from riya.ai import Model, ModelManager, ModelRegistry
 from riya.ai.backends import LlamaCppBackend
+from riya.ai.response import ModelResponse
 
 
 MODEL_PATH = Path("models/qwen2.5-0.5b-instruct-q4_k_m.gguf")
@@ -33,7 +34,10 @@ def test_real_local_inference():
         "Say hello in one short sentence."
     )
 
-    assert isinstance(response, str)
-    assert response.strip()
+    assert isinstance(response, ModelResponse)
+    assert response.text.strip()
+    assert response.prompt_tokens is not None
+    assert response.completion_tokens is not None
+    assert response.finish_reason is not None
 
     manager.unload()

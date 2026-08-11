@@ -1,3 +1,8 @@
+from collections.abc import Iterator
+
+from riya.ai.generation import GenerationConfig
+from riya.ai.response import ModelResponse
+
 from .backend import ModelBackend
 from .model import Model, ModelStatus
 from .registry import ModelRegistry
@@ -58,8 +63,28 @@ class ModelManager:
 
         return self._active_model.status.value
 
-    def generate(self, prompt: str) -> str:
+    def generate(
+        self,
+        prompt: str,
+        config: GenerationConfig | None = None,
+    ) -> ModelResponse:
         if self._active_model is None:
             raise RuntimeError("No model loaded")
 
-        return self.backend.generate(prompt)
+        if config is None:
+            config = GenerationConfig()
+
+        return self.backend.generate(prompt, config)
+
+    def stream(
+        self,
+        prompt: str,
+        config: GenerationConfig | None = None,
+    ) -> Iterator[str]:
+        if self._active_model is None:
+            raise RuntimeError("No model loaded")
+
+        if config is None:
+            config = GenerationConfig()
+
+        return self.backend.stream(prompt, config)

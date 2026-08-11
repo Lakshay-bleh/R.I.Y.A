@@ -1,6 +1,10 @@
 from abc import ABC, abstractmethod
 
+from riya.ai.generation import GenerationConfig
+from riya.ai.response import ModelResponse
+
 from .model import Model
+from collections.abc import Iterator
 
 
 class ModelBackend(ABC):
@@ -20,6 +24,17 @@ class ModelBackend(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def generate(self, prompt: str) -> str:
-        """Generate a response from a prompt."""
-        raise NotImplementedError
+    def generate(
+        self,
+        prompt: str,
+        config: GenerationConfig,
+    ) -> ModelResponse:
+        pass
+
+    @abstractmethod
+    def stream(
+        self,
+        prompt: str,
+        config: GenerationConfig,
+    ) -> Iterator[str]:
+        pass

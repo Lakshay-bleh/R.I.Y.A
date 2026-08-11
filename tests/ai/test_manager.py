@@ -1,8 +1,10 @@
 import pytest
 
+from riya.ai.generation import GenerationConfig
 from riya.ai.manager import ModelManager
 from riya.ai.model import Model, ModelStatus
 from riya.ai.registry import ModelRegistry
+from riya.ai.response import ModelResponse
 from riya.ai.testing import MockModelBackend
 
 
@@ -60,7 +62,23 @@ def test_generate(manager):
 
     response = manager.generate("Hello")
 
-    assert response == "Mock response to: Hello"
+    assert isinstance(response, ModelResponse)
+    assert response.text == "Mock response to: Hello"
+
+
+def test_generate_with_custom_config(manager):
+    manager.load("qwen")
+
+    config = GenerationConfig(
+        temperature=0.2,
+        max_tokens=50,
+        top_p=0.8,
+    )
+
+    response = manager.generate("Hello", config)
+
+    assert isinstance(response, ModelResponse)
+    assert response.text == "Mock response to: Hello"
 
 
 def test_generate_without_model(manager):

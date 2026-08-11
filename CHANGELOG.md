@@ -1,3 +1,18 @@
+# v0.9.2 Prompt Handling and Generation Configuration
+Generation & Streaming
+
+- Added `GenerationConfig` for configurable text generation.
+- Added `ModelResponse` for structured inference results.
+- Added configurable generation through the model manager.
+- Added streaming generation API.
+- Added real streaming support through `llama.cpp`.
+- Added mock streaming backend for testing.
+- Added streaming validation and error handling.
+- Added generation and streaming tests.
+- Verified real Qwen GGUF generation.
+- Verified real Qwen GGUF streaming.
+- Full test suite passing.
+
 # v0.9.1
 Local Inference System completed.
 
