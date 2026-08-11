@@ -1,3 +1,6 @@
+# v0.8.40 
+Tools Security Tests done
+
 # v0.8.39
 Parallel Tool Execution
 
