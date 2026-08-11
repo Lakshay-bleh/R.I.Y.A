@@ -1,3 +1,19 @@
+# v0.8.28
+Memory Tool
+
+memory.store
+memory.get
+memory.search
+memory.delete
+memory.list
+memory.clear
+memory.count
+memory.exists
+memory.update
+memory.metadata
+memory.export
+memory.import
+
 # v0.8.27
 Package Tool
 

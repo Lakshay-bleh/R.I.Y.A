@@ -1,6 +1,3 @@
-v0.8.27 Package Tool
-v0.8.28 Memory Tool
-
 v0.8.29 Tool Arguments
 v0.8.30 Tool Schemas
 v0.8.31 Tool Outputs
