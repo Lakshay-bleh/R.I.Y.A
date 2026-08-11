@@ -17,6 +17,15 @@ from riya.tools.pipeline import (
     PipelineStep,
     ToolPipeline,
 )
+from riya.tools.testing import (
+    FakeToolExecutor,
+    FakeToolResult,
+    ToolCall,
+    assert_tool_called,
+    assert_tool_not_called,
+    failed_result,
+    successful_result,
+)
 
 __all__ = [
     "Tool",
@@ -38,4 +47,11 @@ __all__ = [
     "PipelineResult",
     "PipelineStep",
     "ToolPipeline",
+    "FakeToolExecutor",
+    "FakeToolResult",
+    "ToolCall",
+    "assert_tool_called",
+    "assert_tool_not_called",
+    "failed_result",
+    "successful_result",
 ]
