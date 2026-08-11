@@ -1,15 +1,3 @@
-v0.8.2  Tool Definition
-v0.8.3  Tool Metadata
-v0.8.4  Tool Registration
-v0.8.5  Tool Discovery
-v0.8.6  Tool Lookup
-v0.8.7  Tool Execution
-v0.8.8  Tool Result Format
-
-v0.8.9  Tool Lifecycle
-v0.8.10 Register / Enable / Disable / Remove
-v0.8.11 List / Inspect / Execute
-
 v0.8.12 Permission System
 v0.8.13 Tool Approval
 v0.8.14 Dangerous-tool Detection
@@ -45,7 +33,7 @@ v0.8.38 Release v0.8
                  Tool Framework
                        │
                 ┌──────▼──────┐
-                │ ToolRegistry │
+                │ ToolRegistry│
                 └──────┬──────┘
                        │
               ┌────────┼────────┐
@@ -111,10 +99,6 @@ Final
  Documentation
  Integration
  Release v0.9
-
-
-
-
 
 
 

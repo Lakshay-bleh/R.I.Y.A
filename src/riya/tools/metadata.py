@@ -30,6 +30,10 @@ class ToolMetadata:
 
     output_description: str = ""
 
+    # How dangerous this tool is. Empty means "work it out from the
+    # capabilities and wording"; an explicit value always wins.
+    risk: str = ""
+
     def __post_init__(self):
         self.validate()
 
@@ -109,6 +113,22 @@ class ToolMetadata:
                 "must be a string."
             )
 
+        if not isinstance(self.risk, str):
+            raise TypeError(
+                "Tool metadata risk must be a string."
+            )
+
+        if self.risk:
+            allowed = {"safe", "low", "moderate", "dangerous"}
+
+            if self.risk.strip().lower() not in allowed:
+                raise ValueError(
+                    f"Tool metadata risk must be one of "
+                    f"{sorted(allowed)}, got {self.risk!r}."
+                )
+
+            self.risk = self.risk.strip().lower()
+
         return True
 
     def to_dict(self) -> dict[str, Any]:
@@ -128,6 +148,7 @@ class ToolMetadata:
             "output_description": (
                 self.output_description
             ),
+            "risk": self.risk,
         }
 
     @classmethod
@@ -173,6 +194,10 @@ class ToolMetadata:
             ),
             output_description=data.get(
                 "output_description",
+                "",
+            ),
+            risk=data.get(
+                "risk",
                 "",
             ),
         )

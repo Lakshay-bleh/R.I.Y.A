@@ -1,3 +1,8 @@
+
+
+# v0.8.12
+Permission System added
+
 # v0.8.11
 List / Inspect / Execute
  Tool listing through the API

@@ -28,6 +28,9 @@ class ToolAPI:
     def __init__(
         self,
         registry: ToolRegistry | None = None,
+        safety=None,
+        timeout=None,
+        max_calls=None,
     ):
         self.registry = (
             registry
@@ -35,8 +38,13 @@ class ToolAPI:
             else ToolRegistry()
         )
 
+        self.safety = safety
+
         self.executor = ToolExecutor(
-            self.registry
+            self.registry,
+            safety=safety,
+            timeout=timeout,
+            max_calls=max_calls,
         )
 
         self.lifecycle = Lifecycle()
