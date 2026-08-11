@@ -430,4 +430,59 @@ help_data = {
         "usage": "exit",
         "example": "exit",
     },
+
+    "tool": {
+        "description": "RIYA's framework for defining, discovering, and executing tools.",
+        "usage": "tool <topic>",
+        "topics": {
+            "overview": {
+                "description": "Understand how the RIYA Tool Framework works.",
+                "usage": "help tool overview",
+            },
+            "arguments": {
+                "description": "Learn how tools receive positional and keyword arguments.",
+                "usage": "help tool arguments",
+            },
+            "schemas": {
+                "description": "Learn how tool input schemas describe expected arguments.",
+                "usage": "help tool schemas",
+            },
+            "outputs": {
+                "description": "Learn how ToolResult represents execution outcomes.",
+                "usage": "help tool outputs",
+            },
+            "execution": {
+                "description": "Learn how ToolExecutor runs tools safely.",
+                "usage": "help tool execution",
+            },
+            "chaining": {
+                "description": "Learn how tool results can flow into other tools.",
+                "usage": "help tool chaining",
+            },
+            "pipelines": {
+                "description": "Learn how multiple tool operations can form a pipeline.",
+                "usage": "help tool pipelines",
+            },
+            "parallel": {
+                "description": "Learn how independent tools can run concurrently.",
+                "usage": "help tool parallel",
+            },
+            "middleware": {
+                "description": "Learn how middleware surrounds tool execution.",
+                "usage": "help tool middleware",
+            },
+            "lifecycle": {
+                "description": "Learn about tool lifecycle stages and hooks.",
+                "usage": "help tool lifecycle",
+            },
+            "dependency-injection": {
+                "description": "Learn how dependencies are provided to tools.",
+                "usage": "help tool dependency-injection",
+            },
+            "security": {
+                "description": "Learn about safety checks and execution controls.",
+                "usage": "help tool security",
+            },
+        },
+    },
 }

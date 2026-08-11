@@ -1,11 +1,3 @@
-v0.8.29 Tool Arguments
-v0.8.30 Tool Schemas
-v0.8.31 Tool Outputs
-v0.8.32 Tool Chaining
-v0.8.33 Tool Pipelines
-
-v0.8.34 Tool Tests
-v0.8.35 Security Tests
 v0.8.36 Documentation
 v0.8.37 Integration
 v0.8.38 Release v0.8
