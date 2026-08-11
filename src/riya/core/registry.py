@@ -31,6 +31,8 @@ from riya.commands.config import config_command
 from riya.commands.env import environment_commands
 from riya.commands.var import var_command
 
+from riya.commands.chat import chat_command
+
 commands = {
     "hello": hello,
     "help": help_menu,
@@ -70,6 +72,8 @@ commands = {
     "workspace": workspace_command,
 
     "exit": exit_riya,
+
+    "chat" : chat_command,
 }
 
 

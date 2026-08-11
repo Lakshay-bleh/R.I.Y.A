@@ -1,3 +1,23 @@
+# v0.9.3 Chat Interface + Conversation Context
+
+### Added
+- Interactive `chat` command
+- ChatService for multi-turn conversations
+- Conversation history
+- Streaming AI responses
+- `/clear` conversation reset
+- `/exit` chat exit
+- ModelManager integration
+- llama.cpp chat generation
+- Mock backend chat testing
+
+### Tests
+- Full test suite passing
+- Chat command tested manually
+- Streaming tested
+- Conversation context tested
+
+
 # v0.9.2 Prompt Handling and Generation Configuration
 Generation & Streaming
 

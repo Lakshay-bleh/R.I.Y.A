@@ -485,4 +485,9 @@ help_data = {
             },
         },
     },
+    "chat": {
+        "description": "Start an interactive AI conversation.",
+        "usage": "chat",
+        "example": "chat",
+    },
 }

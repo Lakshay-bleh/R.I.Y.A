@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+
 from llama_cpp import Llama
 
 from riya.ai.generation import GenerationConfig
@@ -5,9 +7,10 @@ from riya.ai.response import ModelResponse
 
 from ..backend import ModelBackend
 from ..model import Model
-from collections.abc import Iterator
+
 
 class LlamaCppBackend(ModelBackend):
+
     def __init__(self):
         self._model: Llama | None = None
         self._loaded_model: Model | None = None
@@ -33,17 +36,18 @@ class LlamaCppBackend(ModelBackend):
 
     def generate(
         self,
-        prompt: str,
+        messages: list[dict[str, str]],
         config: GenerationConfig,
     ) -> ModelResponse:
+
         if self._model is None:
             raise RuntimeError("No model loaded")
 
-        if not prompt.strip():
-            raise ValueError("Prompt cannot be empty")
+        if not messages:
+            raise ValueError("Messages cannot be empty")
 
-        response = self._model(
-            prompt,
+        response = self._model.create_chat_completion(
+            messages=messages,
             max_tokens=config.max_tokens,
             temperature=config.temperature,
             top_p=config.top_p,
@@ -52,10 +56,13 @@ class LlamaCppBackend(ModelBackend):
 
         choice = response["choices"][0]
 
+        message = choice.get("message", {})
+        text = message.get("content", "")
+
         usage = response.get("usage", {})
 
         return ModelResponse(
-            text=choice["text"].strip(),
+            text=text.strip(),
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),
             finish_reason=choice.get("finish_reason"),
@@ -63,17 +70,18 @@ class LlamaCppBackend(ModelBackend):
 
     def stream(
         self,
-        prompt: str,
+        messages: list[dict[str, str]],
         config: GenerationConfig,
     ) -> Iterator[str]:
+
         if self._model is None:
             raise RuntimeError("No model loaded")
 
-        if not prompt.strip():
-            raise ValueError("Prompt cannot be empty")
+        if not messages:
+            raise ValueError("Messages cannot be empty")
 
-        response = self._model(
-            prompt,
+        response = self._model.create_chat_completion(
+            messages=messages,
             max_tokens=config.max_tokens,
             temperature=config.temperature,
             top_p=config.top_p,
@@ -81,7 +89,76 @@ class LlamaCppBackend(ModelBackend):
         )
 
         for chunk in response:
-            text = chunk["choices"][0]["text"]
+            choices = chunk.get("choices", [])
+
+            if not choices:
+                continue
+
+            delta = choices[0].get("delta", {})
+            text = delta.get("content", "")
+
+            if text:
+                yield text
+
+    def generate_chat(
+        self,
+        messages: list[dict[str, str]],
+        config: GenerationConfig,
+    ) -> ModelResponse:
+        if self._model is None:
+            raise RuntimeError("No model loaded")
+
+        if not messages:
+            raise ValueError("Messages cannot be empty")
+
+        response = self._model.create_chat_completion(
+            messages=messages,
+            max_tokens=config.max_tokens,
+            temperature=config.temperature,
+            top_p=config.top_p,
+            stream=False,
+        )
+
+        choice = response["choices"][0]
+        message = choice.get("message", {})
+
+        usage = response.get("usage", {})
+
+        return ModelResponse(
+            text=message.get("content", "").strip(),
+            prompt_tokens=usage.get("prompt_tokens"),
+            completion_tokens=usage.get("completion_tokens"),
+            finish_reason=choice.get("finish_reason"),
+        )
+
+
+    def stream_chat(
+        self,
+        messages: list[dict[str, str]],
+        config: GenerationConfig,
+    ) -> Iterator[str]:
+        if self._model is None:
+            raise RuntimeError("No model loaded")
+
+        if not messages:
+            raise ValueError("Messages cannot be empty")
+
+        response = self._model.create_chat_completion(
+            messages=messages,
+            max_tokens=config.max_tokens,
+            temperature=config.temperature,
+            top_p=config.top_p,
+            stream=True,
+        )
+
+        for chunk in response:
+            choices = chunk.get("choices", [])
+
+            if not choices:
+                continue
+
+            delta = choices[0].get("delta", {})
+            text = delta.get("content", "")
 
             if text:
                 yield text
