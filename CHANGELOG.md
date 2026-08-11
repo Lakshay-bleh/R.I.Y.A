@@ -1,3 +1,14 @@
+# v0.8.19
+Built-in Tool Foundation
+Transition of tool fraework to actual RIYA Capabilites
+Consistent way to be: 
+- created
+- identified
+- categorized
+- registered
+- discovered
+- executed
+
 # v0.8.18
 Tool Timeout
 
