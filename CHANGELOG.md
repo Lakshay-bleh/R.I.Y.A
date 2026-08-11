@@ -1,3 +1,10 @@
+# v0.8.25
+Application Tool Created
+app.launch — launch an executable/application
+app.exists — check whether an executable is available
+app.which — resolve an executable path
+app.open — open a file/URL using the OS default application
+
 # v0.8.24
 Network Tool Creation
 Foucsed on HTTP/HTTPS requests for now

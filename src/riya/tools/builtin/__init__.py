@@ -22,15 +22,28 @@ from riya.tools.builtin.network import (
     NetworkTool,
     create_network_tools,
 )
+
+from riya.tools.builtin.application import (
+    ApplicationLauncher,
+    create_application_tools,
+)
+
 __all__ = [
     "FilesystemTool",
     "create_filesystem_tools",
+
     "ShellTool",
     "create_shell_tool",
+
     "ProcessTool",
     "create_process_tools",
+
     "SystemInfoTool",
     "create_system_info_tools",
+
     "NetworkTool",
     "create_network_tools",
+
+    "ApplicationLauncher",
+    "create_application_tools",
 ]
