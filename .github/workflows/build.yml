@@ -56,13 +56,20 @@ jobs:
       - name: Verify dependencies resolve
         run: |
           pip check
-          python -c "import riya.cli, riya.core.registry; print('entry point + all command modules import OK')"
+          python -c "import riya.cli, riya.core.registry; print('RIYA imports OK')"
 
       - name: Run tests
         run: pytest tests -q
 
       - name: Build binary
-        run: pyinstaller --onefile --name riya --clean --noconfirm --collect-submodules riya.plugins main.py
+        run: >
+          pyinstaller
+          --onefile
+          --name riya
+          --clean
+          --noconfirm
+          --collect-submodules riya.plugins
+          main.py
 
       - name: Smoke test binary (Linux/macOS)
         if: runner.os != 'Windows'
@@ -73,13 +80,15 @@ jobs:
 
       - name: Smoke test binary (Windows)
         if: runner.os == 'Windows'
+        shell: pwsh
         run: |
           .\dist\riya.exe --version
           .\dist\riya.exe --selftest
 
       - name: Rename binary
         shell: bash
-        run: mv "${{ matrix.binary }}" "dist/${{ matrix.artifact }}"
+        run: |
+          mv "${{ matrix.binary }}" "dist/${{ matrix.artifact }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
