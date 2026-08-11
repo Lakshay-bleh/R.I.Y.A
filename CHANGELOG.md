@@ -1,3 +1,6 @@
+# v0.8.33
+Tools Pipelines
+
 # v0.8.32
 Tool Chaining added
 

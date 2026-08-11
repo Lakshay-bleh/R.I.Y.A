@@ -11,6 +11,12 @@ from riya.tools.arguments import (
 from riya.tools.schema import ToolSchema
 from riya.tools.outputs import ToolOutput
 from riya.tools.chaining import ChainBuilder,ChainResult,ChainStep,ToolChain
+from riya.tools.pipeline import (
+    PipelineBuilder,
+    PipelineResult,
+    PipelineStep,
+    ToolPipeline,
+)
 
 __all__ = [
     "Tool",
@@ -28,4 +34,8 @@ __all__ = [
     "ChainResult",
     "ChainStep",
     "ToolChain",
+    "PipelineBuilder",
+    "PipelineResult",
+    "PipelineStep",
+    "ToolPipeline",
 ]
