@@ -2,59 +2,75 @@ import pytest
 
 from riya.ai.generation import GenerationConfig
 from riya.ai.model import Model
-from riya.ai.response import ModelResponse
 from riya.ai.testing import MockModelBackend
 
 
-def create_model() -> Model:
+def create_model():
     return Model(
         name="qwen",
         path="models/qwen.gguf",
-        backend="llama.cpp",
+        backend="mock",
+        context_length=2048,
     )
 
 
-def test_backend_starts_unloaded():
-    backend = MockModelBackend()
-
-    assert backend.is_loaded() is False
-
-
-def test_backend_load():
-    backend = MockModelBackend()
-    model = create_model()
-
-    backend.load(model)
-
-    assert backend.is_loaded() is True
-
-
-def test_backend_unload():
-    backend = MockModelBackend()
-    model = create_model()
-
-    backend.load(model)
-    backend.unload()
-
-    assert backend.is_loaded() is False
-def test_backend_generate():
+@pytest.fixture
+def backend():
     backend = MockModelBackend()
     backend.load(create_model())
+    return backend
 
+
+def test_backend_loaded(backend):
+    assert backend.is_loaded()
+
+
+def test_backend_generate(backend):
     response = backend.generate(
         "Hello",
         GenerationConfig(),
     )
 
-    assert isinstance(response, ModelResponse)
     assert response.text == "Mock response to: Hello"
 
 
-def test_backend_generate_without_model():
-    backend = MockModelBackend()
-
-    with pytest.raises(RuntimeError):
-        backend.generate(
+def test_backend_stream(backend):
+    chunks = list(
+        backend.stream(
             "Hello",
             GenerationConfig(),
         )
+    )
+
+    assert chunks
+    assert "".join(chunks).strip() == "Mock response to: Hello"
+
+
+def test_backend_rejects_empty_prompt(backend):
+    with pytest.raises(ValueError):
+        backend.generate("", GenerationConfig())
+
+
+def test_backend_stream_rejects_empty_prompt(backend):
+    with pytest.raises(ValueError):
+        list(backend.stream("", GenerationConfig()))
+
+
+def test_backend_unload(backend):
+    backend.unload()
+
+    assert not backend.is_loaded()
+
+
+def test_generate_after_unload_fails(backend):
+    backend.unload()
+
+    with pytest.raises(RuntimeError, match="No model loaded"):
+        backend.generate("Hello", GenerationConfig())
+
+
+def test_stream_after_unload_fails(backend):
+    backend.unload()
+
+    with pytest.raises(RuntimeError, match="No model loaded"):
+        list(backend.stream("Hello", GenerationConfig()))

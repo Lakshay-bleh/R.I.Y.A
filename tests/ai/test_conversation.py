@@ -1,20 +1,17 @@
 from riya.ai.conversation import Conversation, Message
 
 
-def test_conversation_starts_empty():
+def test_empty_conversation():
     conversation = Conversation()
 
     assert len(conversation) == 0
-    assert conversation.messages == []
+    assert conversation.to_prompt() == ""
 
 
-def test_add_message():
+def test_add_user_message():
     conversation = Conversation()
 
-    message = conversation.add(
-        "user",
-        "Hello",
-    )
+    message = conversation.add_user("Hello")
 
     assert isinstance(message, Message)
     assert message.role == "user"
@@ -22,57 +19,37 @@ def test_add_message():
     assert len(conversation) == 1
 
 
-def test_add_user():
+def test_add_assistant_message():
+    conversation = Conversation()
+
+    message = conversation.add_assistant("Hi!")
+
+    assert message.role == "assistant"
+    assert message.content == "Hi!"
+
+
+def test_add_system_message():
+    conversation = Conversation()
+
+    message = conversation.add_system("You are RIYA.")
+
+    assert message.role == "system"
+    assert message.content == "You are RIYA."
+
+
+def test_conversation_order():
     conversation = Conversation()
 
     conversation.add_user("Hello")
-
-    assert conversation.messages[0].role == "user"
-    assert conversation.messages[0].content == "Hello"
-
-
-def test_add_assistant():
-    conversation = Conversation()
-
-    conversation.add_assistant("Hi!")
-
-    assert conversation.messages[0].role == "assistant"
-    assert conversation.messages[0].content == "Hi!"
-
-
-def test_add_system():
-    conversation = Conversation()
-
-    conversation.add_system("You are RIYA.")
-
-    assert conversation.messages[0].role == "system"
-    assert conversation.messages[0].content == "You are RIYA."
-
-
-def test_conversation_preserves_order():
-    conversation = Conversation()
-
-    conversation.add_user("Hello")
-    conversation.add_assistant("Hi!")
+    conversation.add_assistant("Hi")
     conversation.add_user("How are you?")
 
-    assert [message.role for message in conversation.messages] == [
+    assert [m.role for m in conversation.messages] == [
         "user",
         "assistant",
         "user",
     ]
 
-
-def test_clear():
-    conversation = Conversation()
-
-    conversation.add_user("Hello")
-    conversation.add_assistant("Hi!")
-
-    conversation.clear()
-
-    assert len(conversation) == 0
-    assert conversation.messages == []
 
 def test_to_prompt():
     conversation = Conversation()
@@ -81,9 +58,7 @@ def test_to_prompt():
     conversation.add_assistant("Nice to meet you!")
     conversation.add_user("What's my name?")
 
-    prompt = conversation.to_prompt()
-
-    assert prompt == (
+    assert conversation.to_prompt() == (
         "User: My name is Lakshay\n"
         "Assistant: Nice to meet you!\n"
         "User: What's my name?"
@@ -96,15 +71,19 @@ def test_to_prompt_with_system_message():
     conversation.add_system("You are RIYA.")
     conversation.add_user("Hello")
 
-    prompt = conversation.to_prompt()
-
-    assert prompt == (
+    assert conversation.to_prompt() == (
         "System: You are RIYA.\n"
         "User: Hello"
     )
 
 
-def test_empty_conversation_prompt():
+def test_clear():
     conversation = Conversation()
 
+    conversation.add_user("Hello")
+    conversation.add_assistant("Hi")
+
+    conversation.clear()
+
+    assert len(conversation) == 0
     assert conversation.to_prompt() == ""

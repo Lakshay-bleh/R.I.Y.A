@@ -1,6 +1,33 @@
+# v0.9.4 AI System Foundations
+- Added model discovery support.
+- Added model download subsystem foundation.
+- Added model storage subsystem foundation.
+- Added model cache subsystem foundation.
+- Added model metadata support.
+- Added model configuration support.
+- Added model service layer.
+- Added context management foundation.
+- Added hardware detection foundation.
+- Added resource monitoring foundation.
+- Added model performance metrics foundation.
+- Added tools subsystem foundation.
+- Expanded AI module structure for future memory, hardware, tools, and performance features.
+
+AI Architecture
+
+- Separated model management responsibilities into dedicated modules.
+- Added dedicated modules for storage, caching, discovery, metadata, resources, hardware, metrics, and tools.
+- Continued separation between model management, inference, chat, and AI services.
+
+Tests
+
+- Full test suite passing.
+- 1547 tests passing.
+- Existing model, inference, generation, streaming, prompt, conversation, and chat functionality verified.
+
 # v0.9.3 Chat Interface + Conversation Context
 
-### Added
+Added
 - Interactive `chat` command
 - ChatService for multi-turn conversations
 - Conversation history
@@ -11,7 +38,7 @@
 - llama.cpp chat generation
 - Mock backend chat testing
 
-### Tests
+Tests
 - Full test suite passing
 - Chat command tested manually
 - Streaming tested

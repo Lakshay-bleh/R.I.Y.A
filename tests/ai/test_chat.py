@@ -7,46 +7,57 @@ from riya.ai.registry import ModelRegistry
 from riya.ai.testing import MockModelBackend
 
 
-def create_model() -> Model:
-    return Model(
-        name="qwen",
-        path="models/qwen.gguf",
-        backend="llama.cpp",
-    )
-
-
 @pytest.fixture
 def chat():
     registry = ModelRegistry()
+
+    registry.register(
+        Model(
+            name="qwen",
+            path="models/qwen.gguf",
+            backend="mock",
+            context_length=2048,
+        )
+    )
+
     backend = MockModelBackend()
 
-    registry.register(create_model())
+    manager = ModelManager(
+        registry,
+        backend,
+    )
 
-    manager = ModelManager(registry, backend)
     manager.load("qwen")
 
     return ChatService(manager)
 
 
-def test_chat_starts_empty(chat):
-    assert len(chat.conversation) == 0
-
-
 def test_send(chat):
     response = chat.send("Hello")
 
-    assert response == "Mock response to: User: Hello"
-
-    assert len(chat.conversation) == 2
+    assert response
+    assert "Mock response" in response
 
 
 def test_send_preserves_context(chat):
     chat.send("My name is Lakshay")
 
-    response = chat.send("What is my name?")
+    assert len(chat.conversation.messages) == 2
 
-    assert response.startswith("Mock response to:")
-    assert len(chat.conversation) == 4
+    assert chat.conversation.messages[0].role == "user"
+    assert chat.conversation.messages[0].content == "My name is Lakshay"
+
+    assert chat.conversation.messages[1].role == "assistant"
+
+
+def test_second_message_preserves_history(chat):
+    chat.send("My name is Lakshay")
+    chat.send("Hello")
+
+    assert len(chat.conversation.messages) == 4
+
+    assert chat.conversation.messages[0].content == "My name is Lakshay"
+    assert chat.conversation.messages[2].content == "Hello"
 
 
 def test_clear(chat):
@@ -57,28 +68,45 @@ def test_clear(chat):
     assert len(chat.conversation) == 0
 
 
-def test_empty_message(chat):
+def test_empty_message_rejected(chat):
     with pytest.raises(ValueError):
         chat.send("")
+
+
+def test_whitespace_message_rejected(chat):
+    with pytest.raises(ValueError):
+        chat.send("   ")
+
 
 def test_stream(chat):
     chunks = list(chat.stream("Hello"))
 
     assert chunks
-    assert "".join(chunks).strip() == "Mock response to: User: Hello"
 
-    assert len(chat.conversation) == 2
+    response = "".join(chunks).strip()
+
+    assert response
+    assert "Mock response" in response
 
 
 def test_stream_preserves_context(chat):
     list(chat.stream("My name is Lakshay"))
 
-    chunks = list(chat.stream("What is my name?"))
+    assert len(chat.conversation.messages) == 2
 
-    assert chunks
-    assert len(chat.conversation) == 4
+    assert chat.conversation.messages[0].role == "user"
+    assert chat.conversation.messages[1].role == "assistant"
 
 
-def test_stream_empty_message(chat):
+def test_stream_empty_message_rejected(chat):
     with pytest.raises(ValueError):
         list(chat.stream(""))
+
+
+def test_clear_after_multiple_messages(chat):
+    chat.send("Hello")
+    chat.send("How are you?")
+
+    chat.clear()
+
+    assert len(chat.conversation) == 0

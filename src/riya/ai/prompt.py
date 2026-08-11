@@ -6,13 +6,16 @@ class Prompt:
     text: str
 
     def __post_init__(self):
-        if not isinstance(self.text, str):
-            raise TypeError("Prompt text must be a string")
-
         if not self.text.strip():
             raise ValueError("Prompt cannot be empty")
 
     def __str__(self) -> str:
+        return self.text
+
+    def __len__(self) -> int:
+        return len(self.text)
+
+    def to_text(self) -> str:
         return self.text
 
 
@@ -22,30 +25,24 @@ class PromptBuilder:
         self._user: str | None = None
 
     def system(self, text: str) -> "PromptBuilder":
-        if not isinstance(text, str):
-            raise TypeError("System prompt must be a string")
-
         if not text.strip():
             raise ValueError("System prompt cannot be empty")
 
-        self._system = text.strip()
+        self._system = text
         return self
 
     def user(self, text: str) -> "PromptBuilder":
-        if not isinstance(text, str):
-            raise TypeError("User prompt must be a string")
-
         if not text.strip():
             raise ValueError("User prompt cannot be empty")
 
-        self._user = text.strip()
+        self._user = text
         return self
 
     def build(self) -> Prompt:
         if self._user is None:
             raise ValueError("User prompt is required")
 
-        parts = []
+        parts: list[str] = []
 
         if self._system is not None:
             parts.append(f"System: {self._system}")

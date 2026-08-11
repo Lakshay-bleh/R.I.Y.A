@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from llama_cpp import Llama
 
 from riya.ai.generation import GenerationConfig
+from riya.ai.model_config import ModelConfig
 from riya.ai.response import ModelResponse
 
 from ..backend import ModelBackend
@@ -10,8 +11,8 @@ from ..model import Model
 
 
 class LlamaCppBackend(ModelBackend):
-
-    def __init__(self):
+    def __init__(self, config: ModelConfig | None = None):
+        self.config = config or ModelConfig()
         self._model: Llama | None = None
         self._loaded_model: Model | None = None
 
@@ -19,12 +20,18 @@ class LlamaCppBackend(ModelBackend):
         if self._model is not None:
             self.unload()
 
-        self._model = Llama(
-            model_path=model.path,
-            n_ctx=model.context_length,
-            verbose=False,
-        )
+        kwargs = {
+            "model_path": model.path,
+            "n_ctx": model.context_length,
+            "n_gpu_layers": self.config.gpu_layers,
+            "n_batch": self.config.batch_size,
+            "verbose": False,
+        }
 
+        if self.config.threads is not None:
+            kwargs["n_threads"] = self.config.threads
+
+        self._model = Llama(**kwargs)
         self._loaded_model = model
 
     def unload(self) -> None:
@@ -36,18 +43,17 @@ class LlamaCppBackend(ModelBackend):
 
     def generate(
         self,
-        messages: list[dict[str, str]],
+        prompt: str,
         config: GenerationConfig,
     ) -> ModelResponse:
-
         if self._model is None:
             raise RuntimeError("No model loaded")
 
-        if not messages:
-            raise ValueError("Messages cannot be empty")
+        if not prompt.strip():
+            raise ValueError("Prompt cannot be empty")
 
-        response = self._model.create_chat_completion(
-            messages=messages,
+        response = self._model(
+            prompt,
             max_tokens=config.max_tokens,
             temperature=config.temperature,
             top_p=config.top_p,
@@ -55,14 +61,10 @@ class LlamaCppBackend(ModelBackend):
         )
 
         choice = response["choices"][0]
-
-        message = choice.get("message", {})
-        text = message.get("content", "")
-
         usage = response.get("usage", {})
 
         return ModelResponse(
-            text=text.strip(),
+            text=choice["text"].strip(),
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),
             finish_reason=choice.get("finish_reason"),
@@ -70,18 +72,17 @@ class LlamaCppBackend(ModelBackend):
 
     def stream(
         self,
-        messages: list[dict[str, str]],
+        prompt: str,
         config: GenerationConfig,
     ) -> Iterator[str]:
-
         if self._model is None:
             raise RuntimeError("No model loaded")
 
-        if not messages:
-            raise ValueError("Messages cannot be empty")
+        if not prompt.strip():
+            raise ValueError("Prompt cannot be empty")
 
-        response = self._model.create_chat_completion(
-            messages=messages,
+        response = self._model(
+            prompt,
             max_tokens=config.max_tokens,
             temperature=config.temperature,
             top_p=config.top_p,
@@ -89,76 +90,7 @@ class LlamaCppBackend(ModelBackend):
         )
 
         for chunk in response:
-            choices = chunk.get("choices", [])
-
-            if not choices:
-                continue
-
-            delta = choices[0].get("delta", {})
-            text = delta.get("content", "")
-
-            if text:
-                yield text
-
-    def generate_chat(
-        self,
-        messages: list[dict[str, str]],
-        config: GenerationConfig,
-    ) -> ModelResponse:
-        if self._model is None:
-            raise RuntimeError("No model loaded")
-
-        if not messages:
-            raise ValueError("Messages cannot be empty")
-
-        response = self._model.create_chat_completion(
-            messages=messages,
-            max_tokens=config.max_tokens,
-            temperature=config.temperature,
-            top_p=config.top_p,
-            stream=False,
-        )
-
-        choice = response["choices"][0]
-        message = choice.get("message", {})
-
-        usage = response.get("usage", {})
-
-        return ModelResponse(
-            text=message.get("content", "").strip(),
-            prompt_tokens=usage.get("prompt_tokens"),
-            completion_tokens=usage.get("completion_tokens"),
-            finish_reason=choice.get("finish_reason"),
-        )
-
-
-    def stream_chat(
-        self,
-        messages: list[dict[str, str]],
-        config: GenerationConfig,
-    ) -> Iterator[str]:
-        if self._model is None:
-            raise RuntimeError("No model loaded")
-
-        if not messages:
-            raise ValueError("Messages cannot be empty")
-
-        response = self._model.create_chat_completion(
-            messages=messages,
-            max_tokens=config.max_tokens,
-            temperature=config.temperature,
-            top_p=config.top_p,
-            stream=True,
-        )
-
-        for chunk in response:
-            choices = chunk.get("choices", [])
-
-            if not choices:
-                continue
-
-            delta = choices[0].get("delta", {})
-            text = delta.get("content", "")
+            text = chunk["choices"][0]["text"]
 
             if text:
                 yield text

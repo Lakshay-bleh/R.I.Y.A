@@ -1,15 +1,20 @@
 from collections.abc import Iterator
 
+from .context import ContextManager
 from .conversation import Conversation
 from .generation import GenerationConfig
 from .manager import ModelManager
 
 
 class ChatService:
-
-    def __init__(self, manager: ModelManager):
+    def __init__(
+        self,
+        manager: ModelManager,
+        context: ContextManager | None = None,
+    ):
         self.manager = manager
         self.conversation = Conversation()
+        self.context = context or ContextManager()
 
     def send(
         self,
@@ -21,7 +26,9 @@ class ChatService:
 
         self.conversation.add_user(message)
 
-        prompt = self.conversation.to_prompt()
+        prompt = self.context.trim(
+            self.conversation.to_prompt()
+        )
 
         response = self.manager.generate(
             prompt,
@@ -47,7 +54,9 @@ class ChatService:
 
         self.conversation.add_user(message)
 
-        prompt = self.conversation.to_prompt()
+        prompt = self.context.trim(
+            self.conversation.to_prompt()
+        )
 
         chunks = self.manager.stream(
             prompt,
