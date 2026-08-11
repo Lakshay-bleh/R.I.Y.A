@@ -1,5 +1,3 @@
-v0.8.25 Application Launcher
-v0.8.26 Workspace Tool
 v0.8.27 Package Tool
 v0.8.28 Memory Tool
 

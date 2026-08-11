@@ -28,6 +28,12 @@ from riya.tools.builtin.application import (
     create_application_tools,
 )
 
+from riya.tools.builtin.workspace import (
+    WorkspaceTool,
+    create_workspace_tools,
+)
+
+
 __all__ = [
     "FilesystemTool",
     "create_filesystem_tools",
@@ -46,4 +52,7 @@ __all__ = [
 
     "ApplicationLauncher",
     "create_application_tools",
+
+    "WorkspaceTool",
+    "create_workspace_tools",
 ]

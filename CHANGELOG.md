@@ -1,3 +1,13 @@
+
+# v0.8.26
+Workspace Tool Creation
+workspace.current
+workspace.root
+workspace.list
+workspace.exists
+workspace.create
+workspace.open
+
 # v0.8.25
 Application Tool Created
 app.launch — launch an executable/application
