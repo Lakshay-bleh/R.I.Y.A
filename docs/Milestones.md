@@ -1,9 +1,4 @@
-v0.8.12 Permission System
-v0.8.13 Tool Approval
-v0.8.14 Dangerous-tool Detection
-v0.8.15 Confirmation Mechanism
-v0.8.16 Execution Limits
-v0.8.17 Error Isolation
+
 v0.8.18 Tool Timeout
 
 v0.8.19 Built-in Tool Foundation

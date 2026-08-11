@@ -1,3 +1,6 @@
+# v0.8.17
+Error isolation Tested
+
 # v0.8.16
 Execution Limits checked
 
