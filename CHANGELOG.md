@@ -1,4 +1,5 @@
-
+# v0.8.36
+Tool Lifecycle/hooks
 
 # v0.8.35
 Tool Dependency Injection completed

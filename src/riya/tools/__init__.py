@@ -31,6 +31,10 @@ from riya.tools.dependencies import (
     ToolDependencies,
     inject,
 )
+from riya.tools.hooks import (
+    ToolHookManager,
+    ToolHooks,
+)
 __all__ = [
     "Tool",
     "ToolAPI",
@@ -61,4 +65,6 @@ __all__ = [
     "DependencyContainer",
     "ToolDependencies",
     "inject",
+    "ToolHookManager",
+    "ToolHooks",
 ]
