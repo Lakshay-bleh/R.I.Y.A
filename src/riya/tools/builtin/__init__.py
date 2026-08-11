@@ -18,6 +18,10 @@ from riya.tools.builtin.system import (
     create_system_info_tools,
 )
 
+from riya.tools.builtin.network import (
+    NetworkTool,
+    create_network_tools,
+)
 __all__ = [
     "FilesystemTool",
     "create_filesystem_tools",
@@ -27,4 +31,6 @@ __all__ = [
     "create_process_tools",
     "SystemInfoTool",
     "create_system_info_tools",
+    "NetworkTool",
+    "create_network_tools",
 ]
