@@ -1,4 +1,4 @@
-# RIYA
+# RIYA : Reliable Intelligent Yielding Agent
 
 Cross-platform AI Command Line Assistant.
 
