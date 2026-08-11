@@ -34,7 +34,13 @@ jobs:
             binary: dist/riya
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Prepare workspace
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:GITHUB_WORKSPACE | Out-Null
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
