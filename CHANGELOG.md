@@ -1,3 +1,30 @@
+# v0.8.27
+Package Tool
+
+- Complete PackageTool implementation
+- Package installation and uninstallation
+- Package information and listing
+- Package validation and data conversion
+- Package registry management
+- Dependency inspection and resolution
+- Repository management and package search
+- Package search and result formatting
+- Update checking
+- Version parsing and comparison
+- Package locking
+- Package freezing
+- Python environment management
+- Environment creation, deletion, opening and closing
+- Entry-point management and execution
+- Package cache management
+- Package rollback and restoration
+- Package manifest management
+- Package help and status
+- Package state validation and readiness checks
+- Integration with the RIYA Tool Framework
+- 133 package tools exposed through the Tool API
+- Package tool metadata and safety classification
+- Comprehensive PackageTool test coverage
 
 # v0.8.26
 Workspace Tool Creation

@@ -33,6 +33,10 @@ from riya.tools.builtin.workspace import (
     create_workspace_tools,
 )
 
+from riya.tools.builtin.package import (
+    PackageTool,
+    create_package_tools,
+)
 
 __all__ = [
     "FilesystemTool",
@@ -55,4 +59,7 @@ __all__ = [
 
     "WorkspaceTool",
     "create_workspace_tools",
+
+    "PackageTool",
+    "create_package_tools",
 ]
