@@ -295,3 +295,23 @@ class ToolExecutor:
             )
 
         return results
+
+    def execute_parallel(
+        self,
+        calls,
+        max_workers=None,
+    ) -> list:
+        """
+        Execute multiple tools concurrently.
+
+        Results preserve the input order.
+        """
+
+        from riya.tools.parallel import ParallelToolExecutor
+
+        parallel = ParallelToolExecutor(self)
+
+        return parallel.execute(
+            calls,
+            max_workers=max_workers,
+        )

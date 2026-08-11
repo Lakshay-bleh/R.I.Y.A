@@ -1,3 +1,6 @@
+# v0.8.39
+Parallel Tool Execution
+
 # v0.8.38
 Tool Executor completed
 
