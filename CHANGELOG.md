@@ -1,3 +1,7 @@
+# v0.8.29
+Tool Arguments added
+*args and *kwargs
+
 # v0.8.28
 Memory Tool
 

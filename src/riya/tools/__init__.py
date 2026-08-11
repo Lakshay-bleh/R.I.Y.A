@@ -4,7 +4,10 @@ from riya.tools.executor import ToolExecutor
 from riya.tools.metadata import ToolMetadata
 from riya.tools.registry import ToolRegistry
 from riya.tools.result import ToolResult
-
+from riya.tools.arguments import (
+    ToolArgument,
+    ToolArguments,
+)
 
 __all__ = [
     "Tool",
@@ -14,4 +17,6 @@ __all__ = [
     "ToolMetadata",
     "ToolRegistry",
     "ToolResult",
+    "ToolArgument",
+    "ToolArguments",
 ]
