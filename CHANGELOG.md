@@ -1,3 +1,6 @@
+# v0.8.30
+Tool Schema added
+
 # v0.8.29
 Tool Arguments added
 *args and *kwargs

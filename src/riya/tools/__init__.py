@@ -8,6 +8,7 @@ from riya.tools.arguments import (
     ToolArgument,
     ToolArguments,
 )
+from riya.tools.schema import ToolSchema
 
 __all__ = [
     "Tool",
@@ -19,4 +20,6 @@ __all__ = [
     "ToolResult",
     "ToolArgument",
     "ToolArguments",
+    "ToolSchema",
+    
 ]
