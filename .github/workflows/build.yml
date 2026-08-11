@@ -6,9 +6,11 @@ on:
       - main
     tags:
       - "v*"
+
   pull_request:
     branches:
       - main
+
   workflow_dispatch:
 
 permissions:
@@ -26,23 +28,21 @@ jobs:
           - os: ubuntu-latest
             artifact: riya-linux
             binary: dist/riya
+
           - os: windows-latest
             artifact: riya-windows.exe
             binary: dist/riya.exe
+
           - os: macos-latest
             artifact: riya-macos
             binary: dist/riya
 
     steps:
-      - name: Prepare workspace
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path $env:GITHUB_WORKSPACE | Out-Null
-
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
@@ -53,9 +53,6 @@ jobs:
           pip install -r requirements-dev.txt
           pip install .
 
-      # Fails loudly if a runtime dependency is missing from requirements.txt.
-      # Previously this was never checked, PyInstaller happily exited 0, and
-      # the shipped binary crashed on first launch with ModuleNotFoundError.
       - name: Verify dependencies resolve
         run: |
           pip check
@@ -67,8 +64,6 @@ jobs:
       - name: Build binary
         run: pyinstaller --onefile --name riya --clean --noconfirm --collect-submodules riya.plugins main.py
 
-      # The real regression test: run the artifact we are about to publish.
-      # --version is handled before any TTY work, so this is safe headless.
       - name: Smoke test binary (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
@@ -86,9 +81,6 @@ jobs:
         shell: bash
         run: mv "${{ matrix.binary }}" "dist/${{ matrix.artifact }}"
 
-      # THIS is what makes the download show up under the run's "Artifacts"
-      # panel. It was missing entirely, which is why neither of you ever got
-      # a file. It runs on every push, PR and manual dispatch - no tag needed.
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -101,9 +93,7 @@ jobs:
     name: Publish release
     needs: build
     runs-on: ubuntu-latest
-    # Only on a version tag. The old workflow called the release action on
-    # every push to main, where there is no tag to release, so it errored -
-    # and all three matrix jobs raced to write the same release.
+
     if: startsWith(github.ref, 'refs/tags/v')
 
     steps:
