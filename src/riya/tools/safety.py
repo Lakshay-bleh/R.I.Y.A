@@ -6,6 +6,7 @@ Permission System
 """
 
 from enum import Enum
+import re
 
 
 class RiskLevel(str, Enum):
@@ -288,12 +289,12 @@ def risk_of(tool) -> RiskLevel:
         f"{tool.description}"
     ).lower()
 
-    words = {
-        word.strip(
-            ".,:;!?()[]"
+    words = set(
+        re.findall(
+            r"[a-z0-9]+",
+            text,
         )
-        for word in text.split()
-    }
+    )
 
     if words & DANGEROUS_KEYWORDS:
         return RiskLevel.DANGEROUS

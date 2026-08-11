@@ -1,4 +1,11 @@
+# v0.8.15
+Confirmation Mechanism
 
+# v0.8.14
+Dangerous tool detection 
+
+# v0.8.13
+Tool Approval completed
 
 # v0.8.12
 Permission System added
