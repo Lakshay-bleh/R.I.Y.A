@@ -11,6 +11,7 @@ Model system
  Model loading
  Model unloading
  Model selection
+
 Local inference
  Local model backend
  Prompt handling
@@ -19,6 +20,7 @@ Local inference
  Streaming output
  Context window
  Temperature/settings
+
 Model management
  Model discovery
  Model download
@@ -26,6 +28,7 @@ Model management
  Model cache
  Model removal
  Model metadata
+ 
 AI interface
  Chat interface
  Conversation context

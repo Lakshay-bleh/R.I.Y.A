@@ -15,7 +15,6 @@ def test_model_creation():
     assert model.format == "GGUF"
     assert model.status == ModelStatus.AVAILABLE
 
-
 def test_model_config_defaults():
     config = ModelConfig()
 

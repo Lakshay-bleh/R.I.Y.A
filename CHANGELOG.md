@@ -1,8 +1,26 @@
 # v0.9.1
-Model Registry setup
+Local Inference System completed.
+
+* Replaced the mock inference path with a real local inference backend.
+* Added `llama-cpp-python` integration.
+* Added `LlamaCppBackend`.
+* Added GGUF model loading.
+* Added local model generation.
+* Integrated real inference with `ModelManager`.
+* Added real local inference tests.
+* Verified full test suite passes.
 
 # v0.9.0
-Model System Initialization
+Model System Initialization.
+
+* Added model abstraction.
+* Added model registry.
+* Added model configuration.
+* Added model loading and unloading.
+* Added model selection.
+* Added model lifecycle management.
+* Added model system tests.
+
 
 # v0.8.41
 Documentation
