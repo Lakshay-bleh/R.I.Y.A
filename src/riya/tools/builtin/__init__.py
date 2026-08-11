@@ -8,9 +8,16 @@ from riya.tools.builtin.shell import (
     create_shell_tool,
 )
 
+from riya.tools.builtin.process import (
+    ProcessTool,
+    create_process_tools,
+)
+
 __all__ = [
     "FilesystemTool",
     "create_filesystem_tools",
     "ShellTool",
     "create_shell_tool",
+    "ProcessTool",
+    "create_process_tools",
 ]

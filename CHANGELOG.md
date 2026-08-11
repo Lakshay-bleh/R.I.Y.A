@@ -1,3 +1,11 @@
+# v0.8.22
+Process Tool
+Controlled management over:
+- process.list
+- process.get
+- process.exists
+- process.kill
+
 # v0.8.21
 Shell Tool Built
 
