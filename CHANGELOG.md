@@ -1,3 +1,9 @@
+# v0.8.32
+Tool Chaining added
+
+# v0.8.31
+Tool Outputs added
+
 # v0.8.30
 Tool Schema added
 
