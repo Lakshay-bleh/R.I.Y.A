@@ -13,6 +13,11 @@ from riya.tools.builtin.process import (
     create_process_tools,
 )
 
+from riya.tools.builtin.system import (
+    SystemInfoTool,
+    create_system_info_tools,
+)
+
 __all__ = [
     "FilesystemTool",
     "create_filesystem_tools",
@@ -20,4 +25,6 @@ __all__ = [
     "create_shell_tool",
     "ProcessTool",
     "create_process_tools",
+    "SystemInfoTool",
+    "create_system_info_tools",
 ]

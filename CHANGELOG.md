@@ -1,3 +1,15 @@
+# v0.8.23
+System Info Tool
+system.info
+├── OS
+├── hostname
+├── architecture
+├── Python version
+├── CPU
+├── CPU count
+├── memory
+└── current user
+
 # v0.8.22
 Process Tool
 Controlled management over:
