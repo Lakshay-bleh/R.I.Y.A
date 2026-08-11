@@ -1,3 +1,6 @@
+# v0.8.37
+Tool middleware
+
 # v0.8.36
 Tool Lifecycle/hooks
 

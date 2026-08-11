@@ -35,6 +35,11 @@ from riya.tools.hooks import (
     ToolHookManager,
     ToolHooks,
 )
+from riya.tools.middleware import (
+    MiddlewareContext,
+    MiddlewareManager,
+    ToolMiddleware,
+)
 __all__ = [
     "Tool",
     "ToolAPI",
@@ -67,4 +72,7 @@ __all__ = [
     "inject",
     "ToolHookManager",
     "ToolHooks",
+    "MiddlewareContext",
+    "MiddlewareManager",
+    "ToolMiddleware",
 ]
