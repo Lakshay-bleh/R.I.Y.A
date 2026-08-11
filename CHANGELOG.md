@@ -1,3 +1,6 @@
+# v0.9.1
+Model Registry setup
+
 # v0.9.0
 Model System Initialization
 

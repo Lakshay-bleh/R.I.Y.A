@@ -1,0 +1,73 @@
+import pytest
+
+from riya.ai.manager import ModelManager
+from riya.ai.model import Model, ModelStatus
+from riya.ai.registry import ModelRegistry
+from riya.ai.testing import MockModelBackend
+
+
+def create_model(name: str) -> Model:
+    return Model(
+        name=name,
+        path=f"models/{name}.gguf",
+        backend="llama.cpp",
+    )
+
+
+@pytest.fixture
+def manager():
+    registry = ModelRegistry()
+    backend = MockModelBackend()
+
+    registry.register(create_model("qwen"))
+    registry.register(create_model("llama"))
+
+    return ModelManager(registry, backend)
+
+
+def test_manager_starts_without_model(manager):
+    assert manager.active_model is None
+    assert manager.status() == "no model loaded"
+
+
+def test_load_model(manager):
+    model = manager.load("qwen")
+
+    assert manager.active_model is model
+    assert model.status == ModelStatus.LOADED
+
+
+def test_unload_model(manager):
+    model = manager.load("qwen")
+
+    manager.unload()
+
+    assert manager.active_model is None
+    assert model.status == ModelStatus.AVAILABLE
+
+
+def test_switch_model(manager):
+    qwen = manager.load("qwen")
+    llama = manager.use("llama")
+
+    assert qwen.status == ModelStatus.AVAILABLE
+    assert llama.status == ModelStatus.LOADED
+    assert manager.active_model is llama
+
+
+def test_generate(manager):
+    manager.load("qwen")
+
+    response = manager.generate("Hello")
+
+    assert response == "Mock response to: Hello"
+
+
+def test_generate_without_model(manager):
+    with pytest.raises(RuntimeError):
+        manager.generate("Hello")
+
+
+def test_load_missing_model(manager):
+    with pytest.raises(KeyError):
+        manager.load("missing")

@@ -1,0 +1,65 @@
+from .backend import ModelBackend
+from .model import Model, ModelStatus
+from .registry import ModelRegistry
+
+
+class ModelManager:
+    def __init__(
+        self,
+        registry: ModelRegistry,
+        backend: ModelBackend,
+    ):
+        self.registry = registry
+        self.backend = backend
+        self._active_model: Model | None = None
+
+    @property
+    def active_model(self) -> Model | None:
+        return self._active_model
+
+    def load(self, name: str) -> Model:
+        model = self.registry.get(name)
+
+        if self._active_model is not None:
+            self.unload()
+
+        model.status = ModelStatus.LOADING
+
+        try:
+            self.backend.load(model)
+        except Exception:
+            model.status = ModelStatus.AVAILABLE
+            raise
+
+        model.status = ModelStatus.LOADED
+        self._active_model = model
+
+        return model
+
+    def unload(self) -> None:
+        if self._active_model is None:
+            return
+
+        model = self._active_model
+        model.status = ModelStatus.UNLOADING
+
+        try:
+            self.backend.unload()
+        finally:
+            model.status = ModelStatus.AVAILABLE
+            self._active_model = None
+
+    def use(self, name: str) -> Model:
+        return self.load(name)
+
+    def status(self) -> str:
+        if self._active_model is None:
+            return "no model loaded"
+
+        return self._active_model.status.value
+
+    def generate(self, prompt: str) -> str:
+        if self._active_model is None:
+            raise RuntimeError("No model loaded")
+
+        return self.backend.generate(prompt)
