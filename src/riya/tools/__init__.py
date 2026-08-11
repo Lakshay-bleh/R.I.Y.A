@@ -26,7 +26,11 @@ from riya.tools.testing import (
     failed_result,
     successful_result,
 )
-
+from riya.tools.dependencies import (
+    DependencyContainer,
+    ToolDependencies,
+    inject,
+)
 __all__ = [
     "Tool",
     "ToolAPI",
@@ -54,4 +58,7 @@ __all__ = [
     "assert_tool_not_called",
     "failed_result",
     "successful_result",
+    "DependencyContainer",
+    "ToolDependencies",
+    "inject",
 ]
