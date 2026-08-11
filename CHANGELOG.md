@@ -1,3 +1,10 @@
+
+
+# v0.8.20
+FileSystem Tool
+Allow Riya to access : 
+exists, list, read, write, create dir, delete
+
 # v0.8.19
 Built-in Tool Foundation
 Transition of tool fraework to actual RIYA Capabilites
