@@ -1,6 +1,7 @@
-from pathlib import Path
 import os
 import signal
+
+import psutil
 
 from riya.tools.definition import Tool
 
@@ -15,41 +16,15 @@ class ProcessTool:
     def list(self) -> list[dict]:
         """
         Return basic information about running processes.
-
-        Uses /proc on Linux.
         """
 
         processes = []
 
-        proc = Path("/proc")
-
-        if not proc.exists():
-            raise RuntimeError(
-                "Process inspection requires /proc."
-            )
-
-        for entry in proc.iterdir():
-            if not entry.name.isdigit():
-                continue
-
-            pid = int(entry.name)
-
-            name = ""
-
-            try:
-                name = (
-                    entry / "comm"
-                ).read_text(
-                    encoding="utf-8"
-                ).strip()
-
-            except (FileNotFoundError, PermissionError):
-                continue
-
+        for proc in psutil.process_iter(["pid", "name"]):
             processes.append(
                 {
-                    "pid": pid,
-                    "name": name,
+                    "pid": proc.info["pid"],
+                    "name": proc.info["name"] or "",
                 }
             )
 
@@ -74,19 +49,11 @@ class ProcessTool:
                 "pid must be greater than zero."
             )
 
-        proc = Path("/proc") / str(pid)
-
-        if not proc.exists():
-            return None
-
         try:
-            name = (
-                proc / "comm"
-            ).read_text(
-                encoding="utf-8"
-            ).strip()
+            proc = psutil.Process(pid)
+            name = proc.name()
 
-        except (FileNotFoundError, PermissionError):
+        except psutil.NoSuchProcess:
             return None
 
         return {
