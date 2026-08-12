@@ -21,6 +21,10 @@ dist/
 # Local secrets / config
 .env
 
+# Downloaded/stored AI models - fetched via `model download`/`model store`,
+# not committed (GGUF files routinely exceed GitHub's 100MB push limit).
+models/
+
 # Editors & OS cruft
 .vscode/
 .idea/
