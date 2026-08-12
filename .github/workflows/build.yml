@@ -21,6 +21,10 @@ jobs:
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
 
+    defaults:
+      run:
+        working-directory: app
+
     strategy:
       fail-fast: false
       matrix:
@@ -38,8 +42,16 @@ jobs:
             binary: dist/riya
 
     steps:
+      # actions/checkout defaults to a workspace directory named after the
+      # repo ("R.I.Y.A."). Windows silently strips the trailing dot from
+      # directory names, so the runner's expected path never exists and
+      # checkout fails with "Directory ... does not exist". Checking out
+      # into a fixed "app" subdirectory (and running every step from
+      # there via `defaults.run.working-directory`) sidesteps that.
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          path: app
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -95,7 +107,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: dist/${{ matrix.artifact }}
+          path: app/dist/${{ matrix.artifact }}
           if-no-files-found: error
           retention-days: 30
 
