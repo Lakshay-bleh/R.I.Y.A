@@ -89,3 +89,18 @@ def test_generate_without_model(manager):
 def test_load_missing_model(manager):
     with pytest.raises(KeyError):
         manager.load("missing")
+
+
+def test_restart_reloads_active_model(manager):
+    model = manager.load("qwen")
+
+    restarted = manager.restart()
+
+    assert restarted is model
+    assert manager.active_model is model
+    assert model.status == ModelStatus.LOADED
+
+
+def test_restart_without_model(manager):
+    with pytest.raises(RuntimeError):
+        manager.restart()

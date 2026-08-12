@@ -1,4 +1,4 @@
-from riya.ai.factory import create_chat_service
+from riya.ai.api import get_chat_service
 
 
 class ChatCommand:
@@ -10,7 +10,7 @@ class ChatCommand:
 
     def run(self) -> None:
         if self.chat is None:
-            self.chat = create_chat_service()
+            self.chat = get_chat_service()
 
         print("RIYA Chat")
         print("Type /exit to leave, /clear to reset.")
@@ -44,6 +44,11 @@ class ChatCommand:
                     print(chunk, end="", flush=True)
 
                 print()
+                print()
+
+            except KeyboardInterrupt:
+                print()
+                print("Generation interrupted.")
                 print()
 
             except Exception as exc:

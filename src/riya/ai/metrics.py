@@ -1,24 +1,35 @@
-from dataclasses import dataclass
-import os
+from __future__ import annotations
+
+import time
+from contextlib import contextmanager
+from typing import Dict, List
 
 
-@dataclass(frozen=True)
-class ResourceSnapshot:
-    cpu_count: int
-    memory_available: int | None
+class Metrics:
+    def __init__(self):
+        self.counters: Dict[str, int] = {}
+        self.timings: Dict[str, List[float]] = {}
+
+    def incr(self, key: str, amount: int = 1) -> None:
+        self.counters[key] = self.counters.get(key, 0) + amount
+
+    def get_counter(self, key: str) -> int:
+        return self.counters.get(key, 0)
+
+    @contextmanager
+    def time(self, key: str):
+        t0 = time.perf_counter()
+        try:
+            yield
+        finally:
+            elapsed = time.perf_counter() - t0
+            self.timings.setdefault(key, []).append(elapsed)
+
+    def get_timings(self, key: str):
+        return list(self.timings.get(key, []))
 
 
-def snapshot() -> ResourceSnapshot:
-    memory_available = None
+DEFAULT_METRICS = Metrics()
 
-    try:
-        import psutil
 
-        memory_available = psutil.virtual_memory().available
-    except ImportError:
-        pass
-
-    return ResourceSnapshot(
-        cpu_count=os.cpu_count() or 1,
-        memory_available=memory_available,
-    )
+__all__ = ["Metrics", "DEFAULT_METRICS"]

@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from llama_cpp import Llama
 
 from riya.ai.generation import GenerationConfig
+from riya.ai.metrics import DEFAULT_METRICS
 from riya.ai.model_config import ModelConfig
 from riya.ai.response import ModelResponse
 
@@ -16,14 +17,11 @@ class LlamaCppBackend(ModelBackend):
         self._model: Llama | None = None
         self._loaded_model: Model | None = None
 
-    def load(self, model: Model) -> None:
-        if self._model is not None:
-            self.unload()
-
+    def _build(self, model: Model, gpu_layers: int) -> Llama:
         kwargs = {
             "model_path": model.path,
             "n_ctx": model.context_length,
-            "n_gpu_layers": self.config.gpu_layers,
+            "n_gpu_layers": gpu_layers,
             "n_batch": self.config.batch_size,
             "verbose": False,
         }
@@ -31,7 +29,21 @@ class LlamaCppBackend(ModelBackend):
         if self.config.threads is not None:
             kwargs["n_threads"] = self.config.threads
 
-        self._model = Llama(**kwargs)
+        return Llama(**kwargs)
+
+    def load(self, model: Model) -> None:
+        if self._model is not None:
+            self.unload()
+
+        with DEFAULT_METRICS.time("model_load"):
+            try:
+                self._model = self._build(model, self.config.gpu_layers)
+            except Exception:
+                if self.config.gpu_layers == 0:
+                    raise
+                # GPU offload failed (e.g. no GPU available at runtime) - fall back to CPU.
+                self._model = self._build(model, 0)
+
         self._loaded_model = model
 
     def unload(self) -> None:
@@ -52,16 +64,22 @@ class LlamaCppBackend(ModelBackend):
         if not prompt.strip():
             raise ValueError("Prompt cannot be empty")
 
-        response = self._model(
-            prompt,
-            max_tokens=config.max_tokens,
-            temperature=config.temperature,
-            top_p=config.top_p,
-            stream=False,
-        )
+        with DEFAULT_METRICS.time("inference"):
+            response = self._model(
+                prompt,
+                max_tokens=config.max_tokens,
+                temperature=config.temperature,
+                top_p=config.top_p,
+                stream=False,
+            )
 
         choice = response["choices"][0]
         usage = response.get("usage", {})
+
+        if usage.get("prompt_tokens") is not None:
+            DEFAULT_METRICS.incr("prompt_tokens", usage["prompt_tokens"])
+        if usage.get("completion_tokens") is not None:
+            DEFAULT_METRICS.incr("generated_tokens", usage["completion_tokens"])
 
         return ModelResponse(
             text=choice["text"].strip(),
@@ -89,8 +107,10 @@ class LlamaCppBackend(ModelBackend):
             stream=True,
         )
 
-        for chunk in response:
-            text = chunk["choices"][0]["text"]
+        with DEFAULT_METRICS.time("inference"):
+            for chunk in response:
+                text = chunk["choices"][0]["text"]
 
-            if text:
-                yield text
+                if text:
+                    DEFAULT_METRICS.incr("generated_tokens")
+                    yield text

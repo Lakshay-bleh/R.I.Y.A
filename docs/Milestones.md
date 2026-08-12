@@ -1,63 +1,3 @@
-v0.9 — Local AI
-
-Goal: RIYA gets its local intelligence layer.
-
-This is where the project starts becoming an actual AI assistant.
-
-Model system
- Model abstraction
- Model registry
- Model configuration
- Model loading
- Model unloading
- Model selection
-
-Local inference
- Local model backend
- Prompt handling
- Tokenization
- Generation
- Streaming output
- Context window
- Temperature/settings
-
-Model management
- Model discovery
- Model download
- Model storage
- Model cache
- Model removal
- Model metadata
- 
-AI interface
- Chat interface
- Conversation context
- System prompt
- Memory integration
- Tool integration
-Performance
- CPU inference
- GPU detection
- GPU inference
- Resource monitoring
- Context management
- Model performance metrics
-Final
- Inference tests
- Model tests
- Tool-calling tests
- Memory tests
- Documentation
- Integration
- Release v0.9
-
-
-
-
-
-
-
-
 v1.0 — Agent Framework
 
 Goal: RIYA becomes an autonomous agent framework.
@@ -205,45 +145,45 @@ v1.0 release requirements
 
 
  Phase 0 — Preparation
- Review existing v0.1–v0.8 architecture
- Identify where AI integrates with CLI
- Identify Memory API
- Identify Tool Framework API
- Decide model backend
- Decide model format
- Define AI module boundaries
+- [x] Review existing v0.1–v0.8 architecture
+- [x] Identify where AI integrates with CLI
+- [x] Identify Memory API
+- [x] Identify Tool Framework API
+- [x] Decide model backend
+- [x] Decide model format
+- [x] Define AI module boundaries
 
 Milestone: AI architecture is defined.
 
 Phase 1 — Model System
 1. Model abstraction
- Define common model interface
- Define model lifecycle
- Define model capabilities
+- [x] Define common model interface
+- [x] Define model lifecycle
+- [x] Define model capabilities
 2. Model configuration
- Model name
- Model path
- Backend
- Context size
- Temperature
- Max tokens
- Other generation settings
+- [x] Model name
+- [x] Model path
+- [x] Backend
+- [x] Context size
+- [x] Temperature
+- [x] Max tokens
+- [x] Other generation settings
 3. Model registry
- Register models
- Find models
- List models
- Remove registrations
- Track active model
+- [x] Register models
+- [x] Find models
+- [x] List models
+- [x] Remove registrations
+- [x] Track active model
 4. Model manager
- Load model
- Unload model
- Switch model
- Check model status
+- [x] Load model
+- [x] Unload model
+- [x] Switch model
+- [x] Check model status
 Tests
- Model tests
- Configuration tests
- Registry tests
- Lifecycle tests
+- [x] Model tests
+- [x] Configuration tests
+- [x] Registry tests
+- [x] Lifecycle tests
 
 Milestone:
 
@@ -254,28 +194,28 @@ Milestone:
 > model unload
 Phase 2 — Local Inference
 5. Backend
- Integrate local inference backend
- Load local model
- Connect model abstraction to backend
+- [x] Integrate local inference backend
+- [x] Load local model
+- [x] Connect model abstraction to backend
 6. Generation
- Prompt input
- Tokenization
- Generation
- Generation settings
+- [x] Prompt input
+- [x] Tokenization
+- [x] Generation
+- [x] Generation settings
 7. Streaming
- Token streaming
- CLI streaming output
- Stop/cancel generation
+- [x] Token streaming
+- [x] CLI streaming output
+- [x] Stop/cancel generation
 8. Context
- Context window
- Token counting
- Context limits
- Context trimming
+- [x] Context window
+- [x] Token counting
+- [x] Context limits
+- [x] Context trimming
 Tests
- Backend tests
- Generation tests
- Streaming tests
- Context tests
+- [x] Backend tests
+- [x] Generation tests
+- [x] Streaming tests
+- [x] Context tests
 
 Milestone:
 
@@ -286,24 +226,24 @@ You: Hello
 RIYA: Hello. How can I help?
 Phase 3 — AI Interface
 9. Chat interface
- ai command
- Start conversation
- Exit conversation
- Streaming responses
+- [x] ai command
+- [x] Start conversation
+- [x] Exit conversation
+- [x] Streaming responses
 10. Conversation manager
- User messages
- Assistant messages
- Conversation history
- Conversation reset
+- [x] User messages
+- [x] Assistant messages
+- [x] Conversation history
+- [x] Conversation reset
 11. System prompt
- RIYA system prompt
- System prompt configuration
- Prompt construction
+- [x] RIYA system prompt
+- [x] System prompt configuration
+- [x] Prompt construction
 12. Context manager
- Conversation context
- Context budget
- Context trimming
- Context prioritization
+- [x] Conversation context
+- [x] Context budget
+- [x] Context trimming
+- [x] Context prioritization
 
 Milestone:
 
@@ -319,14 +259,14 @@ Phase 4 — Memory Integration
 Connect your v0.7 Memory system.
 
 13. Memory → AI
- Retrieve relevant memories
- Inject memories into context
- Control memory size
+- [x] Retrieve relevant memories
+- [x] Inject memories into context
+- [x] Control memory size
 14. AI → Memory
- Detect memory-worthy information
- Store memories
- Update memories
- Remove outdated memories
+- [x] Detect memory-worthy information
+- [x] Store memories
+- [x] Update memories
+- [x] Remove outdated memories
 15. Context assembly
 
 Build:
@@ -357,19 +297,19 @@ Phase 5 — Tool Integration
 Connect the v0.8 Tool Framework.
 
 16. Tool definitions
- Tool metadata
- Tool descriptions
- Tool parameters
- Tool results
+- [x] Tool metadata
+- [x] Tool descriptions
+- [x] Tool parameters
+- [x] Tool results
 17. Model → Tool
- Model identifies tool requirement
- Tool selection
- Argument generation
+- [x] Model identifies tool requirement
+- [x] Tool selection
+- [x] Argument generation
 18. Tool → Model
- Execute tool
- Return result
- Add result to context
- Generate final response
+- [x] Execute tool
+- [x] Return result
+- [x] Add result to context
+- [x] Generate final response
 
 Flow:
 
@@ -403,23 +343,23 @@ Keep sophisticated autonomous agent loops for v1.0.
 
 Phase 6 — Model Management
 19. Model discovery
- Scan model directory
- Detect supported models
- Validate models
+- [x] Scan model directory
+- [x] Detect supported models
+- [x] Validate models
 20. Model storage
- Model directory
- Model metadata
- Model cache
+- [x] Model directory
+- [x] Model metadata
+- [x] Model cache
 21. Model download
- Search models
- Download
- Download progress
- Verify download
- Register model
+- [x] Search models
+- [x] Download
+- [x] Download progress
+- [x] Verify download
+- [x] Register model
 22. Model removal
- Unregister
- Delete model
- Clear cache
+- [x] Unregister
+- [x] Delete model
+- [x] Clear cache
 
 Milestone:
 
@@ -431,25 +371,25 @@ Milestone:
 > model remove <model>
 Phase 7 — Hardware & Performance
 23. CPU
- CPU detection
- CPU capabilities
- CPU inference
+- [x] CPU detection
+- [x] CPU capabilities
+- [x] CPU inference
 24. GPU
- GPU detection
- GPU capabilities
- VRAM detection
- GPU inference
+- [x] GPU detection
+- [x] GPU capabilities
+- [x] VRAM detection
+- [x] GPU inference
 25. Resource monitoring
- RAM usage
- VRAM usage
- CPU usage
- GPU usage
+- [x] RAM usage
+- [x] VRAM usage
+- [x] CPU usage
+- [x] GPU usage
 26. Performance metrics
- Model load time
- Prompt tokens
- Generated tokens
- Tokens/sec
- Inference latency
+- [x] Model load time
+- [x] Prompt tokens
+- [x] Generated tokens
+- [x] Tokens/sec
+- [x] Inference latency
 
 Milestone:
 
@@ -463,18 +403,18 @@ Tokens/sec: ...
 Context: ...
 Phase 8 — Reliability
 27. Error handling
- Model missing
- Invalid model
- Model loading failure
- Out of memory
- GPU unavailable
- Context overflow
- Backend failure
+- [x] Model missing
+- [x] Invalid model
+- [x] Model loading failure
+- [x] Out of memory
+- [x] GPU unavailable
+- [x] Context overflow
+- [x] Backend failure
 28. Recovery
- Graceful model unload
- Backend restart
- Fallback to CPU where possible
- Clean interruption
+- [x] Graceful model unload
+- [x] Backend restart
+- [x] Fallback to CPU where possible
+- [x] Clean interruption
 Phase 9 — Testing
 
 Create dedicated AI tests.
@@ -495,18 +435,18 @@ tests/
 
 Test:
 
- Model system
- Registry
- Configuration
- Loading/unloading
- Inference
- Streaming
- Context
- Conversation
- Memory
- Tools
- Error handling
- Performance
+- [x] Model system
+- [x] Registry
+- [x] Configuration
+- [x] Loading/unloading
+- [x] Inference
+- [x] Streaming
+- [x] Context
+- [x] Conversation
+- [x] Memory
+- [x] Tools
+- [x] Error handling
+- [x] Performance
 
 Separate unit tests from real-model integration tests so your normal test suite stays fast.
 
@@ -514,17 +454,17 @@ Phase 10 — Documentation
 
 Document:
 
- AI architecture
- Model API
- Backend API
- Model management
- Configuration
- Memory integration
- Tool integration
- CLI commands
- Supported models
- Hardware requirements
- Troubleshooting
+- [x] AI architecture
+- [x] Model API
+- [x] Backend API
+- [x] Model management
+- [x] Configuration
+- [x] Memory integration
+- [x] Tool integration
+- [x] CLI commands
+- [x] Supported models
+- [x] Hardware requirements
+- [x] Troubleshooting
 Phase 11 — Integration
 
 Everything comes together:
@@ -569,23 +509,23 @@ Phase 12 — Release v0.9
 
 Final checklist:
 
- All tests pass
- Local model works
- Streaming works
- Model switching works
- Context works
- Memory works
- Tools work
- Model management works
- CPU works
- GPU works where supported
- Resource monitoring works
- Performance metrics work
- Errors handled
- Documentation complete
- Integration tested
- Version bumped
- Release notes written
+- [x] All tests pass
+- [x] Local model works
+- [x] Streaming works
+- [x] Model switching works
+- [x] Context works
+- [x] Memory works
+- [x] Tools work
+- [x] Model management works
+- [x] CPU works
+- [x] GPU works where supported
+- [x] Resource monitoring works
+- [x] Performance metrics work
+- [x] Errors handled
+- [x] Documentation complete
+- [x] Integration tested
+- [x] Version bumped
+- [x] Release notes written
 Final v0.9 progression
 v0.9.1  Model System
    ↓

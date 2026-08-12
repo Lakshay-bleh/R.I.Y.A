@@ -1,9 +1,12 @@
 from collections.abc import Iterator
 
+from .config import ModelConfig
 from .context import ContextManager
 from .conversation import Conversation
 from .generation import GenerationConfig
 from .manager import ModelManager
+from .memory_integration import MemoryIntegration
+from .tool_service import ToolService
 
 
 class ChatService:
@@ -11,10 +14,100 @@ class ChatService:
         self,
         manager: ModelManager,
         context: ContextManager | None = None,
+        memory: MemoryIntegration | None = None,
+        tools: ToolService | None = None,
+        settings: ModelConfig | None = None,
     ):
         self.manager = manager
         self.conversation = Conversation()
-        self.context = context or ContextManager()
+        self.settings = settings
+        self.context = context or ContextManager(
+            max_tokens=settings.context_length if settings else 2048
+        )
+        self.memory = memory
+        self.tools = tools
+
+    def _default_generation_config(self) -> GenerationConfig:
+        if self.settings is None:
+            return GenerationConfig()
+
+        return GenerationConfig(
+            temperature=self.settings.temperature,
+            max_tokens=self.settings.max_tokens,
+            top_p=self.settings.top_p,
+        )
+
+    def set_system_prompt(self, prompt: str) -> None:
+        if not prompt.strip():
+            raise ValueError("System prompt cannot be empty")
+
+        self.conversation.add_system(prompt)
+
+    def remember(self, value: str, importance: int = 1, tags: list[str] | None = None):
+        if self.memory is None:
+            raise RuntimeError("Memory integration is not enabled")
+
+        return self.memory.remember(
+            value,
+            importance=importance,
+            tags=tags,
+        )
+
+    def _build_prompt(self) -> str:
+        prompt = self.conversation.to_prompt()
+
+        if self.memory is not None:
+            memories = self.memory.recall(prompt, limit=3)
+            if memories:
+                prompt = (
+                    prompt
+                    + "\n\n"
+                    + "\n".join(f"Memory: {memory}" for memory in memories)
+                )
+
+        return self.context.trim(prompt)
+
+    def _maybe_run_tool(self, message: str) -> str | None:
+        if self.tools is None:
+            return None
+
+        if not message.startswith("!tool "):
+            return None
+
+        parts = message.split()
+
+        if len(parts) < 2:
+            raise ValueError("Tool invocation requires a tool name.")
+
+        tool_name = parts[1]
+        args = parts[2:]
+
+        result = self.tools.execute_tool(tool_name, *args)
+
+        if not result.success:
+            raise RuntimeError(result.error or "Tool execution failed.")
+
+        return str(result.value)
+
+    def _maybe_remember(self, message: str) -> str | None:
+        if self.memory is None:
+            return None
+
+        lowered = message.lower()
+
+        if lowered.startswith("remember that "):
+            value = message[len("remember that "):].strip()
+        elif lowered.startswith("remember:"):
+            value = message[len("remember:"):].strip()
+        else:
+            return None
+
+        if not value:
+            raise ValueError("Nothing to remember.")
+
+        self.memory.remember(value)
+
+        return f"Got it, I'll remember that {value}"
 
     def send(
         self,
@@ -24,19 +117,25 @@ class ChatService:
         if not message.strip():
             raise ValueError("Message cannot be empty")
 
-        self.conversation.add_user(message)
+        tool_response = self._maybe_run_tool(message)
+        if tool_response is not None:
+            self.conversation.add_assistant(tool_response)
+            return tool_response
 
-        prompt = self.context.trim(
-            self.conversation.to_prompt()
-        )
+        remember_response = self._maybe_remember(message)
+        if remember_response is not None:
+            self.conversation.add_assistant(remember_response)
+            return remember_response
+
+        self.conversation.add_user(message)
+        prompt = self._build_prompt()
 
         response = self.manager.generate(
             prompt,
-            config,
+            config or self._default_generation_config(),
         )
 
         text = response.text
-
         self.conversation.add_assistant(text)
 
         return text
@@ -52,15 +151,22 @@ class ChatService:
         if not message.strip():
             raise ValueError("Message cannot be empty")
 
-        self.conversation.add_user(message)
+        tool_response = self._maybe_run_tool(message)
+        if tool_response is not None:
+            yield tool_response
+            return
 
-        prompt = self.context.trim(
-            self.conversation.to_prompt()
-        )
+        remember_response = self._maybe_remember(message)
+        if remember_response is not None:
+            yield remember_response
+            return
+
+        self.conversation.add_user(message)
+        prompt = self._build_prompt()
 
         chunks = self.manager.stream(
             prompt,
-            config,
+            config or self._default_generation_config(),
         )
 
         collected: list[str] = []
@@ -69,6 +175,18 @@ class ChatService:
             collected.append(chunk)
             yield chunk
 
-        self.conversation.add_assistant(
-            "".join(collected)
-        )
+        self.conversation.add_assistant("".join(collected))
+
+    def execute_tool(self, name: str, *args, **kwargs) -> str:
+        if self.tools is None:
+            raise RuntimeError("No tool service available")
+
+        result = self.tools.execute_tool(name, *args, **kwargs)
+
+        if not result.success:
+            raise RuntimeError(result.error or "Tool execution failed.")
+
+        output = str(result.value)
+        self.conversation.add_assistant(output)
+
+        return output

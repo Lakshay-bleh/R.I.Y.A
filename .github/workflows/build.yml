@@ -69,6 +69,7 @@ jobs:
           --clean
           --noconfirm
           --collect-submodules riya.plugins
+          --collect-all llama_cpp
           main.py
 
       - name: Smoke test binary (Linux/macOS)

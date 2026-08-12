@@ -1,5 +1,36 @@
 from pathlib import Path
 
+from riya.ai.storage import ModelStorage
+
+
+def test_store_and_list(tmp_path):
+    storage = ModelStorage(tmp_path)
+
+    src = tmp_path / "qwen.gguf"
+    src.write_text("dummy")
+
+    model = storage.store_from_path(src)
+
+    assert model.name == "qwen"
+    assert storage.get("qwen") is not None
+
+
+def test_metadata_and_remove(tmp_path):
+    storage = ModelStorage(tmp_path)
+
+    src = tmp_path / "llama.gguf"
+    src.write_text("data")
+
+    model = storage.store_from_path(src, name="llama")
+
+    meta = storage.metadata("llama")
+    assert meta.get("name") == "llama"
+
+    storage.remove("llama")
+
+    assert storage.get("llama") is None
+from pathlib import Path
+
 import pytest
 
 from riya.ai.storage import ModelStorage

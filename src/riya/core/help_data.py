@@ -271,6 +271,36 @@ help_data = {
             "Deleting a workspace keeps its files unless --files is given."
         ),
     },
+
+    "model": {
+        "category": "AI",
+        "description": "Manage local models and model storage.",
+        "usage": "model <action> [arguments]",
+        "arguments": (
+            "list                       List available models\n"
+            "search <query>             Search models by name\n"
+            "info <name>                Show model details\n"
+            "load <name>                Load a model\n"
+            "use <name>                 Alias for load\n"
+            "unload                     Unload the current model\n"
+            "remove <name>              Delete a model\n"
+            "store <path> [name]        Store a model file in model storage\n"
+            "download <url> [name]      Download a model from a URL\n"
+            "cache <path> <name>        Cache a model file by name"
+        ),
+        "example": (
+            "model list\n"
+            "model info qwen\n"
+            "model load qwen\n"
+            "model remove qwen"
+        ),
+    },
+    "ai": {
+        "category": "AI",
+        "description": "Display AI model and resource status.",
+        "usage": "ai",
+        "example": "ai",
+    },
     "memory": {
         "category": "Memory",
         "description": "Remember, recall and manage what RIYA knows.",

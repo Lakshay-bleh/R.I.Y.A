@@ -1,3 +1,36 @@
+# v0.9.5 Memory, Tools, Hardware & Release Prep (v0.9 — Local AI)
+
+Added
+- Memory integration: `ChatService` recalls relevant memories into context on every turn, and `remember that ...` / `remember: ...` messages store a new memory explicitly (`ai/memory_integration.py`, `ai/chat.py`).
+- Tool integration: `!tool <name> <args...>` messages execute a registered tool and inject the result into the conversation instead of calling the model (`ai/tool_service.py`, `ai/tools.py`). This is explicit, user-typed invocation, not model-driven tool selection — sophisticated autonomous tool-calling is deferred to v1.0 per the milestone notes.
+- `ai` and `model` CLI commands wired up end to end (`commands/ai.py`, `commands/model.py`).
+- Tokenizer support for prompt/context token counting (`ai/tokenizer.py`).
+- Model service layer tying registry, manager, and backend together (`ai/model_service.py`).
+- Hardware detection (CPU/GPU) and resource monitoring (RAM/CPU/GPU usage) (`ai/hardware.py`, `ai/resources.py`); GPU detection is NVIDIA-only (torch/nvidia-smi).
+- Performance metrics: model load time, prompt/generated tokens, tokens/sec, inference latency, now recorded by `LlamaCppBackend` into `DEFAULT_METRICS` and surfaced in `ai stats` (`ai/metrics.py`, `ai/backends/llama_cpp.py`, `commands/ai.py`).
+- Model storage, cache, and download subsystems completed (`ai/storage.py`, `ai/cache.py`, `ai/download.py`).
+- `ModelManager.restart()` for explicit unload+reload of the active model.
+- Automatic CPU fallback in `LlamaCppBackend.load()` if a GPU-configured load fails.
+
+Fixed
+- `chat` command now builds its `ChatService` via `riya.ai.api.get_chat_service()` instead of the old `ai/factory.py` path, so memory recall/storage and tool invocation actually work in the interactive `chat` command (previously wired and tested at the class level, but unreachable from the CLI).
+- `riya.ai.api.get_backend()` now sets `gpu_layers` from `has_gpu()` (offload all layers if a GPU is detected, else CPU-only) instead of always defaulting to CPU-only.
+- `ChatService` now reads `riya.ai.config.ModelConfig` (passed as `settings`) for default temperature/max_tokens/top_p and context length, instead of that config type being constructed nowhere in the runtime path.
+- `chat`'s streaming loop now catches `KeyboardInterrupt` mid-generation (prints "Generation interrupted." and returns to the prompt) instead of only handling Ctrl-C/Ctrl-D at the input line.
+- Removed dead, broken `snapshot()`/`ResourceSnapshot` code duplicated into `ai/metrics.py` (referenced unimported names; would have raised `NameError` if ever called).
+- Removed unused `ai/factory.py` (superseded by `ai/api.py`, not imported anywhere after the `chat` command switch).
+- `ModelConfig.gpu_layers` validation now allows `-1` (llama.cpp's "offload all layers" sentinel) instead of rejecting it.
+
+Documentation
+- Added `docs/AI.md` (architecture, backend API, configuration, memory/tool integration, CLI commands).
+- Added `docs/Hardware.md` (hardware detection, resource monitoring, performance metrics, supported models).
+- Added `docs/Troubleshooting.md` (error handling and recovery paths).
+
+Tests
+- Full test suite passing (1586 tests), including dedicated coverage for memory integration, tool service, hardware, resources, metrics, model service, the `ai`/`model` commands, GPU-load fallback, manager restart, and the memory/settings wiring in `ChatService`.
+
+This closes out the v0.9 — Local AI milestone: model system, local inference, model management, AI interface (chat/conversation/memory/tools), and hardware/performance are implemented, wired together end to end through the CLI, and tested.
+
 # v0.9.4 AI System Foundations
 - Added model discovery support.
 - Added model download subsystem foundation.

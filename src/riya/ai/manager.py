@@ -57,6 +57,15 @@ class ModelManager:
     def use(self, name: str) -> Model:
         return self.load(name)
 
+    def restart(self) -> Model:
+        if self._active_model is None:
+            raise RuntimeError("No model loaded")
+
+        name = self._active_model.name
+        self.unload()
+
+        return self.load(name)
+
     def status(self) -> str:
         if self._active_model is None:
             return "no model loaded"

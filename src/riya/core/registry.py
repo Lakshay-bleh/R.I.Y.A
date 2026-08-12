@@ -32,6 +32,8 @@ from riya.commands.env import environment_commands
 from riya.commands.var import var_command
 
 from riya.commands.chat import chat_command
+from riya.commands.model import model_command
+from riya.commands.ai import ai_command
 
 commands = {
     "hello": hello,
@@ -70,6 +72,9 @@ commands = {
     "memory": memory_command,
 
     "workspace": workspace_command,
+
+    "model": model_command,
+    "ai": ai_command,
 
     "exit": exit_riya,
 

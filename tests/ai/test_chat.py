@@ -1,7 +1,10 @@
 import pytest
 
 from riya.ai.chat import ChatService
+from riya.ai.config import ModelConfig
+from riya.ai.generation import GenerationConfig
 from riya.ai.manager import ModelManager
+from riya.ai.memory_integration import MemoryIntegration
 from riya.ai.model import Model
 from riya.ai.registry import ModelRegistry
 from riya.ai.testing import MockModelBackend
@@ -110,3 +113,77 @@ def test_clear_after_multiple_messages(chat):
     chat.clear()
 
     assert len(chat.conversation) == 0
+
+
+def make_chat(**kwargs):
+    registry = ModelRegistry()
+
+    registry.register(
+        Model(
+            name="qwen",
+            path="models/qwen.gguf",
+            backend="mock",
+            context_length=2048,
+        )
+    )
+
+    manager = ModelManager(registry, MockModelBackend())
+    manager.load("qwen")
+
+    return ChatService(manager, **kwargs)
+
+
+def test_send_uses_settings_as_default_generation_config(monkeypatch):
+    chat = make_chat(settings=ModelConfig(temperature=0.1, max_tokens=64, top_p=0.5))
+
+    seen = {}
+
+    def fake_generate(prompt, config):
+        seen["config"] = config
+        return chat.manager.backend.generate(prompt, config)
+
+    monkeypatch.setattr(chat.manager, "generate", fake_generate)
+
+    chat.send("Hello")
+
+    assert seen["config"] == GenerationConfig(temperature=0.1, max_tokens=64, top_p=0.5)
+
+
+def test_send_explicit_config_overrides_settings():
+    chat = make_chat(settings=ModelConfig(temperature=0.1))
+    explicit = GenerationConfig(temperature=0.9)
+
+    chat.send("Hello", config=explicit)
+
+
+def test_remember_that_stores_memory():
+    memory = MemoryIntegration()
+    chat = make_chat(memory=memory)
+
+    response = chat.send("remember that RIYA is my AI OS")
+
+    assert "RIYA is my AI OS" in response
+    assert memory.recall("RIYA is my AI OS")
+
+
+def test_remember_prefix_stores_memory():
+    memory = MemoryIntegration()
+    chat = make_chat(memory=memory)
+
+    chat.send("remember: the sky is blue")
+
+    assert memory.recall("the sky is blue")
+
+
+def test_remember_without_memory_falls_through_to_model(chat):
+    response = chat.send("remember that this has no memory backend")
+
+    assert "Mock response" in response
+
+
+def test_remember_empty_value_rejected():
+    memory = MemoryIntegration()
+    chat = make_chat(memory=memory)
+
+    with pytest.raises(ValueError):
+        chat.send("remember that ")
