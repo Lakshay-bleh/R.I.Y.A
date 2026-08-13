@@ -74,3 +74,34 @@ def test_stream_after_unload_fails(backend):
 
     with pytest.raises(RuntimeError, match="No model loaded"):
         list(backend.stream("Hello", GenerationConfig()))
+
+def test_backend_chat(backend):
+    response = backend.chat(
+        [{"role": "user", "content": "Hello"}],
+        GenerationConfig(),
+    )
+
+    assert response.text == "Mock response to: Hello"
+
+
+def test_backend_stream_chat(backend):
+    chunks = list(
+        backend.stream_chat(
+            [{"role": "user", "content": "Hello"}],
+            GenerationConfig(),
+        )
+    )
+
+    assert "".join(chunks) == "Mock response to: Hello"
+
+
+def test_backend_chat_requires_loaded_model():
+    backend = MockModelBackend()
+
+    with pytest.raises(RuntimeError):
+        backend.chat([{"role": "user", "content": "Hi"}], GenerationConfig())
+
+
+def test_backend_chat_rejects_empty_messages(backend):
+    with pytest.raises(ValueError):
+        backend.chat([], GenerationConfig())

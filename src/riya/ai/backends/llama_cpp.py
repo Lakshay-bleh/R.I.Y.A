@@ -70,6 +70,8 @@ class LlamaCppBackend(ModelBackend):
                 max_tokens=config.max_tokens,
                 temperature=config.temperature,
                 top_p=config.top_p,
+                stop=list(config.stop),
+                repeat_penalty=config.repeat_penalty,
                 stream=False,
             )
 
@@ -104,12 +106,83 @@ class LlamaCppBackend(ModelBackend):
             max_tokens=config.max_tokens,
             temperature=config.temperature,
             top_p=config.top_p,
+            stop=list(config.stop),
+            repeat_penalty=config.repeat_penalty,
             stream=True,
         )
 
         with DEFAULT_METRICS.time("inference"):
             for chunk in response:
                 text = chunk["choices"][0]["text"]
+
+                if text:
+                    DEFAULT_METRICS.incr("generated_tokens")
+                    yield text
+
+    def chat(
+        self,
+        messages: list[dict],
+        config: GenerationConfig,
+    ) -> ModelResponse:
+        if self._model is None:
+            raise RuntimeError("No model loaded")
+
+        if not messages:
+            raise ValueError("Messages cannot be empty")
+
+        with DEFAULT_METRICS.time("inference"):
+            response = self._model.create_chat_completion(
+                messages=messages,
+                max_tokens=config.max_tokens,
+                temperature=config.temperature,
+                top_p=config.top_p,
+                stop=list(config.stop),
+                repeat_penalty=config.repeat_penalty,
+                stream=False,
+            )
+
+        choice = response["choices"][0]
+        usage = response.get("usage", {})
+
+        if usage.get("prompt_tokens") is not None:
+            DEFAULT_METRICS.incr("prompt_tokens", usage["prompt_tokens"])
+        if usage.get("completion_tokens") is not None:
+            DEFAULT_METRICS.incr("generated_tokens", usage["completion_tokens"])
+
+        text = choice["message"].get("content") or ""
+
+        return ModelResponse(
+            text=text.strip(),
+            prompt_tokens=usage.get("prompt_tokens"),
+            completion_tokens=usage.get("completion_tokens"),
+            finish_reason=choice.get("finish_reason"),
+        )
+
+    def stream_chat(
+        self,
+        messages: list[dict],
+        config: GenerationConfig,
+    ) -> Iterator[str]:
+        if self._model is None:
+            raise RuntimeError("No model loaded")
+
+        if not messages:
+            raise ValueError("Messages cannot be empty")
+
+        response = self._model.create_chat_completion(
+            messages=messages,
+            max_tokens=config.max_tokens,
+            temperature=config.temperature,
+            top_p=config.top_p,
+            stop=list(config.stop),
+            repeat_penalty=config.repeat_penalty,
+            stream=True,
+        )
+
+        with DEFAULT_METRICS.time("inference"):
+            for chunk in response:
+                delta = chunk["choices"][0].get("delta", {})
+                text = delta.get("content")
 
                 if text:
                     DEFAULT_METRICS.incr("generated_tokens")

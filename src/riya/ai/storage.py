@@ -53,7 +53,12 @@ class ModelStorage:
         if name is None:
             name = filename.stem
 
-        dest = self.storage_dir / filename.name
+        # The file on disk must be named after `name`, not the URL: every
+        # lookup (list_models/get/remove) discovers models by filename via
+        # ModelDiscovery, which knows nothing about self._metadata. Saving
+        # under the URL's filename while only recording `name` in metadata
+        # made a caller-supplied name silently unusable for get()/remove().
+        dest = self.storage_dir / f"{name}{filename.suffix}"
         download_url(url, dest)
 
         meta = {

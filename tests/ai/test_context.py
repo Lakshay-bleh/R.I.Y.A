@@ -56,3 +56,47 @@ def test_context_can_be_cleared():
     conversation.clear()
 
     assert "Secret context" not in conversation.to_prompt()
+
+def test_trim_messages_keeps_everything_under_budget():
+    cm = ContextManager(max_tokens=100)
+
+    messages = [
+        {"role": "system", "content": "You are RIYA."},
+        {"role": "user", "content": "Hello"},
+        {"role": "assistant", "content": "Hi"},
+    ]
+
+    assert cm.trim_messages(messages) == messages
+
+
+def test_trim_messages_drops_oldest_turn_first():
+    cm = ContextManager(max_tokens=2)
+
+    messages = [
+        {"role": "user", "content": "one two three"},
+        {"role": "assistant", "content": "four five six"},
+        {"role": "user", "content": "seven"},
+    ]
+
+    trimmed = cm.trim_messages(messages)
+
+    assert trimmed == [messages[2]]
+
+
+def test_trim_messages_always_keeps_system_messages():
+    cm = ContextManager(max_tokens=1)
+
+    messages = [
+        {"role": "system", "content": "You are RIYA, an assistant."},
+        {"role": "user", "content": "one two three four five"},
+    ]
+
+    trimmed = cm.trim_messages(messages)
+
+    assert trimmed == [messages[0]]
+
+
+def test_trim_messages_empty_input():
+    cm = ContextManager(max_tokens=10)
+
+    assert cm.trim_messages([]) == []

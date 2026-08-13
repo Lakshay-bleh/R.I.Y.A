@@ -53,19 +53,42 @@ class ChatService:
             tags=tags,
         )
 
-    def _build_prompt(self) -> str:
-        prompt = self.conversation.to_prompt()
+    def _build_messages(self, latest_message: str) -> list[dict]:
+        """Build the message list sent to the model.
+
+        Recalled memories are injected as their own system message
+        rather than appended into the conversation text: the model's
+        chat template renders roles itself, so folding memory into a
+        user or assistant turn would misrepresent who "said" it.
+        """
+
+        messages = self.conversation.to_messages()
 
         if self.memory is not None:
-            memories = self.memory.recall(prompt, limit=3)
+            memories = self.memory.recall(latest_message, limit=3)
+
             if memories:
-                prompt = (
-                    prompt
-                    + "\n\n"
-                    + "\n".join(f"Memory: {memory}" for memory in memories)
+                notes = "\n".join(f"- {memory}" for memory in memories)
+
+                # Insert after any existing system message(s) so a
+                # persona/instruction prompt still comes first.
+                insert_at = 0
+
+                while (
+                    insert_at < len(messages)
+                    and messages[insert_at]["role"] == "system"
+                ):
+                    insert_at += 1
+
+                messages.insert(
+                    insert_at,
+                    {
+                        "role": "system",
+                        "content": f"Relevant memories:\n{notes}",
+                    },
                 )
 
-        return self.context.trim(prompt)
+        return self.context.trim_messages(messages)
 
     def _maybe_run_tool(self, message: str) -> str | None:
         if self.tools is None:
@@ -119,19 +142,21 @@ class ChatService:
 
         tool_response = self._maybe_run_tool(message)
         if tool_response is not None:
+            self.conversation.add_user(message)
             self.conversation.add_assistant(tool_response)
             return tool_response
 
         remember_response = self._maybe_remember(message)
         if remember_response is not None:
+            self.conversation.add_user(message)
             self.conversation.add_assistant(remember_response)
             return remember_response
 
         self.conversation.add_user(message)
-        prompt = self._build_prompt()
+        messages = self._build_messages(message)
 
-        response = self.manager.generate(
-            prompt,
+        response = self.manager.chat(
+            messages,
             config or self._default_generation_config(),
         )
 
@@ -153,19 +178,23 @@ class ChatService:
 
         tool_response = self._maybe_run_tool(message)
         if tool_response is not None:
+            self.conversation.add_user(message)
+            self.conversation.add_assistant(tool_response)
             yield tool_response
             return
 
         remember_response = self._maybe_remember(message)
         if remember_response is not None:
+            self.conversation.add_user(message)
+            self.conversation.add_assistant(remember_response)
             yield remember_response
             return
 
         self.conversation.add_user(message)
-        prompt = self._build_prompt()
+        messages = self._build_messages(message)
 
-        chunks = self.manager.stream(
-            prompt,
+        chunks = self.manager.stream_chat(
+            messages,
             config or self._default_generation_config(),
         )
 

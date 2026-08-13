@@ -27,6 +27,25 @@ class ContextManager:
             removed = msgs.pop(0)
             total_tokens -= count_tokens(removed)
 
+    def trim_messages(self, messages: List[Dict]) -> List[Dict]:
+        """Drop the oldest non-system turns until messages fit the budget.
+
+        System messages are never dropped: they carry instructions and
+        recalled memory, and are usually short relative to a long
+        conversation history.
+        """
+
+        system = [m for m in messages if m.get("role") == "system"]
+        turns = [m for m in messages if m.get("role") != "system"]
+
+        def total_tokens(items):
+            return sum(count_tokens(item.get("content", "")) for item in items)
+
+        while turns and total_tokens(system) + total_tokens(turns) > self.max_tokens:
+            turns.pop(0)
+
+        return system + turns
+
     def trim(self, prompt: str) -> str:
         if not prompt:
             return prompt

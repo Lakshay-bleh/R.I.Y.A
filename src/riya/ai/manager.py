@@ -97,3 +97,29 @@ class ModelManager:
             config = GenerationConfig()
 
         return self.backend.stream(prompt, config)
+
+    def chat(
+        self,
+        messages: list[dict],
+        config: GenerationConfig | None = None,
+    ) -> ModelResponse:
+        if self._active_model is None:
+            raise RuntimeError("No model loaded")
+
+        if config is None:
+            config = GenerationConfig()
+
+        return self.backend.chat(messages, config)
+
+    def stream_chat(
+        self,
+        messages: list[dict],
+        config: GenerationConfig | None = None,
+    ) -> Iterator[str]:
+        if self._active_model is None:
+            raise RuntimeError("No model loaded")
+
+        if config is None:
+            config = GenerationConfig()
+
+        return self.backend.stream_chat(messages, config)

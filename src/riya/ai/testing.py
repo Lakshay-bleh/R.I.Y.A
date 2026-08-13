@@ -46,3 +46,31 @@ class MockModelBackend:
             raise ValueError("Prompt cannot be empty")
 
         yield f"Mock response to: {prompt}"
+
+    def chat(
+        self,
+        messages: list[dict],
+        config: GenerationConfig,
+    ) -> ModelResponse:
+        if not self.is_loaded():
+            raise RuntimeError("No model loaded")
+
+        if not messages:
+            raise ValueError("Messages cannot be empty")
+
+        return ModelResponse(
+            text=f"Mock response to: {messages[-1]['content']}",
+        )
+
+    def stream_chat(
+        self,
+        messages: list[dict],
+        config: GenerationConfig,
+    ) -> Iterator[str]:
+        if not self.is_loaded():
+            raise RuntimeError("No model loaded")
+
+        if not messages:
+            raise ValueError("Messages cannot be empty")
+
+        yield f"Mock response to: {messages[-1]['content']}"

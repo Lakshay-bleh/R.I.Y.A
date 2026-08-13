@@ -7,7 +7,7 @@ from riya.ai.backends import LlamaCppBackend
 from riya.ai.response import ModelResponse
 
 
-MODEL_PATH = Path("models/qwen2.5-0.5b-instruct-q4_k_m.gguf")
+MODEL_PATH = Path("models/storage/qwen2.5-0.5b-instruct-q4_k_m.gguf")
 
 @pytest.mark.skipif(
     not MODEL_PATH.exists(),

@@ -11,43 +11,67 @@ memory record format and ranking. This document does not repeat those.
 ```
 CLI command (ai / model / chat / memory)
         |
-   ChatService              (riya/ai/chat.py)
+   ChatService                 (riya/ai/chat.py)
         |
-   Conversation.to_prompt() (riya/ai/conversation.py)
+   Conversation.to_messages()  (riya/ai/conversation.py)
         |
-   + memory recall           (riya/ai/memory_integration.py)
+   + memory recall              (riya/ai/memory_integration.py)
         |
-   ContextManager.trim()     (riya/ai/context.py)
+   ContextManager.trim_messages() (riya/ai/context.py)
         |
-   ModelManager.generate/stream (riya/ai/manager.py)
+   ModelManager.chat/stream_chat  (riya/ai/manager.py)
         |
-   ModelBackend               (riya/ai/backend.py)
+   ModelBackend                  (riya/ai/backend.py)
         |
-   LlamaCppBackend            (riya/ai/backends/llama_cpp.py)
+   LlamaCppBackend                (riya/ai/backends/llama_cpp.py)
         |
-   llama_cpp.Llama
+   llama_cpp.Llama.create_chat_completion()
 ```
 
 `ChatService.send()` / `ChatService.stream()`:
 
 1. Reject an empty/whitespace message (`ValueError`).
 2. If the message starts with `!tool ` (see Tool integration below), run the
-   tool instead of the model and return its result.
-3. Otherwise append the message to `self.conversation` as a `user` message.
-4. Build the prompt: `Conversation.to_prompt()`, then (if memory is
-   configured) append up to 3 recalled memories as `Memory: <value>` lines,
-   then `ContextManager.trim()` the whole thing.
-5. Call `ModelManager.generate()` (or `.stream()`), append the reply to the
+   tool instead of the model, record both the user's message and the tool's
+   result in `self.conversation`, and return the result directly.
+3. If the message is a `remember that ...` / `remember: ...` shortcut (see
+   Memory integration below), store it, record both the user's message and
+   the canned confirmation in `self.conversation`, and return the
+   confirmation directly.
+4. Otherwise append the message to `self.conversation` as a `user` message.
+5. Build the message list: `Conversation.to_messages()`, then (if memory is
+   configured) recall up to 3 memories and insert them as one additional
+   `system` message — after any existing system message(s), so a
+   persona/instruction prompt still comes first — then
+   `ContextManager.trim_messages()` drops the oldest non-system turns until
+   the list fits the context budget.
+6. Call `ModelManager.chat()` (or `.stream_chat()`), append the reply to the
    conversation as an `assistant` message, and return/yield it.
 
-`Conversation.to_prompt()` renders the whole message list as plain text —
-`System: ...` / `User: ...` / `Assistant: ...` lines joined with `\n`. There
-is no chat template, no special tokens, no per-model prompt formatting; the
-same flat format is sent regardless of which model is loaded.
+Every shortcut path (tool, remember) records **both** turns — the user's
+original message and the assistant's reply — before returning. Earlier only
+the reply was recorded, so a later turn's `to_messages()` would have two
+`assistant` messages back to back with no `user` message between them and
+would silently lose what the user actually typed.
+
+`Conversation.to_messages()` returns the raw `[{"role": ..., "content":
+...}]` list; role rendering and turn-boundary tokens are the model's own
+chat template's job, applied by `llama_cpp.Llama.create_chat_completion()`
+(read from the GGUF's embedded `tokenizer.chat_template` metadata). RIYA does
+not hand-build a prompt string for chat.
+`Conversation.to_prompt()` still exists (and is still tested) as a flat
+`System: ...` / `User: ...` / `Assistant: ...` text renderer, but nothing in
+the chat path uses it anymore — an earlier version fed exactly that flat
+text into a raw completion call, which meant an instruction-tuned model
+(never trained on that format) had no reliable signal for when its turn
+ended and would run to `max_tokens` every time instead of stopping. See
+`GenerationConfig.stop`/`repeat_penalty` below for the raw-completion-side
+half of that fix; the chat-template switch is what actually fixed
+turn-ending for `ChatService`.
 
 ## Backend API
 
-`ModelBackend` (`riya/ai/backend.py`) is an ABC with four methods every
+`ModelBackend` (`riya/ai/backend.py`) is an ABC with six methods every
 backend must implement:
 
 | Method | Signature | Purpose |
@@ -55,8 +79,16 @@ backend must implement:
 | `load` | `load(model: Model) -> None` | Load a model into the backend |
 | `unload` | `unload() -> None` | Release it |
 | `is_loaded` | `is_loaded() -> bool` | Query state |
-| `generate` | `generate(prompt: str, config: GenerationConfig) -> ModelResponse` | One-shot completion |
-| `stream` | `stream(prompt: str, config: GenerationConfig) -> Iterator[str]` | Token-by-token completion |
+| `generate` | `generate(prompt: str, config: GenerationConfig) -> ModelResponse` | One-shot raw-text completion |
+| `stream` | `stream(prompt: str, config: GenerationConfig) -> Iterator[str]` | Token-by-token raw-text completion |
+| `chat` | `chat(messages: list[dict], config: GenerationConfig) -> ModelResponse` | One-shot chat-template completion |
+| `stream_chat` | `stream_chat(messages: list[dict], config: GenerationConfig) -> Iterator[str]` | Token-by-token chat-template completion |
+
+`generate`/`stream` take a plain string and are a generic low-level
+completion API with no notion of turns or roles. `chat`/`stream_chat` take a
+`[{"role": ..., "content": ...}]` list and are what `ChatService` actually
+calls — the model's own chat template decides formatting and where a turn
+ends, instead of RIYA guessing at one.
 
 `LlamaCppBackend` (`riya/ai/backends/llama_cpp.py`) is the only
 implementation. It wraps `llama_cpp.Llama`:
@@ -66,12 +98,19 @@ implementation. It wraps `llama_cpp.Llama`:
   n_gpu_layers=config.gpu_layers, n_batch=config.batch_size, verbose=False)`,
   plus `n_threads=config.threads` if set. `config` here is a
   `riya.ai.model_config.ModelConfig` (see Configuration).
-- `generate()` / `stream()` both raise `RuntimeError("No model loaded")` if
-  nothing is loaded, and `ValueError("Prompt cannot be empty")` for a blank
-  prompt. `generate()` calls the model with `stream=False` and returns a
-  `ModelResponse` (`text`, `prompt_tokens`, `completion_tokens`,
-  `finish_reason` — pulled from `response["usage"]` when present).
-  `stream()` calls with `stream=True` and yields each chunk's text.
+- `generate()`/`stream()` call `llama_cpp.Llama.__call__` (raw completion) on
+  `prompt`; `chat()`/`stream_chat()` call `Llama.create_chat_completion()` on
+  `messages`, which renders them with the template embedded in the GGUF. All
+  four raise `RuntimeError("No model loaded")` if nothing is loaded, and
+  `ValueError` for an empty prompt/message list. All four pass
+  `stop=list(config.stop)` and `repeat_penalty=config.repeat_penalty` through
+  to llama.cpp — `stop` defaults to `()` (llama-cpp-python's own default) and
+  `repeat_penalty` to `1.1` (llama.cpp's CLI default; llama-cpp-python's own
+  default is `1.0`, i.e. off, which let small models fall into repetition
+  loops). The non-streaming calls return a `ModelResponse` (`text`,
+  `prompt_tokens`, `completion_tokens`, `finish_reason` — pulled from
+  `response["usage"]` when present); the streaming calls yield each chunk's
+  text (`chat`/`generate`) or delta content (`stream_chat`).
 - Tokenization is delegated to `llama_cpp.Llama` itself — there is no
   explicit `tokenize()` call on the backend. A separate, unrelated word
   tokenizer lives in `riya/ai/tokenizer.py` (regex `\w+|[^\s\w]`) and is used
@@ -79,25 +118,30 @@ implementation. It wraps `llama_cpp.Llama`:
   anything sent to the model.
 
 `riya/ai/testing.py` provides `MockModelBackend`, a same-shaped in-memory
-backend used throughout the test suite (`generate`/`stream` return
-`"Mock response to: {prompt}"`).
+backend used throughout the test suite. `generate`/`chat` return
+`"Mock response to: {prompt}"` / `"Mock response to: {messages[-1]['content']}"`;
+`stream`/`stream_chat` yield the same text as one chunk.
 
 `ModelManager` (`riya/ai/manager.py`) sits between `ChatService` and the
 backend and owns the loaded-model lifecycle (see `docs/Model.md`). Its
-`generate()`/`stream()` raise `RuntimeError("No model loaded")` if
-`active_model` is `None`, and default to `GenerationConfig()` if no config
-is passed.
+`generate()`/`stream()`/`chat()`/`stream_chat()` all raise
+`RuntimeError("No model loaded")` if `active_model` is `None`, and default to
+`GenerationConfig()` if no config is passed.
 
 ## Configuration
 
 There are, confusingly, **three** separate config dataclasses in play:
 
 1. **`riya.ai.generation.GenerationConfig`** (frozen) — the per-call sampling
-   settings actually threaded through `ModelManager.generate/stream` into
+   settings actually threaded through `ModelManager`'s four call methods into
    the backend: `temperature` (default 0.7, must be `>= 0`), `max_tokens`
-   (default 512, must be `> 0`), `top_p` (default 0.9, must be in `(0, 1]`).
-   Validated in `__post_init__`; invalid values raise `ValueError`
-   immediately at construction.
+   (default 512, must be `> 0`), `top_p` (default 0.9, must be in `(0, 1]`),
+   `stop` (default `()`, a tuple of text sequences that end generation early
+   — normalized from any given sequence, but a bare string is rejected since
+   iterating it character-by-character would silently turn `"STOP"` into
+   five one-character stop sequences), `repeat_penalty` (default `1.1`, must
+   be `> 0`). Validated in `__post_init__`; invalid values raise `ValueError`
+   (or `TypeError` for a bare string `stop`) immediately at construction.
 2. **`riya.ai.model_config.ModelConfig`** (frozen) — backend/hardware
    settings passed to `LlamaCppBackend(config=...)`: `context_length`
    (default 2048), `gpu_layers` (default 0, i.e. CPU-only unless raised),
@@ -142,12 +186,24 @@ calls (`generate()` vs `stream()`). `commands/chat.py` always calls
   memory `.value`s — no ids, scores, or metadata.
 - `clear()` and `list(memory_type=None)` pass straight through.
 
-`ChatService` uses `recall()` inside `_build_prompt()` with `limit=3`,
-appending each recalled value as a line: `Memory: <value>`, appended to the
-rendered conversation text before it is trimmed to the context budget. This
-is the entire "memory into context" path — there is no separate
-memory-relevance scoring beyond what `MemoryManager.similar()`/`rank()`
-already does, and no memory injected for `!tool` invocations.
+`ChatService` uses `recall()` inside `_build_messages()` with `limit=3`,
+querying on the latest user message (not the whole conversation). Recalled
+values are inserted as one additional `system` message — `"Relevant
+memories:\n- ...\n- ..."` — placed after any existing system message(s) so a
+persona/instruction prompt still renders first, before
+`ContextManager.trim_messages()` runs. This is the entire "memory into
+context" path — there is no separate memory-relevance scoring beyond what
+`MemoryManager.similar()`/`rank()` already does, and no memory injected for
+`!tool` invocations.
+
+Recall is lexical (see `docs/Memory.md`'s embeddings section): it matches
+memories that share words with the query, not memories that mean the same
+thing. `"What did I just ask you to remember?"` shares no vocabulary with a
+stored `"my favorite color is teal"` and will not recall it via this path —
+in practice this matters less than it sounds, since the conversation's own
+history (now correctly including the earlier turn — see above) is usually
+what actually answers a "what did I just say" question, with memory recall
+covering facts from *outside* the current conversation.
 
 `ChatService.remember()` exists as an explicit method (raises
 `RuntimeError("Memory integration is not enabled")` if no

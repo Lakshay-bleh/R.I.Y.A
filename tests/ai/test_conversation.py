@@ -87,3 +87,31 @@ def test_clear():
 
     assert len(conversation) == 0
     assert conversation.to_prompt() == ""
+
+def test_to_messages_empty():
+    conversation = Conversation()
+
+    assert conversation.to_messages() == []
+
+
+def test_to_messages_roles_and_content():
+    conversation = Conversation()
+
+    conversation.add_system("You are RIYA.")
+    conversation.add_user("Hello")
+    conversation.add_assistant("Hi there")
+
+    assert conversation.to_messages() == [
+        {"role": "system", "content": "You are RIYA."},
+        {"role": "user", "content": "Hello"},
+        {"role": "assistant", "content": "Hi there"},
+    ]
+
+
+def test_to_messages_reflects_clear():
+    conversation = Conversation()
+
+    conversation.add_user("Secret context")
+    conversation.clear()
+
+    assert conversation.to_messages() == []

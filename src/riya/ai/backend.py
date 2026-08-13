@@ -36,3 +36,22 @@ class ModelBackend(ABC):
         config: GenerationConfig,
     ) -> Iterator[str]:
         raise NotImplementedError
+
+    @abstractmethod
+    def chat(
+        self,
+        messages: list[dict],
+        config: GenerationConfig,
+    ) -> ModelResponse:
+        """Generate a reply to a message list using the model's own
+        chat template, rather than a hand-built text prompt."""
+
+        raise NotImplementedError
+
+    @abstractmethod
+    def stream_chat(
+        self,
+        messages: list[dict],
+        config: GenerationConfig,
+    ) -> Iterator[str]:
+        raise NotImplementedError

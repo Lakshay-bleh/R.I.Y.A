@@ -135,25 +135,26 @@ from.
 ## Context overflow
 
 This is not an exception path at all — it's silent truncation.
-`ContextManager.trim(prompt)` (`riya/ai/context.py`, default
-`max_tokens=2048`) is called on the fully-assembled prompt (conversation +
-recalled memories) inside `ChatService._build_prompt()` before every
-`generate`/`stream` call. If the word-based token count (see
+`ContextManager.trim_messages(messages)` (`riya/ai/context.py`, default
+`max_tokens=2048`) is called on the fully-assembled message list
+(conversation + a recalled-memories system message, if any) inside
+`ChatService._build_messages()` before every `chat`/`stream_chat` call.
+System messages are never dropped; if the word-based token count (see
 `riya/ai/tokenizer.py` — a regex tokenizer, *not* the model's real
-tokenizer) exceeds `max_tokens`, `truncate()` keeps only the **last**
-`max_tokens` tokens and drops everything before that, with no awareness of
-message roles — a long-enough conversation can silently lose its system
-prompt or early turns.
+tokenizer) still exceeds `max_tokens` with only system messages left, the
+oldest **non-system** turns are dropped one at a time until it fits — a
+long-enough conversation can silently lose its earliest turns, but not its
+system/memory context.
 
 Because RIYA's own token count and llama.cpp's real (BPE) token count for
-the same text are different, a prompt that RIYA judges "under budget" can
-still exceed the model's actual `n_ctx`. In that case `llama_cpp` raises its
-own error during `generate()`/`stream()`, which is not caught anywhere
-special — it's an uncaught exception from the backend (see Backend failure,
-below).
+the same text are different, a message list that RIYA judges "under budget"
+can still exceed the model's actual `n_ctx` once the chat template expands
+it. In that case `llama_cpp` raises its own error during
+`chat()`/`stream_chat()`, which is not caught anywhere special — it's an
+uncaught exception from the backend (see Backend failure, below).
 
 **What to do:** if replies start losing earlier context, that's
-`ContextManager` doing its job (dropping the oldest text) — lower
+`ContextManager` doing its job (dropping the oldest turns) — lower
 `GenerationConfig.max_tokens` to leave more room for context, or raise the
 model's `context_length` if the model and hardware support it. If you see
 an actual exception rather than silent context loss, that's the model's own
@@ -161,12 +162,13 @@ context limit being hit despite RIYA's estimate — see Backend failure.
 
 ## Backend failure (during generation)
 
-`LlamaCppBackend.generate()`/`.stream()` explicitly raise:
+`LlamaCppBackend.chat()`/`.stream_chat()` (and the lower-level
+`.generate()`/`.stream()`) explicitly raise:
 
 - `RuntimeError("No model loaded")` if called with nothing loaded (also
-  raised earlier, at the same message, by `ModelManager.generate()`/
-  `.stream()` if `active_model is None`).
-- `ValueError("Prompt cannot be empty")` for a blank/whitespace prompt.
+  raised earlier, at the same message, by the matching `ModelManager`
+  method if `active_model is None`).
+- `ValueError` for an empty prompt or an empty message list.
 
 Any other failure during actual inference (a `llama_cpp` internal error, a
 context-limit error per above, etc.) is not caught by RIYA at all — it

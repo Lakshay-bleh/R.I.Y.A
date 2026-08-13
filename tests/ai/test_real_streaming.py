@@ -10,7 +10,7 @@ from riya.ai.registry import ModelRegistry
 
 
 MODEL_PATH = Path(
-    "models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+    "models/storage/qwen2.5-0.5b-instruct-q4_k_m.gguf"
 )
 
 

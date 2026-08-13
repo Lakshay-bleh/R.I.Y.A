@@ -138,11 +138,11 @@ def test_send_uses_settings_as_default_generation_config(monkeypatch):
 
     seen = {}
 
-    def fake_generate(prompt, config):
+    def fake_chat(messages, config):
         seen["config"] = config
-        return chat.manager.backend.generate(prompt, config)
+        return chat.manager.backend.chat(messages, config)
 
-    monkeypatch.setattr(chat.manager, "generate", fake_generate)
+    monkeypatch.setattr(chat.manager, "chat", fake_chat)
 
     chat.send("Hello")
 
@@ -187,3 +187,82 @@ def test_remember_empty_value_rejected():
 
     with pytest.raises(ValueError):
         chat.send("remember that ")
+
+
+# ============================================================
+# CONVERSATION HISTORY THROUGH SHORTCUT PATHS
+#
+# send()/stream() short-circuit for "remember that ..." and
+# "!tool ..." messages instead of calling the model. Both the user's
+# message and the canned reply must still land in conversation
+# history, or a later turn's context silently loses that exchange.
+# ============================================================
+
+
+def test_remember_shortcut_keeps_the_users_message_in_history():
+    memory = MemoryIntegration()
+    chat = make_chat(memory=memory)
+
+    chat.send("remember that my favorite color is teal")
+
+    assert len(chat.conversation.messages) == 2
+    assert chat.conversation.messages[0].role == "user"
+    assert chat.conversation.messages[0].content == (
+        "remember that my favorite color is teal"
+    )
+    assert chat.conversation.messages[1].role == "assistant"
+
+
+def test_tool_shortcut_keeps_the_users_message_in_history():
+    from riya.ai.tool_service import ToolService
+
+    tools = ToolService()
+    tools.register_tool("echo", "Echo input.", lambda *args: " ".join(args))
+
+    chat = make_chat(tools=tools)
+
+    chat.send("!tool echo hello")
+
+    assert len(chat.conversation.messages) == 2
+    assert chat.conversation.messages[0].role == "user"
+    assert chat.conversation.messages[0].content == "!tool echo hello"
+    assert chat.conversation.messages[1].role == "assistant"
+
+
+def test_stream_remember_shortcut_keeps_the_users_message_in_history():
+    memory = MemoryIntegration()
+    chat = make_chat(memory=memory)
+
+    list(chat.stream("remember that RIYA is my AI OS"))
+
+    assert len(chat.conversation.messages) == 2
+    assert chat.conversation.messages[0].role == "user"
+    assert chat.conversation.messages[1].role == "assistant"
+
+
+def test_stream_tool_shortcut_keeps_the_users_message_in_history():
+    from riya.ai.tool_service import ToolService
+
+    tools = ToolService()
+    tools.register_tool("echo", "Echo input.", lambda *args: " ".join(args))
+
+    chat = make_chat(tools=tools)
+
+    list(chat.stream("!tool echo hello"))
+
+    assert len(chat.conversation.messages) == 2
+    assert chat.conversation.messages[0].role == "user"
+    assert chat.conversation.messages[1].role == "assistant"
+
+
+def test_shortcut_turns_do_not_break_role_alternation_for_the_next_turn():
+    memory = MemoryIntegration()
+    chat = make_chat(memory=memory)
+
+    chat.send("What is 2+2?")
+    chat.send("remember that my favorite color is teal")
+    chat.send("Hello again")
+
+    roles = [message.role for message in chat.conversation.messages]
+
+    assert roles == ["user", "assistant", "user", "assistant", "user", "assistant"]

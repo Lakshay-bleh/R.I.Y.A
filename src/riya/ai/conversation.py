@@ -47,6 +47,20 @@ class Conversation:
     def __len__(self) -> int:
         return len(self.messages)
 
+    def to_messages(self) -> list[dict]:
+        """Return this conversation as role/content dicts.
+
+        This is what a chat-template-aware backend wants: the model's
+        own template (embedded in the GGUF) decides how roles and
+        turn boundaries are rendered, instead of RIYA guessing at a
+        text format the model was never trained on.
+        """
+
+        return [
+            {"role": message.role, "content": message.content}
+            for message in self.messages
+        ]
+
     def to_prompt(self) -> str:
         parts = []
 
