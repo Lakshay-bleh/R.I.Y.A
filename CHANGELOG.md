@@ -1,3 +1,17 @@
+# v0.9.7 Tool router
+
+Added
+- riya.ai.router.ToolRouter: grammar-constrained routing from a chat
+  message to a tool decision (or None), using LlamaGrammar.from_json_schema
+  so the model's output is always syntactically valid JSON. Verified
+  live that grammar constraints fix syntax but not judgment (the model
+  will still route a plainly conversational message to a tool it
+  shouldn't) — this module never decides on its own whether an action
+  is safe, only what the model would like to do; confirmation (a later
+  task) is the actual safety boundary. Supports route_fn injection for
+  testing without a real model, mirroring MockModelBackend's role for
+  ChatService.
+
 # v0.9.6 Real-model verification and fixes (v0.9 — Local AI, closeout)
 
 v0.9.5 closed out the milestone against a mocked backend. This release
@@ -7,62 +21,62 @@ and interactive chat — and fixes what that exposed. All of it was invisible
 to the existing suite because every AI test ran against MockModelBackend.
 
 Fixed
-- Chat generation ran to `max_tokens` on almost every turn instead of
-  stopping at the end of a reply: `ChatService` built a hand-rolled
-  `"User: ...\nAssistant:"` text prompt and called raw completion, but an
+- Chat generation ran to max_tokens on almost every turn instead of
+  stopping at the end of a reply: ChatService built a hand-rolled
+  "User: ...\nAssistant:" text prompt and called raw completion, but an
   instruction-tuned model was never trained on that format and had no
   reliable signal for where its turn ended, so it just kept generating
   plausible continuation text — confirmed live against a real model as
   ~2000 characters of repeated filler for a "one short sentence" question.
-  `ChatService` now calls a new `ModelBackend.chat()`/`.stream_chat()` pair
-  that uses `llama_cpp.Llama.create_chat_completion()` with the model's own
-  embedded chat template (`ai/backend.py`, `ai/backends/llama_cpp.py`,
-  `ai/manager.py`, `ai/chat.py`, `ai/conversation.py` gains `to_messages()`,
-  `ai/context.py` gains `trim_messages()`). `generate()`/`stream()` remain
+  ChatService now calls a new ModelBackend.chat()/.stream_chat() pair
+  that uses llama_cpp.Llama.create_chat_completion() with the model's own
+  embedded chat template (ai/backend.py, ai/backends/llama_cpp.py,
+  ai/manager.py, ai/chat.py, ai/conversation.py gains to_messages(),
+  ai/context.py gains trim_messages()). generate()/stream() remain
   as a lower-level raw-text completion API and are no longer what
-  `ChatService` uses.
-- `GenerationConfig` never set `stop` or `repeat_penalty`, so llama-cpp-python
-  used its own defaults of `stop=[]` and `repeat_penalty=1.0` (no penalty at
+  ChatService uses.
+- GenerationConfig never set stop or repeat_penalty, so llama-cpp-python
+  used its own defaults of stop=[] and repeat_penalty=1.0 (no penalty at
   all) for every call, contributing to the same runaway/repetitive output.
-  Added both fields (`stop: tuple[str, ...] = ()`, `repeat_penalty: float =
-  1.1`, the latter matching llama.cpp's own CLI default) and threaded them
-  through `LlamaCppBackend` (`ai/generation.py`,
-  `ai/backends/llama_cpp.py`).
-- `ChatService.send()`/`.stream()` recorded only the assistant's reply for
-  the `!tool ...` and `remember that ...` shortcut paths, never the user's
-  own message — `stream()` recorded neither. A conversation containing one
+  Added both fields (stop: tuple[str, ...] = (), repeat_penalty: float =
+  1.1, the latter matching llama.cpp's own CLI default) and threaded them
+  through LlamaCppBackend (ai/generation.py,
+  ai/backends/llama_cpp.py).
+- ChatService.send()/.stream() recorded only the assistant's reply for
+  the !tool ... and remember that ... shortcut paths, never the user's
+  own message — stream() recorded neither. A conversation containing one
   of these shortcuts silently lost what the user actually typed, and left
   two assistant turns back to back with no user turn between them. Found by
   asking a real model "what did I just ask you to remember?" after a
-  `remember that ...` turn — it had nothing to answer from. Both methods now
+  remember that ... turn — it had nothing to answer from. Both methods now
   always record the user's message before the (possibly canned) reply
-  (`ai/chat.py`).
-- `ModelStorage.store_from_url(url, name=...)` saved the downloaded file
+  (ai/chat.py).
+- ModelStorage.store_from_url(url, name=...) saved the downloaded file
   under a filename derived from the URL while only recording the given
-  `name` in a metadata dict that `list_models()`/`get()`/`remove()` never
-  consult (they discover models by filename via `ModelDiscovery`). A
-  caller-supplied name was therefore silently unusable — `model download
-  <url> my-model` would list and require removal under the URL's filename,
-  not `my-model`. Found via `model download`/`model remove` through the real
-  CLI. Fixed to save under `{name}{suffix}`, matching
-  `store_from_path()` (`ai/storage.py`). No test had covered
-  `store_from_url()` at all.
-- `tests/ai/test_inference.py` and `tests/ai/test_real_streaming.py` pointed
-  at `models/<file>.gguf`, but `ModelStorage`'s real layout is
-  `models/storage/<file>.gguf` — the path predates that subdirectory being
+  name in a metadata dict that list_models()/get()/remove() never
+  consult (they discover models by filename via ModelDiscovery). A
+  caller-supplied name was therefore silently unusable — model download
+  <url> my-model would list and require removal under the URL's filename,
+  not my-model. Found via model download/model remove through the real
+  CLI. Fixed to save under {name}{suffix}, matching
+  store_from_path() (ai/storage.py). No test had covered
+  store_from_url() at all.
+- tests/ai/test_inference.py and tests/ai/test_real_streaming.py pointed
+  at models/<file>.gguf, but ModelStorage's real layout is
+  models/storage/<file>.gguf — the path predates that subdirectory being
   introduced, so both tests silently skipped ("Real GGUF model not
   available") in every environment, including ones with a correctly stored
   model. Fixed the path; both now actually run and pass against a real
   model instead of skipping.
 - Running the test suite could silently wipe and pollute a user's real
-  `~/.riya/memory/memories.json`: `tests/ai/test_memory_integration.py` and
-  several `tests/ai/test_chat.py` cases construct a bare
-  `MemoryIntegration()`, which defaults to the real on-disk
-  `MemoryManager()`, and one of those tests calls `memory.clear()` first.
+  ~/.riya/memory/memories.json: tests/ai/test_memory_integration.py and
+  several tests/ai/test_chat.py cases construct a bare
+  MemoryIntegration(), which defaults to the real on-disk
+  MemoryManager(), and one of those tests calls memory.clear() first.
   The isolation fixture that prevents this already existed for
-  `tests/memory/` but was never applied elsewhere. Moved it to a top-level
-  `tests/conftest.py` (autouse) so every test directory is covered; removed
-  the now-redundant `tests/memory/conftest.py`.
+  tests/memory/ but was never applied elsewhere. Moved it to a top-level
+  tests/conftest.py (autouse) so every test directory is covered; removed
+  the now-redundant tests/memory/conftest.py.
 
 # v0.9.5 Memory, Tools, Hardware & Release Prep (v0.9 — Local AI)
 
