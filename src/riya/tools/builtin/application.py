@@ -245,12 +245,17 @@ class ApplicationLauncher:
         force: bool = False,
     ) -> dict[str, Any]:
         """
-        Close running application(s) whose process name contains `name`
-        (case-insensitive substring match against psutil's process
-        names — the same source `process.list` in
-        riya/tools/builtin/process.py reads, kept independent here
-        rather than imported since the two modules have no shared
-        dependency today).
+        Close running application(s) whose process name or command line
+        contains `name` (case-insensitive substring match). Matches
+        against both proc.name() and proc.cmdline() because many real
+        processes (interpreted scripts, Electron-based apps, etc.) don't
+        carry meaningful identifying information in their OS process name
+        alone; the full command line is often more precise.
+
+        The same psutil/os.kill primitives that `process.list` in
+        riya/tools/builtin/process.py uses are employed here, kept
+        independent rather than imported since the two modules have no
+        shared dependency today.
 
         A name matching zero processes is not an error: it returns an
         empty match list. A name matching several processes closes all
@@ -497,7 +502,8 @@ def create_application_tools() -> list[Tool]:
                         "type": "string",
                         "description": (
                             "Substring to match against running "
-                            "process names, case-insensitive."
+                            "process names and command lines, "
+                            "case-insensitive."
                         ),
                     },
                     "force": {

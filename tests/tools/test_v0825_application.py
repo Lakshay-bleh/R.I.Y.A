@@ -610,3 +610,28 @@ def test_app_close_requires_approval():
     finally:
         if process.poll() is None:
             process.kill()
+
+
+def test_close_matches_cmdline_not_just_process_name():
+    launcher = ApplicationLauncher()
+    marker = "riya_test_close_marker_cmdline"
+
+    process = _spawn_sleeper(marker)
+
+    try:
+        # The OS process name for a `python -c "..."` subprocess is
+        # just the interpreter ("python3"), not anything from the -c
+        # script — proving close() must be matching cmdline, not name,
+        # to find this process at all.
+        assert marker not in psutil.Process(process.pid).name()
+
+        result = launcher.close(marker)
+
+        assert len(result["matched"]) == 1
+        assert result["matched"][0]["pid"] == process.pid
+
+        process.wait(timeout=5)
+
+    finally:
+        if process.poll() is None:
+            process.kill()
