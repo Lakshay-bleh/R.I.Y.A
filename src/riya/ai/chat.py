@@ -182,34 +182,104 @@ class ChatService:
             safety is None or safety.permissions.permits(tool)
         )
 
-        if permitted and is_dangerous(tool):
-            if safety is None or self.confirm is None:
-                return None
-
-            if not safety.approvals.is_approved(tool.name):
-                if not self.confirm(tool, arguments):
-                    return (
-                        f"Okay, I won't run {tool.name}."
-                    )
-
-                safety.approvals.approve(tool.name, once=True)
-
         # execute_tool(name, *args, **kwargs) binds its own first
         # parameter as "name" — a tool argument that happens to also
         # be called "name" (e.g. app.close's) would collide with it
         # as a keyword. Passing schema-ordered values positionally
         # sidesteps that clash for any tool, not just this one.
         ordered_keys = list(tool.input_schema.get("properties", {}))
-        positional = [
-            arguments[key] for key in ordered_keys if key in arguments
-        ]
-        remaining = {
-            key: value
-            for key, value in arguments.items()
-            if key not in ordered_keys
-        }
 
-        result = self.tools.execute_tool(tool.name, *positional, **remaining)
+        def _dispatch(call_arguments: dict):
+            # Only a *contiguous* prefix of schema-ordered keys can be
+            # passed positionally — once a key is missing, every key
+            # after it (present or not) must go as a keyword, or its
+            # value would shift into the wrong parameter slot.
+            positional = []
+            remaining = {}
+            gap_seen = False
+
+            for key in ordered_keys:
+                if not gap_seen and key in call_arguments:
+                    positional.append(call_arguments[key])
+                else:
+                    gap_seen = True
+
+                    if key in call_arguments:
+                        remaining[key] = call_arguments[key]
+
+            for key, value in call_arguments.items():
+                if key not in ordered_keys:
+                    remaining[key] = value
+
+            return self.tools.execute_tool(tool.name, *positional, **remaining)
+
+        if permitted and is_dangerous(tool):
+            if safety is None or self.confirm is None:
+                return None
+
+            if not safety.approvals.is_approved(tool.name):
+                # app.close's blast radius isn't obvious from its name and
+                # arguments alone (a substring match can hit far more
+                # processes than the user expects), so this tool gets a
+                # dry-run preview before confirmation. This is a narrow,
+                # named special case for the one dangerous tool that
+                # currently has this shape — a generic per-tool preview
+                # mechanism belongs in a future pass if more tools need it.
+                preview = None
+
+                if tool.name == "app.close":
+                    # The dry-run call still goes through the normal
+                    # execute_tool() -> ToolExecutor -> SafetyPolicy.check()
+                    # path (app.close is dangerous, so an unapproved call
+                    # is denied outright — a dry run is no exception). A
+                    # one-shot approval is granted just for this preview
+                    # call and consumed by it; the real invocation below
+                    # gets its own separate one-shot grant once the user
+                    # actually confirms, so the preview never substitutes
+                    # for real confirmation.
+                    safety.approvals.approve(tool.name, once=True)
+                    preview_result = _dispatch({**arguments, "dry_run": True})
+
+                    if preview_result.success:
+                        matched = preview_result.value.get("matched", [])
+                        preview = (
+                            f"will affect {len(matched)} process(es): "
+                            + ", ".join(
+                                f"{entry['name']} (pid {entry['pid']})"
+                                for entry in matched
+                            )
+                        )
+
+                if not self.confirm(tool, arguments, preview):
+                    return (
+                        f"Okay, I won't run {tool.name}."
+                    )
+
+                safety.approvals.approve(tool.name, once=True)
+
+        try:
+            result = _dispatch(arguments)
+        except TypeError:
+            # A schema-less tool (15 of 16 default tools) has no
+            # input_schema properties to order arguments against, so
+            # everything is passed as keywords — if the router's
+            # argument name collides with the handler's own first
+            # positional parameter (e.g. "name"), this raises before
+            # ever reaching SafetyPolicy.check(), same as the failed-
+            # result case below: any one-shot approval just granted
+            # would otherwise leak into a later turn. Fail safe rather
+            # than let it escape send()/stream().
+            if safety is not None and safety.approvals.is_approved(tool.name):
+                safety.approvals.revoke(tool.name)
+
+            return None
+
+        if (
+            safety is not None
+            and not result.success
+            and safety.approvals.is_approved(tool.name)
+        ):
+            safety.approvals.revoke(tool.name)
 
         if not result.success:
             return f"I can't do that: {result.error}"

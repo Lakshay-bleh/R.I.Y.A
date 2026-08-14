@@ -76,8 +76,10 @@ class ToolRouter:
 
         grammar = LlamaGrammar.from_json_schema(json.dumps(schema))
 
+        system_content = ROUTER_SYSTEM_PROMPT + "\n\n" + self._describe_tools(tools)
+
         messages = [
-            {"role": "system", "content": ROUTER_SYSTEM_PROMPT},
+            {"role": "system", "content": system_content},
             {"role": "user", "content": message},
         ]
 
@@ -92,6 +94,34 @@ class ToolRouter:
         response = self._chat_with_grammar(messages, config, grammar)
 
         return json.loads(response.text)
+
+    @staticmethod
+    def _describe_tools(tools: list) -> str:
+        """Build a short per-tool reference so the model has argument
+        key names to route against, instead of guessing them blind.
+        """
+
+        lines = ["Available tools:"]
+
+        for tool in tools:
+            line = f"- {tool.name}: {tool.description}"
+
+            properties = tool.input_schema.get("properties", {})
+
+            if properties:
+                required = set(tool.input_schema.get("required", []))
+                arg_descriptions = []
+
+                for key, spec in properties.items():
+                    arg_type = spec.get("type", "any") if isinstance(spec, dict) else "any"
+                    marker = " (required)" if key in required else ""
+                    arg_descriptions.append(f"{key}: {arg_type}{marker}")
+
+                line += f" Arguments: {{{', '.join(arg_descriptions)}}}"
+
+            lines.append(line)
+
+        return "\n".join(lines)
 
     def _chat_with_grammar(self, messages, config, grammar):
         from riya.ai.backends.llama_cpp import LlamaCppBackend

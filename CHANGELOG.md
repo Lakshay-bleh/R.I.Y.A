@@ -1,3 +1,86 @@
+# v0.9.12 Final review fixes
+
+Fixed
+- Critical: a dangerous tool's one-shot approval was granted before
+  execute_tool() ran, but execution can fail for reasons that never
+  reach SafetyPolicy.check() (a disabled tool, an exceeded max_calls
+  cap) — leaving the approval unconsumed and letting a LATER turn
+  skip confirmation entirely. ChatService._maybe_route_tool_call now
+  revokes any still-unconsumed one-shot approval when execution
+  fails, including when a TypeError is caught defensively (see
+  below).
+- Critical: app.close matched far more processes than its
+  confirmation prompt disclosed — cmdline substring matching was
+  used unconditionally (measured on a real machine: "code" matched
+  36 processes, "chrome" matched 31), and nothing excluded RIYA's own
+  process or its ancestors. close() now matches process names first,
+  falling back to command lines only when no name matches; always
+  excludes the current process and every ancestor; and gained a
+  dry_run parameter that previews matched processes without sending
+  any signal. ChatService now runs that dry run before confirming
+  app.close specifically and shows the match count/names in the
+  prompt.
+- Critical: routing to any of the 15 default-registered tools that
+  have no input_schema could raise TypeError out of
+  ChatService.send()/.stream() (e.g. the model routing app.launch
+  with a plausible {"name": ...} argument collides with
+  execute_tool's own first positional parameter), violating the
+  "routing never raises" contract. The dispatch call is now wrapped
+  in a targeted try/except TypeError that fails safe like every other
+  routing path in this method.
+- The schema-ordered positional-argument dispatch in
+  _maybe_route_tool_call had a latent bug: it skipped missing
+  interior keys when building positional args, which could shift a
+  later argument's value into the wrong parameter slot (surfaced once
+  app.close's schema grew a third property, dry_run). Dispatch now
+  only takes a contiguous prefix of present keys positionally; every
+  key at or after the first gap is passed as a keyword.
+- application.py's close() only caught ProcessLookupError around
+  os.kill(); a PermissionError on one process would abort the loop
+  and lose results already gathered for earlier processes. Added an
+  explicit except PermissionError.
+- ChatCommand.run() permanently overwrote confirm on whatever
+  ChatService it was given, including the process-wide memoized
+  singleton from get_chat_service() — leaking an input()-blocking
+  callback into any later non-interactive caller in the same
+  process. run() now saves and restores the previous confirm in a
+  finally block, scoping the mutation to its own execution.
+- Removed an unused ToolResult import in tests/ai/test_chat.py.
+
+Changed
+- ChatService's confirm callback contract is now
+  confirm(tool, arguments, preview=None) instead of
+  confirm(tool, arguments) — preview is populated only for app.close
+  today; every other tool passes preview=None. ChatCommand._confirm
+  displays it when present.
+- ToolRouter's grammar-constrained routing call now includes each
+  tool's name, description, and input_schema properties in the
+  system message, so the model has argument key names to route
+  against instead of guessing blind — the direct cause of the
+  app.launch TypeError above.
+
+Testing
+- Added tests/ai/test_routing_integration.py: the first test to
+  exercise the actual default-registered tool set
+  (riya.ai.api.get_tool_service()) through actual ChatService routing
+  with a real SafetyPolicy, rather than a hand-built registry/tool
+  double. Covers declining and approving app.close (checking the
+  preview mentions a process count), routing to app.launch with a
+  {"name": ...} argument without raising, and confirming a failed
+  execution leaves no leaked approval.
+
+Documentation
+- docs/AI.md: softened the claim that routed arguments are validated
+  against a tool's input_schema — true only for tools that actually
+  have one (today, only app.close); schema-less tools rely on the
+  defensive TypeError catch above instead. Removed two now-false
+  sentences claiming model-driven tool calling "is not implemented",
+  left over from before this feature existed; the !tool section now
+  cross-references the model-driven routing section below it.
+  Documented app.close's name-first matching, self/ancestor
+  exclusion, dry_run preview, and the confirm(tool, arguments,
+  preview=None) contract change.
+
 # v0.9.11 Model-driven tool calling, wired into chat
 
 Added

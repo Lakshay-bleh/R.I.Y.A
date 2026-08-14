@@ -8,14 +8,16 @@ class ChatCommand:
     def __init__(self, chat=None):
         self.chat = chat
 
-    def _confirm(self, tool, arguments) -> bool:
+    def _confirm(self, tool, arguments, preview=None) -> bool:
         formatted_arguments = ", ".join(
             f"{key}={value!r}" for key, value in arguments.items()
         )
 
+        preview_text = f"[{preview}] " if preview else ""
+
         print()
         answer = input(
-            f"Allow {tool.name}({formatted_arguments})? [y/N] "
+            f"Allow {tool.name}({formatted_arguments})? {preview_text}[y/N] "
         )
 
         return answer.strip().lower() in ("y", "yes")
@@ -24,51 +26,60 @@ class ChatCommand:
         if self.chat is None:
             self.chat = get_chat_service()
 
+        # self.chat may be the process-wide memoized singleton from
+        # get_chat_service() — mutating its .confirm permanently would
+        # leak an input()-blocking callback to any other code in this
+        # process that later calls get_chat_service() and gets the same
+        # instance back. Scope the mutation to this run() call only.
+        previous_confirm = self.chat.confirm
         self.chat.confirm = self._confirm
 
-        print("RIYA Chat")
-        print("Type /exit to leave, /clear to reset.")
-        print()
+        try:
+            print("RIYA Chat")
+            print("Type /exit to leave, /clear to reset.")
+            print()
 
-        while True:
-            try:
-                message = input("You: ")
-            except (EOFError, KeyboardInterrupt):
-                print()
-                return
+            while True:
+                try:
+                    message = input("You: ")
+                except (EOFError, KeyboardInterrupt):
+                    print()
+                    return
 
-            message = message.strip()
+                message = message.strip()
 
-            if not message:
-                continue
+                if not message:
+                    continue
 
-            if message == "/exit":
-                return
+                if message == "/exit":
+                    return
 
-            if message == "/clear":
-                self.chat.clear()
-                print("Conversation cleared.")
-                print()
-                continue
+                if message == "/clear":
+                    self.chat.clear()
+                    print("Conversation cleared.")
+                    print()
+                    continue
 
-            print("RIYA: ", end="", flush=True)
+                print("RIYA: ", end="", flush=True)
 
-            try:
-                for chunk in self.chat.stream(message):
-                    print(chunk, end="", flush=True)
+                try:
+                    for chunk in self.chat.stream(message):
+                        print(chunk, end="", flush=True)
 
-                print()
-                print()
+                    print()
+                    print()
 
-            except KeyboardInterrupt:
-                print()
-                print("Generation interrupted.")
-                print()
+                except KeyboardInterrupt:
+                    print()
+                    print("Generation interrupted.")
+                    print()
 
-            except Exception as exc:
-                print()
-                print(f"Error: {exc}")
-                print()
+                except Exception as exc:
+                    print()
+                    print(f"Error: {exc}")
+                    print()
+        finally:
+            self.chat.confirm = previous_confirm
 
 
 def chat_command(args):

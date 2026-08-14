@@ -274,7 +274,6 @@ from riya.tools.api import ToolAPI
 from riya.tools.definition import Tool
 from riya.tools.metadata import ToolMetadata
 from riya.tools.registry import ToolRegistry
-from riya.tools.result import ToolResult
 from riya.tools.safety import ApprovalStore, SafetyPolicy
 
 
@@ -327,7 +326,7 @@ def make_routed_chat(tool, route_decision, confirm_result=True, safety=None):
 
     confirm_calls = []
 
-    def confirm(tool, arguments):
+    def confirm(tool, arguments, preview=None):
         confirm_calls.append((tool.name, arguments))
         return confirm_result
 

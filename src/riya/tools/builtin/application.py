@@ -243,19 +243,35 @@ class ApplicationLauncher:
         self,
         name: str,
         force: bool = False,
+        dry_run: bool = False,
     ) -> dict[str, Any]:
         """
-        Close running application(s) whose process name or command line
-        contains `name` (case-insensitive substring match). Matches
-        against both proc.name() and proc.cmdline() because many real
-        processes (interpreted scripts, Electron-based apps, etc.) don't
-        carry meaningful identifying information in their OS process name
-        alone; the full command line is often more precise.
+        Close running application(s) whose process name — or, only when
+        no process name matches at all, command line — contains `name`
+        (case-insensitive substring match).
+
+        Matching is name-first: the first pass checks only
+        `proc.name()`. Command-line substring matching is far more
+        permissive (many unrelated processes happen to mention the
+        needle somewhere in their arguments), so it is only used as a
+        fallback when the name-only pass finds nothing, to still catch
+        interpreted scripts and Electron-style apps that don't carry
+        meaningful identifying information in their process name alone.
+
+        RIYA's own process and every one of its ancestors (the shell
+        that launched it, etc.) are always excluded from matching, so
+        this tool can never terminate the process running it or
+        something upstream of it.
 
         The same psutil/os.kill primitives that `process.list` in
         riya/tools/builtin/process.py uses are employed here, kept
         independent rather than imported since the two modules have no
         shared dependency today.
+
+        dry_run=True runs the exact same matching logic but never sends
+        a signal — every matched entry's "terminated" key is False
+        (nothing was attempted), so callers can preview the blast
+        radius before anything actually runs.
 
         A name matching zero processes is not an error: it returns an
         empty match list. A name matching several processes closes all
@@ -269,40 +285,59 @@ class ApplicationLauncher:
                 "force must be a boolean."
             )
 
+        if not isinstance(dry_run, bool):
+            raise TypeError(
+                "dry_run must be a boolean."
+            )
+
         needle = name.lower()
         signal_to_send = signal.SIGKILL if force else signal.SIGTERM
 
-        matched = []
+        excluded_pids = self._self_and_ancestor_pids()
 
-        for proc in psutil.process_iter(["pid", "name"]):
-            process_name = proc.info["name"] or ""
+        candidates = list(psutil.process_iter(["pid", "name"]))
 
-            # Check if needle is in the process name
-            if needle in process_name.lower():
-                found = True
-            else:
-                # Also check the command line for a match
-                found = False
+        name_matches = [
+            proc
+            for proc in candidates
+            if proc.info["pid"] not in excluded_pids
+            and needle in (proc.info["name"] or "").lower()
+        ]
+
+        if name_matches:
+            targets = name_matches
+        else:
+            targets = []
+
+            for proc in candidates:
+                if proc.info["pid"] in excluded_pids:
+                    continue
+
                 try:
                     cmdline = proc.cmdline()
                     cmdline_str = " ".join(cmdline).lower()
-                    if needle in cmdline_str:
-                        found = True
                 except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-                    # If we can't read the command line, just use the name match
-                    pass
+                    continue
 
-            if not found:
-                continue
+                if needle in cmdline_str:
+                    targets.append(proc)
 
+        matched = []
+
+        for proc in targets:
+            process_name = proc.info["name"] or ""
             terminated = False
 
-            try:
-                os.kill(proc.info["pid"], signal_to_send)
-                terminated = True
+            if not dry_run:
+                try:
+                    os.kill(proc.info["pid"], signal_to_send)
+                    terminated = True
 
-            except ProcessLookupError:
-                terminated = False
+                except ProcessLookupError:
+                    terminated = False
+
+                except PermissionError:
+                    terminated = False
 
             matched.append(
                 {
@@ -316,6 +351,23 @@ class ApplicationLauncher:
             "name": name,
             "matched": matched,
         }
+
+    @staticmethod
+    def _self_and_ancestor_pids() -> set[int]:
+        """PIDs of the current process and every ancestor up the tree."""
+
+        pids = {os.getpid()}
+
+        try:
+            current = psutil.Process(os.getpid())
+
+            for ancestor in current.parents():
+                pids.add(ancestor.pid)
+
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+
+        return pids
 
     # ========================================================
     # INTERNAL VALIDATION
@@ -510,6 +562,13 @@ def create_application_tools() -> list[Tool]:
                         "type": "boolean",
                         "description": (
                             "Use SIGKILL instead of SIGTERM."
+                        ),
+                    },
+                    "dry_run": {
+                        "type": "boolean",
+                        "description": (
+                            "Preview matched processes without "
+                            "terminating any of them."
                         ),
                     },
                 },
