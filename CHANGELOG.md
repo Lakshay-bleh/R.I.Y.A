@@ -1,3 +1,17 @@
+# v0.9.10 Default tool registration
+
+Fixed
+- get_tool_service() built a bare ToolService() with nothing
+  registered and no SafetyPolicy configured — meaning even with
+  routing wired up (previous task), there was nothing for the model
+  to route to, and no confirmation gate for it to run through. Now
+  registers app.launch/open/exists/which/close,
+  process.list/get/exists, and the system.* tools, backed by a real
+  SafetyPolicy(). Deliberately excludes process.kill (only reachable
+  via app.close, which resolves names instead of exposing raw PIDs
+  to route to), shell.*, and filesystem/network/package/workspace
+  tools.
+
 # v0.9.9 ChatService tool routing
 
 Added

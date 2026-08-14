@@ -15,6 +15,14 @@ from .storage import ModelStorage
 from .tool_service import ToolService
 from .memory_integration import MemoryIntegration
 from .backends.llama_cpp import LlamaCppBackend
+from riya.tools.api import ToolAPI
+from riya.tools.builtin import (
+    create_application_tools,
+    create_process_tools,
+    create_system_info_tools,
+)
+from riya.tools.registry import ToolRegistry
+from riya.tools.safety import SafetyPolicy
 
 _MODEL_ROOT: Path | None = None
 _REGISTRY: Optional[ModelRegistry] = None
@@ -109,7 +117,25 @@ def get_tool_service() -> ToolService:
     global _TOOL_SERVICE
 
     if _TOOL_SERVICE is None:
-        _TOOL_SERVICE = ToolService()
+        registry = ToolRegistry()
+
+        for tool in create_application_tools():
+            registry.register(tool)
+
+        # process.kill is deliberately not registered directly: the
+        # model only ever reaches process control through app.close,
+        # which resolves a friendly name server-side rather than
+        # exposing a raw PID as something to guess at.
+        for tool in create_process_tools():
+            if tool.name != "process.kill":
+                registry.register(tool)
+
+        for tool in create_system_info_tools():
+            registry.register(tool)
+
+        api = ToolAPI(registry=registry, safety=SafetyPolicy())
+
+        _TOOL_SERVICE = ToolService(api=api)
 
     return _TOOL_SERVICE
 
