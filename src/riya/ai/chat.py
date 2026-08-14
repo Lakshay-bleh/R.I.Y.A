@@ -7,6 +7,7 @@ from .generation import GenerationConfig
 from .manager import ModelManager
 from .memory_integration import MemoryIntegration
 from .tool_service import ToolService
+from riya.tools.safety import is_dangerous
 
 
 class ChatService:
@@ -17,6 +18,8 @@ class ChatService:
         memory: MemoryIntegration | None = None,
         tools: ToolService | None = None,
         settings: ModelConfig | None = None,
+        router=None,
+        confirm=None,
     ):
         self.manager = manager
         self.conversation = Conversation()
@@ -26,6 +29,8 @@ class ChatService:
         )
         self.memory = memory
         self.tools = tools
+        self.router = router
+        self.confirm = confirm
 
     def _default_generation_config(self) -> GenerationConfig:
         if self.settings is None:
@@ -132,6 +137,85 @@ class ChatService:
 
         return f"Got it, I'll remember that {value}"
 
+    def _maybe_route_tool_call(self, message: str) -> str | None:
+        """Let the model decide to call a tool, gated by confirmation.
+
+        Routing failure, an unrecognized tool, or invalid arguments all
+        fail safe: this returns None, and the caller falls through to
+        the normal conversational reply. See the design spec for why
+        confirmation — not the router's own judgment — is the actual
+        safety boundary:
+        docs/superpowers/specs/2026-08-14-model-tool-calling-design.md
+        """
+
+        if self.router is None or self.tools is None:
+            return None
+
+        decision = self.router.route(message, self.tools.list_tools())
+
+        if decision is None:
+            return None
+
+        tool = self.tools.get_tool(decision["tool"])
+
+        if tool is None:
+            return None
+
+        arguments = decision.get("arguments", {})
+
+        if not isinstance(arguments, dict):
+            return None
+
+        required = tool.input_schema.get("required", [])
+
+        if any(key not in arguments for key in required):
+            return None
+
+        allowed_keys = set(tool.input_schema.get("properties", {}))
+
+        if allowed_keys and not set(arguments) <= allowed_keys:
+            return None
+
+        safety = getattr(self.tools.api, "safety", None)
+
+        permitted = (
+            safety is None or safety.permissions.permits(tool)
+        )
+
+        if permitted and is_dangerous(tool):
+            if safety is None or self.confirm is None:
+                return None
+
+            if not safety.approvals.is_approved(tool.name):
+                if not self.confirm(tool, arguments):
+                    return (
+                        f"Okay, I won't run {tool.name}."
+                    )
+
+                safety.approvals.approve(tool.name, once=True)
+
+        # execute_tool(name, *args, **kwargs) binds its own first
+        # parameter as "name" — a tool argument that happens to also
+        # be called "name" (e.g. app.close's) would collide with it
+        # as a keyword. Passing schema-ordered values positionally
+        # sidesteps that clash for any tool, not just this one.
+        ordered_keys = list(tool.input_schema.get("properties", {}))
+        positional = [
+            arguments[key] for key in ordered_keys if key in arguments
+        ]
+        remaining = {
+            key: value
+            for key, value in arguments.items()
+            if key not in ordered_keys
+        }
+
+        result = self.tools.execute_tool(tool.name, *positional, **remaining)
+
+        if not result.success:
+            return f"I can't do that: {result.error}"
+
+        return f"Done — {result.value}"
+
     def send(
         self,
         message: str,
@@ -151,6 +235,12 @@ class ChatService:
             self.conversation.add_user(message)
             self.conversation.add_assistant(remember_response)
             return remember_response
+
+        route_response = self._maybe_route_tool_call(message)
+        if route_response is not None:
+            self.conversation.add_user(message)
+            self.conversation.add_assistant(route_response)
+            return route_response
 
         self.conversation.add_user(message)
         messages = self._build_messages(message)
@@ -188,6 +278,13 @@ class ChatService:
             self.conversation.add_user(message)
             self.conversation.add_assistant(remember_response)
             yield remember_response
+            return
+
+        route_response = self._maybe_route_tool_call(message)
+        if route_response is not None:
+            self.conversation.add_user(message)
+            self.conversation.add_assistant(route_response)
+            yield route_response
             return
 
         self.conversation.add_user(message)

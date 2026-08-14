@@ -1,3 +1,21 @@
+# v0.9.9 ChatService tool routing
+
+Added
+- ChatService gains optional router/confirm constructor parameters
+  and _maybe_route_tool_call(), tried after the existing !tool and
+  remember shortcuts. A non-null routing decision validates its
+  arguments against the tool's input_schema, and for a dangerous tool
+  with no standing approval, calls the new argument-aware confirm
+  callback before pre-authorizing a one-shot ApprovalStore entry and
+  delegating execution to the existing, UNMODIFIED
+  SafetyPolicy.check()/ToolExecutor path (see this task's design
+  spec for why SafetyPolicy.check() itself could not change: its
+  single-argument confirm(tool) shape is pinned by
+  tests/tools/test_v0815_confirmation.py). Routing failure, an
+  unrecognized tool name, or schema-invalid arguments all fail safe
+  to the normal conversational reply. Both new parameters default to
+  None and change nothing for existing callers.
+
 # v0.9.8 app.close tool
 
 Added
