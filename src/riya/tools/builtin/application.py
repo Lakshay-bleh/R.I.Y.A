@@ -13,11 +13,14 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+
+import psutil
 
 from riya.tools.definition import Tool
 
@@ -236,6 +239,79 @@ class ApplicationLauncher:
             f"Unsupported operating system: {sys.platform}"
         )
 
+    def close(
+        self,
+        name: str,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """
+        Close running application(s) whose process name contains `name`
+        (case-insensitive substring match against psutil's process
+        names — the same source `process.list` in
+        riya/tools/builtin/process.py reads, kept independent here
+        rather than imported since the two modules have no shared
+        dependency today).
+
+        A name matching zero processes is not an error: it returns an
+        empty match list. A name matching several processes closes all
+        of them.
+        """
+
+        self._validate_application(name)
+
+        if not isinstance(force, bool):
+            raise TypeError(
+                "force must be a boolean."
+            )
+
+        needle = name.lower()
+        signal_to_send = signal.SIGKILL if force else signal.SIGTERM
+
+        matched = []
+
+        for proc in psutil.process_iter(["pid", "name"]):
+            process_name = proc.info["name"] or ""
+
+            # Check if needle is in the process name
+            if needle in process_name.lower():
+                found = True
+            else:
+                # Also check the command line for a match
+                found = False
+                try:
+                    cmdline = proc.cmdline()
+                    cmdline_str = " ".join(cmdline).lower()
+                    if needle in cmdline_str:
+                        found = True
+                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                    # If we can't read the command line, just use the name match
+                    pass
+
+            if not found:
+                continue
+
+            terminated = False
+
+            try:
+                os.kill(proc.info["pid"], signal_to_send)
+                terminated = True
+
+            except ProcessLookupError:
+                terminated = False
+
+            matched.append(
+                {
+                    "pid": proc.info["pid"],
+                    "name": process_name,
+                    "terminated": terminated,
+                }
+            )
+
+        return {
+            "name": name,
+            "matched": matched,
+        }
+
     # ========================================================
     # INTERNAL VALIDATION
     # ========================================================
@@ -404,6 +480,55 @@ def create_application_tools() -> list[Tool]:
                 ),
                 "output_description": (
                     "Launcher information and process ID when available."
+                ),
+                "risk": "dangerous",
+            },
+        ),
+        Tool(
+            name="app.close",
+            description=(
+                "Close running application(s) matching a name."
+            ),
+            handler=launcher.close,
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": (
+                            "Substring to match against running "
+                            "process names, case-insensitive."
+                        ),
+                    },
+                    "force": {
+                        "type": "boolean",
+                        "description": (
+                            "Use SIGKILL instead of SIGTERM."
+                        ),
+                    },
+                },
+                "required": ["name"],
+            },
+            metadata={
+                "version": "1.0.0",
+                "author": "RIYA",
+                "category": "application",
+                "tags": [
+                    "builtin",
+                    "application",
+                    "process",
+                ],
+                "capabilities": [
+                    "kill",
+                    "execute",
+                ],
+                "input_description": (
+                    "Application/process name substring, "
+                    "and optional force flag."
+                ),
+                "output_description": (
+                    "List of matched processes and whether each "
+                    "was terminated."
                 ),
                 "risk": "dangerous",
             },

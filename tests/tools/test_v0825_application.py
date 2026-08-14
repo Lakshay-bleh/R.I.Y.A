@@ -222,7 +222,7 @@ def test_open_rejects_empty_target():
 def test_create_application_tools():
     tools = create_application_tools()
 
-    assert len(tools) == 4
+    assert len(tools) == 5
 
     names = [
         tool.name
@@ -234,6 +234,7 @@ def test_create_application_tools():
         "app.exists",
         "app.which",
         "app.open",
+        "app.close",
     ]
 
 
@@ -309,7 +310,7 @@ def test_application_tools_register():
         create_application_tools()
     )
 
-    assert registry.count() == 4
+    assert registry.count() == 5
 
 
 def test_application_discovery():
@@ -323,7 +324,7 @@ def test_application_discovery():
         category="application"
     )
 
-    assert len(results) == 4
+    assert len(results) == 5
 
 
 def test_application_launch_discovery():
@@ -431,3 +432,181 @@ def test_app_launch_can_be_approved():
     assert result.value["started"] is True
     assert result.value["completed"] is True
     assert result.value["returncode"] == 0
+
+
+import subprocess
+import time
+
+import psutil
+
+
+def _spawn_sleeper(marker: str):
+    """A real short-lived subprocess with a distinctive, greppable
+    command line, so close() can find it by name without depending on
+    any specific real application being installed."""
+
+    process = subprocess.Popen(
+        [sys.executable, "-c", f"import time; time.sleep(30)  # {marker}"],
+    )
+
+    # Give the OS a moment to register the process before psutil looks
+    # for it.
+    time.sleep(0.2)
+
+    return process
+
+
+def test_close_terminates_a_matching_process():
+    launcher = ApplicationLauncher()
+    marker = "riya_test_close_marker_one"
+
+    process = _spawn_sleeper(marker)
+
+    try:
+        result = launcher.close(marker)
+
+        assert result["name"] == marker
+        assert len(result["matched"]) == 1
+        assert result["matched"][0]["pid"] == process.pid
+        assert result["matched"][0]["terminated"] is True
+
+        process.wait(timeout=5)
+
+        assert not psutil.pid_exists(process.pid)
+
+    finally:
+        if process.poll() is None:
+            process.kill()
+
+
+def test_close_with_no_match_returns_empty_list():
+    launcher = ApplicationLauncher()
+
+    result = launcher.close("riya_application_that_does_not_exist_anywhere")
+
+    assert result["matched"] == []
+
+
+def test_close_does_not_affect_unrelated_processes():
+    launcher = ApplicationLauncher()
+    unrelated_marker = "riya_test_close_marker_unrelated"
+    target_marker = "riya_test_close_marker_target"
+
+    unrelated = _spawn_sleeper(unrelated_marker)
+    target = _spawn_sleeper(target_marker)
+
+    try:
+        result = launcher.close(target_marker)
+
+        assert len(result["matched"]) == 1
+        assert result["matched"][0]["pid"] == target.pid
+
+        target.wait(timeout=5)
+
+        assert not psutil.pid_exists(target.pid)
+        assert psutil.pid_exists(unrelated.pid)
+
+    finally:
+        for process in (unrelated, target):
+            if process.poll() is None:
+                process.kill()
+
+
+def test_close_is_case_insensitive():
+    launcher = ApplicationLauncher()
+    marker = "riya_test_close_marker_case"
+
+    process = _spawn_sleeper(marker)
+
+    try:
+        result = launcher.close(marker.upper())
+
+        assert len(result["matched"]) == 1
+
+        process.wait(timeout=5)
+
+    finally:
+        if process.poll() is None:
+            process.kill()
+
+
+def test_close_rejects_non_string_name():
+    launcher = ApplicationLauncher()
+
+    try:
+        launcher.close(123)
+        assert False, "expected TypeError"
+    except TypeError:
+        pass
+
+
+def test_close_rejects_empty_name():
+    launcher = ApplicationLauncher()
+
+    try:
+        launcher.close("")
+        assert False, "expected ValueError"
+    except ValueError:
+        pass
+
+
+def test_close_rejects_non_boolean_force():
+    launcher = ApplicationLauncher()
+
+    try:
+        launcher.close("anything", force="yes")
+        assert False, "expected TypeError"
+    except TypeError:
+        pass
+
+
+def test_app_close_is_registered():
+    tools = create_application_tools()
+    names = {tool.name for tool in tools}
+
+    assert "app.close" in names
+
+
+def test_app_close_is_dangerous():
+    tools = create_application_tools()
+    close_tool = next(tool for tool in tools if tool.name == "app.close")
+
+    assert is_dangerous(close_tool)
+
+
+def test_app_close_has_a_real_input_schema():
+    """Unlike the other application tools (which have no input_schema
+    at all — see application.py's existing Tool(...) calls), app.close
+    needs one: it is the tool the router most needs to constrain
+    argument shape for, per the design spec."""
+
+    tools = create_application_tools()
+    close_tool = next(tool for tool in tools if tool.name == "app.close")
+
+    assert close_tool.input_schema.get("type") == "object"
+    assert "name" in close_tool.input_schema.get("properties", {})
+    assert "name" in close_tool.input_schema.get("required", [])
+
+
+def test_app_close_requires_approval():
+    registry = ToolRegistry()
+    tools = create_application_tools()
+
+    for tool in tools:
+        registry.register(tool)
+
+    safety = SafetyPolicy(approvals=ApprovalStore())
+    api = ToolAPI(registry=registry, safety=safety)
+
+    marker = "riya_test_close_marker_approval"
+    process = _spawn_sleeper(marker)
+
+    try:
+        result = api.execute("app.close", marker)
+
+        assert not result.success
+        assert "not been approved" in result.error
+
+    finally:
+        if process.poll() is None:
+            process.kill()
