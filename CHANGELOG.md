@@ -1,3 +1,18 @@
+# v0.9.11 Model-driven tool calling, wired into chat
+
+Added
+- The interactive chat command now wires a real, argument-aware
+  confirmation prompt ("Allow app.close(name='code')? [y/N]") into
+  ChatService, completing the model-driven tool-routing feature
+  (routing: v0.9.7, app.close: v0.9.8, ChatService integration:
+  v0.9.9, default registration: v0.9.10). get_chat_service() builds a
+  ToolRouter from the real backend; non-interactive callers get
+  routing with no confirm configured, which per design never executes
+  a dangerous tool without one.
+
+Documentation
+- docs/AI.md: new "Model-driven tool routing" section.
+
 # v0.9.10 Default tool registration
 
 Fixed

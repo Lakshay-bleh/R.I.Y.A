@@ -254,6 +254,64 @@ generates arguments" (an LLM-driven tool call) is not implemented — tool
 invocation is a fixed `!tool <name> <args...>` syntax matched against the
 user's own input.
 
+## Model-driven tool routing
+
+In addition to the `!tool <name> <args>` literal prefix above, the
+model itself can decide to call a tool. This is a separate mechanism,
+tried after both `_maybe_run_tool` and `_maybe_remember` and before the
+normal conversational reply (`riya/ai/chat.py`,
+`ChatService._maybe_route_tool_call`).
+
+`riya/ai/router.py`'s `ToolRouter` asks the model a single
+grammar-constrained question per turn — "does this message call for one
+of the available tools, and if so which one and with what arguments" —
+using `LlamaGrammar.from_json_schema` so the answer is always
+syntactically valid JSON. This was verified live against the real
+model before being built: grammar constraints fix JSON syntax, they do
+not fix the model's judgment about *whether* to act (asked to route
+"How are you?", the model still chose a tool). Routing failure, an
+unrecognized tool name, or arguments that don't validate against the
+tool's `input_schema` all fail safe — `_maybe_route_tool_call` returns
+`None` and the caller falls through to a normal reply, exactly as if no
+tool had been mentioned.
+
+**Confirmation is the actual safety boundary, not routing accuracy.**
+Any tool flagged `is_dangerous` (`riya.tools.safety`) requires
+confirmation unless already approved. `ChatService`'s `confirm`
+constructor parameter is `(tool, arguments) -> bool` — argument-aware,
+so a real prompt can show *what* will run, not just which tool. This is
+deliberately a different callback from `SafetyPolicy.confirm`, which is
+existing, tested code with a pinned single-argument `confirm(tool)`
+shape (`tests/tools/test_v0815_confirmation.py`) that this feature does
+not modify: on approval, `ChatService` pre-authorizes a one-shot
+`ApprovalStore` entry (`safety.approvals.approve(tool.name, once=True)`)
+and then executes through the existing, unmodified
+`ToolService.execute_tool()` → `ToolExecutor.execute()` →
+`SafetyPolicy.check()` path, which consumes that approval itself.
+
+`riya/commands/chat.py`'s interactive `chat` command wires a real
+`input()`-based `confirm` that prints the tool name and every argument
+before reading a y/N line — `get_chat_service()` itself (used by
+non-interactive callers too) leaves `confirm` unset, so a `ChatService`
+built without the interactive command routes but never executes a
+dangerous tool.
+
+**Default tool set** (`riya/ai/api.py`'s `get_tool_service()`):
+`app.launch`, `app.open`, `app.exists`, `app.which`, `app.close`,
+`process.list`, `process.get`, `process.exists`, and every `system.*`
+tool. Deliberately excluded: `process.kill` directly (only reachable
+through `app.close`, which resolves a friendly name to a PID
+server-side rather than asking the router to guess one), `shell.*`, and
+`filesystem.*`/`network.*`/`package.*`/`workspace.*`. `app.close`
+(`riya/tools/builtin/application.py`) is the one new tool this feature
+added — a case-insensitive substring match against running process
+names, reusing the same `psutil`/`os.kill` primitives
+`process.py`'s `ProcessTool.kill` already uses.
+
+This is Linux-only for now — `app.close`'s process matching is
+platform-general (`psutil`), but this feature has not been verified on
+macOS/Windows.
+
 ## CLI commands
 
 Exact commands as registered in `riya/core/registry.py` /

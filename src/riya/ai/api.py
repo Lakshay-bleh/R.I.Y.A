@@ -15,6 +15,7 @@ from .storage import ModelStorage
 from .tool_service import ToolService
 from .memory_integration import MemoryIntegration
 from .backends.llama_cpp import LlamaCppBackend
+from riya.ai.router import ToolRouter
 from riya.tools.api import ToolAPI
 from riya.tools.builtin import (
     create_application_tools,
@@ -169,11 +170,14 @@ def get_chat_service() -> ChatService:
         if models:
             manager.load(models[0].name)
 
+    router = ToolRouter(manager.backend)
+
     _CHAT = ChatService(
         manager,
         memory=get_memory_integration(),
         tools=get_tool_service(),
         settings=ModelConfig(),
+        router=router,
     )
 
     return _CHAT
