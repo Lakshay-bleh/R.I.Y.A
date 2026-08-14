@@ -86,6 +86,17 @@ def test_route_fn_returning_malformed_dict_is_swallowed_to_none():
     assert result is None
 
 
+def test_route_fn_returning_unknown_tool_name_is_swallowed_to_none():
+    def route_fn(message, tools):
+        return {"tool": "not.a.real.tool", "arguments": {}}
+
+    router = ToolRouter(FakeBackend(), route_fn=route_fn)
+
+    result = router.route("close vs code", [make_tool("app.close")])
+
+    assert result is None
+
+
 def test_default_route_builds_grammar_and_calls_backend_chat():
     """Without route_fn, route() must call backend.chat() with a
     grammar= kwarg built from the given tools' names."""
