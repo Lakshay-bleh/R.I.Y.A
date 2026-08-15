@@ -116,3 +116,27 @@ def test_failed_execution_does_not_leave_a_leaked_approval():
     assert reply
     safety = tools.api.safety
     assert safety.approvals.is_approved("app.close") is False
+
+
+def test_failed_preview_does_not_leave_a_leaked_approval_after_decline():
+    # Same failure mode as test_failed_execution_does_not_leave_a_leaked_approval
+    # above, but targeting the dry-run PREVIEW call specifically: the
+    # tool is disabled, so the preview dispatch fails before ever
+    # reaching SafetyPolicy.check(), leaving its one-shot approval
+    # grant unconsumed. If the user then declines the confirmation
+    # prompt, the real execution's dispatch (and its own revoke-on-
+    # failure guard) never runs — so unless the preview's own grant is
+    # separately revoked on failure, it leaks into a later turn and
+    # would let app.close run for real with zero confirmation.
+    tools = ai_api.get_tool_service()
+    tool = tools.get_tool("app.close")
+    tool.disable()
+
+    chat = make_chat_service({"tool": "app.close", "arguments": {"name": "definitely-not-a-real-process-xyz"}})
+    chat._confirm_fn.result = False
+
+    reply = chat.send("close definitely-not-a-real-process-xyz")
+
+    assert reply
+    safety = tools.api.safety
+    assert safety.approvals.is_approved("app.close") is False

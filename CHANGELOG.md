@@ -1,3 +1,25 @@
+# v0.9.13 Fix leaked approval from a failed app.close preview
+
+Fixed
+- Critical: app.close's dry-run preview grants a scoped one-shot
+  approval so its own SafetyPolicy-gated dispatch can go through, but
+  if that dry-run dispatch fails before ever reaching
+  SafetyPolicy.check() (a disabled tool, an exceeded max_calls cap),
+  the grant was never consumed by ApprovalStore.consume() and nothing
+  revoked it. Declining the subsequent confirmation prompt then left
+  the leaked approval in place, so a LATER turn would find app.close
+  already approved and execute it for real with zero confirmation.
+  ChatService._maybe_route_tool_call now revokes any still-unconsumed
+  one-shot approval from a failed preview dispatch, mirroring the
+  same guard already used for the real execution's approval.
+- tests/ai/test_chat.py's make_close_tool() test double was literally
+  named "app.close", which unintentionally triggered the same
+  special-cased dry-run preview branch and made its dry-run dispatch
+  fail silently (the test handler doesn't accept dry_run), so those
+  tests no longer exercised what they appeared to. Renamed the test
+  double to "test.dangerous_tool"; the real app.close tool is
+  unaffected.
+
 # v0.9.12 Final review fixes
 
 Fixed

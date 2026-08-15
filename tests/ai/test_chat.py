@@ -279,7 +279,7 @@ from riya.tools.safety import ApprovalStore, SafetyPolicy
 
 def make_close_tool(handler=None):
     return Tool(
-        name="app.close",
+        name="test.dangerous_tool",
         description="Close an application.",
         handler=handler or (lambda name, force=False: {
             "name": name,
@@ -340,13 +340,13 @@ def test_routed_tool_executes_and_replies():
     tool = make_close_tool()
     chat = make_routed_chat(
         tool,
-        {"tool": "app.close", "arguments": {"name": "code"}},
+        {"tool": "test.dangerous_tool", "arguments": {"name": "code"}},
     )
 
     reply = chat.send("close vs code")
 
     assert reply
-    assert chat._confirm_calls == [("app.close", {"name": "code"})]
+    assert chat._confirm_calls == [("test.dangerous_tool", {"name": "code"})]
     assert len(chat.conversation.messages) == 2
     assert chat.conversation.messages[0].role == "user"
     assert chat.conversation.messages[0].content == "close vs code"
@@ -358,7 +358,7 @@ def test_routed_tool_user_declines():
     tool = make_close_tool()
     chat = make_routed_chat(
         tool,
-        {"tool": "app.close", "arguments": {"name": "code"}},
+        {"tool": "test.dangerous_tool", "arguments": {"name": "code"}},
         confirm_result=False,
     )
 
@@ -378,12 +378,12 @@ def test_routed_tool_denied_by_policy_never_calls_confirm():
         approvals=ApprovalStore(),
         permissions=__import__(
             "riya.tools.safety", fromlist=["PermissionPolicy"]
-        ).PermissionPolicy(blocklist=["app.close"]),
+        ).PermissionPolicy(blocklist=["test.dangerous_tool"]),
     )
 
     chat = make_routed_chat(
         tool,
-        {"tool": "app.close", "arguments": {"name": "code"}},
+        {"tool": "test.dangerous_tool", "arguments": {"name": "code"}},
         safety=safety,
     )
 
@@ -425,7 +425,7 @@ def test_routed_invalid_arguments_falls_through_to_normal_chat():
     tool = make_close_tool()
     chat = make_routed_chat(
         tool,
-        {"tool": "app.close", "arguments": {"wrong_key": "code"}},
+        {"tool": "test.dangerous_tool", "arguments": {"wrong_key": "code"}},
     )
 
     reply = chat.send("close vs code")
@@ -470,7 +470,7 @@ def test_no_confirm_configured_never_executes_dangerous_tool():
     router = ToolRouter(
         manager.backend,
         route_fn=lambda message, tools: {
-            "tool": "app.close",
+            "tool": "test.dangerous_tool",
             "arguments": {"name": "code"},
         },
     )
@@ -486,7 +486,7 @@ def test_streaming_routed_tool_records_both_turns():
     tool = make_close_tool()
     chat = make_routed_chat(
         tool,
-        {"tool": "app.close", "arguments": {"name": "code"}},
+        {"tool": "test.dangerous_tool", "arguments": {"name": "code"}},
     )
 
     chunks = list(chat.stream("close vs code"))
@@ -504,7 +504,7 @@ def test_routed_tool_execution_failure_produces_a_reply_not_an_exception():
     tool = make_close_tool(handler=failing_handler)
     chat = make_routed_chat(
         tool,
-        {"tool": "app.close", "arguments": {"name": "code"}},
+        {"tool": "test.dangerous_tool", "arguments": {"name": "code"}},
     )
 
     reply = chat.send("close vs code")

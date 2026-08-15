@@ -240,6 +240,12 @@ class ChatService:
                     safety.approvals.approve(tool.name, once=True)
                     preview_result = _dispatch({**arguments, "dry_run": True})
 
+                    if (
+                        not preview_result.success
+                        and safety.approvals.is_approved(tool.name)
+                    ):
+                        safety.approvals.revoke(tool.name)
+
                     if preview_result.success:
                         matched = preview_result.value.get("matched", [])
                         preview = (
