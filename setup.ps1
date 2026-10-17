@@ -36,7 +36,7 @@ Write-Host "==> Installing dependencies"
 
 if ($Build) {
     Write-Host "==> Building standalone binary"
-    & $venvPy -m PyInstaller --onefile --name riya --clean --noconfirm --collect-submodules riya.plugins main.py
+    & $venvPy -m PyInstaller --onefile --name riya --clean --noconfirm --collect-submodules riya.plugins --collect-all llama_cpp main.py
     Write-Host "==> Built dist\riya.exe"
 }
 

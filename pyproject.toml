@@ -14,6 +14,9 @@ dynamic = ["version", "dependencies"]
 version = { attr = "riya.__version__" }
 dependencies = { file = ["requirements.txt"] }
 
+[project.optional-dependencies]
+voice = ["sounddevice", "numpy", "faster-whisper", "pyserial"]
+
 [tool.setuptools]
 package-dir = { "" = "src" }
 

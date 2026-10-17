@@ -2,7 +2,22 @@
 
 Cross-platform AI Command Line Assistant.
 
-Where this is going: [ROADMAP.md](ROADMAP.md).
+Where this is going: [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Jarvis mode
+
+RIYA can act as an autonomous assistant for your computer and home.
+
+```bash
+export ANTHROPIC_API_KEY=...     # or use a local model: jarvis config brain local
+riya jarvis                      # talk to it (typed)
+riya jarvis --voice              # hands-free: say "Riya, ..."
+riya ask "what is eating my memory?"
+```
+
+It sees the screen, uses the mouse and keyboard, runs commands, searches the
+web, controls smart-home devices, remembers things, and runs scheduled work.
+Anything dangerous asks first. See [docs/Jarvis.md](docs/Jarvis.md).
 
 ## Download a prebuilt binary
 

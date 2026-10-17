@@ -5,3 +5,5 @@ packaging
 psutil
 llama-cpp-python
 huggingface_hub
+anthropic>=1.0
+requests

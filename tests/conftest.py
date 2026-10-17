@@ -23,3 +23,16 @@ def isolated_memory_store(tmp_path, monkeypatch):
         "DEFAULT_MEMORY_FILE",
         tmp_path / "memories.json",
     )
+
+
+@pytest.fixture(autouse=True)
+def isolated_riya_home(tmp_path, monkeypatch):
+    """Jarvis settings, audit log, tasks and screenshots live under RIYA_HOME."""
+
+    monkeypatch.setenv("RIYA_HOME", str(tmp_path / "riya-home"))
+
+    for variable in (
+        "RIYA_BRAIN", "RIYA_MODEL", "RIYA_EFFORT", "RIYA_AUTONOMY",
+        "RIYA_HA_URL", "RIYA_HA_TOKEN", "RIYA_USER_NAME", "RIYA_TTS_COMMAND",
+    ):
+        monkeypatch.delenv(variable, raising=False)

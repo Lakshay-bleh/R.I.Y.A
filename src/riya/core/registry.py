@@ -34,6 +34,7 @@ from riya.commands.var import var_command
 from riya.commands.chat import chat_command
 from riya.commands.model import model_command
 from riya.commands.ai import ai_command
+from riya.commands.jarvis import jarvis_shell, ask_shell
 
 commands = {
     "hello": hello,
@@ -79,6 +80,9 @@ commands = {
     "exit": exit_riya,
 
     "chat" : chat_command,
+
+    "jarvis": jarvis_shell,
+    "ask": ask_shell,
 }
 
 

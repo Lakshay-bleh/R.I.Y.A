@@ -21,7 +21,7 @@ def selftest():
 
     from riya.core.registry import commands
 
-    required = ["help", "exit", "plugin-list", "plugin-new"]
+    required = ["help", "exit", "plugin-list", "plugin-new", "jarvis", "ask"]
     missing = [name for name in required if name not in commands]
 
     if missing:
@@ -43,6 +43,15 @@ def main():
 
     if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
         return selftest()
+
+    # riya jarvis ... / riya ask ... run the assistant directly, so it can be
+    # started from a service or a shortcut without the shell prompt.
+    if len(sys.argv) > 1 and sys.argv[1] in ("jarvis", "ask"):
+        from riya.commands.jarvis import ask_command, jarvis_command
+
+        handler = jarvis_command if sys.argv[1] == "jarvis" else ask_command
+
+        return handler(sys.argv[2:])
 
     initialize()
 

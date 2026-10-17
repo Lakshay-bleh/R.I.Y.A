@@ -1,3 +1,34 @@
+# v0.10.0 Autonomous assistant (Jarvis mode)
+
+Added
+- `jarvis` and `ask` commands: a multi-step agent (think, act, observe) that
+  works toward a goal on its own. `riya jarvis` / `riya ask ...` also run
+  without the shell prompt.
+- Brains: Claude through the official SDK (native tool use, vision), or the
+  local llama.cpp model offline. `brain: auto` picks Claude when
+  ANTHROPIC_API_KEY is set.
+- Laptop control (screen capture and understanding, mouse, keyboard,
+  clipboard, volume, brightness, notifications, windows, media keys, power,
+  shell), web search/fetch, Wake-on-LAN, serial devices.
+- Smart home through Home Assistant, with doors, garage doors, alarms and raw
+  service calls behind a confirm-every-time tool.
+- Voice: wake word, offline speech-to-text (faster-whisper), text-to-speech
+  through the OS engine, spoken yes/no confirmations.
+- Scheduler (reminders, recurring goals, optional proactive check-ins) and an
+  append-only audit log (`jarvis audit`).
+- Safety tiers on top of the existing SafetyPolicy: dangerous tools ask,
+  screen/input/clipboard ask once per session, power and security tools ask
+  every time even in autonomous mode, destructive shell commands are always
+  refused. Unattended runs (scheduled tasks) can never approve anything.
+
+Fixed (found by running the desktop tools against a real X11 session)
+- Clipboard writes hung until timeout because xclip forks and held our pipes.
+- pyautogui calls sys.exit() when tkinter is missing, which would have killed
+  the whole assistant; now reported as a normal error.
+
+Changed
+- Version 0.10.0. New optional extras: `pip install riya[voice]`.
+
 # v0.9.13 Fix leaked approval from a failed app.close preview
 
 Fixed

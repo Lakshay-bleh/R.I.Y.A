@@ -520,4 +520,16 @@ help_data = {
         "usage": "chat",
         "example": "chat",
     },
+
+    "jarvis": {
+        "description": "Autonomous assistant: controls this computer, smart home and voice. Run `jarvis help`.",
+        "usage": "jarvis [--voice | --speak | status | config | tools | remind | tasks | audit | autostart]",
+        "example": "jarvis --voice",
+    },
+
+    "ask": {
+        "description": "Give RIYA one task to carry out autonomously, then exit.",
+        "usage": "ask <request>",
+        "example": "ask what is eating my memory and close it",
+    },
 }

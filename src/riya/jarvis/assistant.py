@@ -1,0 +1,198 @@
+"""Puts the pieces together: settings -> tools -> brain -> agent."""
+
+from __future__ import annotations
+
+import sys
+
+from riya.ai.tool_service import ToolService
+from riya.tools.api import ToolAPI
+from riya.tools.builtin import (
+    create_application_tools,
+    create_filesystem_tools,
+    create_process_tools,
+    create_system_info_tools,
+)
+from riya.tools.builtin.desktop import create_desktop_tools
+from riya.tools.builtin.hardware import create_hardware_tools
+from riya.tools.builtin.helpers import schema_from_handler
+from riya.tools.builtin.web import create_web_tools
+from riya.tools.registry import ToolRegistry
+from riya.tools.safety import SafetyPolicy
+
+from .agent import Agent
+from .agent_tools import (
+    create_memory_tools,
+    create_schedule_tools,
+    create_voice_tools,
+)
+from .audit import AuditLog
+from .brain import build_brain
+from .scheduler import Scheduler, SchedulerRunner
+from .settings import load_settings
+from .voice import Speaker
+
+PROACTIVE_ID = "proactive"
+PROACTIVE_GOAL = (
+    "Quietly review this machine (battery, disk, memory, anything that looks "
+    "wrong) and my scheduled tasks. If there is something I should know about "
+    "right now, tell me in one sentence. Otherwise reply with exactly: NOTHING"
+)
+
+# Legacy tools worth giving the agent. process.kill is deliberately absent:
+# the agent closes applications by name through app.close instead.
+_LEGACY_SKIP = {"process.kill", "system.architecture", "system.python",
+                "system.hostname", "system.user", "app.launch"}
+
+
+def build_tools(settings, scheduler, speaker, deliver, memory=None) -> ToolService:
+    registry = ToolRegistry()
+    tools = []
+
+    for factory in (
+        create_filesystem_tools,
+        create_process_tools,
+        create_system_info_tools,
+        create_application_tools,
+    ):
+        for tool in factory():
+            if tool.name in _LEGACY_SKIP:
+                continue
+
+            # Most legacy tools shipped with no schema; derive one so the
+            # model knows the argument names.
+            if not tool.input_schema:
+                tool.input_schema = schema_from_handler(tool.handler)
+
+            tools.append(tool)
+
+    tools += create_desktop_tools()
+    tools += create_web_tools()
+    tools += create_hardware_tools()
+    tools += create_schedule_tools(scheduler)
+    tools += create_voice_tools(deliver)
+
+    if memory is not None:
+        tools += create_memory_tools(memory)
+
+    if settings.ha_url and settings.ha_token:
+        from riya.tools.builtin.home import HomeAssistant, create_home_tools
+
+        tools += create_home_tools(HomeAssistant(settings.ha_url, settings.ha_token))
+
+    for tool in tools:
+        registry.register(tool, replace=True)
+
+    api = ToolAPI(registry=registry, safety=SafetyPolicy(), timeout=180)
+
+    return ToolService(api=api)
+
+
+class Jarvis:
+    """Everything one running assistant needs."""
+
+    def __init__(
+        self,
+        settings=None,
+        *,
+        brain=None,
+        speaker=None,
+        scheduler=None,
+        memory=None,
+        audit=None,
+        out=None,
+    ):
+        self.settings = settings or load_settings()
+        self.brain = brain or build_brain(self.settings)
+        self.speaker = speaker or Speaker(self.settings.tts_command)
+        self.scheduler = scheduler or Scheduler()
+        self.audit = audit or AuditLog()
+        self.out = out or (lambda text: print(f"\nRIYA: {text}\n", flush=True))
+        self.memory = memory
+        self.tools = build_tools(
+            self.settings, self.scheduler, self.speaker, self.deliver, memory
+        )
+        self.runner: SchedulerRunner | None = None
+
+    # -- output ----------------------------------------------------------
+
+    def deliver(self, text: str) -> None:
+        """Tell the user something, unprompted: print it, say it, notify."""
+
+        self.out(text)
+
+        if self.settings.speak_replies and self.speaker.available():
+            self.speaker.speak(text)
+        else:
+            try:
+                from riya.tools.builtin.desktop import notify_send
+
+                notify_send("RIYA", text[:200])
+            except Exception:
+                pass
+
+    # -- agents ----------------------------------------------------------
+
+    def new_agent(self, confirm=None, on_event=None, max_steps=None) -> Agent:
+        agent = Agent(
+            self.brain,
+            self.tools,
+            confirm=confirm,
+            autonomy=self.settings.autonomy,
+            max_steps=max_steps or self.settings.max_steps,
+            audit=self.audit,
+            memory=self.memory,
+            on_event=on_event,
+        )
+
+        if self.settings.user_name:
+            agent.system_prompt += (
+                f"\nThe user's name is {self.settings.user_name}."
+            )
+
+        return agent
+
+    # -- scheduled work --------------------------------------------------
+
+    def run_task(self, task) -> None:
+        """Run a due task unattended: nobody is there to approve anything."""
+
+        result = self.new_agent(max_steps=15).run(task.goal)
+        answer = result.answer.strip()
+
+        if task.id == PROACTIVE_ID and answer.upper().startswith("NOTHING"):
+            return
+
+        # Tasks usually deliver through voice.say; only speak the closing
+        # reply if the agent did not already.
+        spoke = any(call["tool"] == "voice.say" for call in result.tool_calls)
+
+        if answer and not spoke:
+            self.deliver(answer)
+
+    def start_background(self) -> None:
+        if self.settings.proactive_minutes > 0:
+            self.scheduler.add(
+                PROACTIVE_GOAL,
+                every_seconds=self.settings.proactive_minutes * 60,
+                task_id=PROACTIVE_ID,
+            )
+        else:
+            self.scheduler.cancel(PROACTIVE_ID)
+
+        self.runner = SchedulerRunner(self.scheduler, self.run_task)
+        self.runner.start()
+
+    def stop_background(self) -> None:
+        if self.runner:
+            self.runner.stop()
+
+
+def make_memory():
+    try:
+        from riya.ai.memory_integration import MemoryIntegration
+
+        return MemoryIntegration()
+    except Exception as error:
+        print(f"(memory unavailable: {error})", file=sys.stderr)
+
+        return None

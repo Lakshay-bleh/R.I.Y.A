@@ -1,0 +1,6 @@
+# Optional: hands-free voice and serial hardware.
+# Install with: pip install -r requirements-optional.txt
+sounddevice
+numpy
+faster-whisper
+pyserial
