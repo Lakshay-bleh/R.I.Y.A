@@ -530,7 +530,16 @@ class VoiceSession:
 
         self.speaker.speak(text)
 
+    # Things that must be read on screen before approving: code RIYA wrote
+    # for itself or JavaScript for a logged-in page cannot be judged by ear.
+    SCREEN_ONLY = {"skills.create", "browser.eval"}
+
     def _confirm(self, tool, arguments) -> bool:
+        if tool.name in self.SCREEN_ONLY:
+            self._say("That needs you to read the code on screen. Ask me again from the terminal.")
+
+            return False
+
         question = f"Shall I {describe_action(tool, arguments)}?"
 
         for _ in range(2):

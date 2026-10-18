@@ -86,6 +86,7 @@ class Agent:
         memory=None,
         on_event=None,
         vision=None,
+        site_of=None,
     ):
         self.brain = brain
         self.tools = tools
@@ -100,6 +101,10 @@ class Agent:
         self.on_event = on_event
         # Describes screenshots for brains that cannot see (see brain.Vision).
         self.vision = vision
+        # Returns the website the browser is on. Tools tagged "per-site" ask
+        # for consent once per website, since a click or keystroke in a
+        # logged-in browser acts as the user.
+        self.site_of = site_of
 
         self._enabled: set[str] = set()
         self._goal = ""
@@ -312,6 +317,12 @@ class Agent:
 
         tags = set(tool.metadata.tags)
         group = tool.name.split(".")[0]
+
+        if "per-site" in tags and self.site_of is not None:
+            site = self.site_of() or "this page"
+            group = f"{group}@{site}"
+            arguments = {**arguments, "on_site": site}
+
         supervised = self.autonomy == "supervised"
 
         must_ask = (
@@ -384,8 +395,27 @@ class Agent:
 
         return None
 
+    def _lookup(self, name: str):
+        """A tool by name, also accepting the underscore spelling local models
+        use (video_control) for tools that were not in this turn's subset."""
+
+        tool = self.tools.get_tool(name)
+
+        if tool is not None or "." in name:
+            return tool
+
+        for candidate in self.tools.list_tools(enabled_only=True):
+            if candidate.name.replace(".", "_") == name:
+                return candidate
+
+        return None
+
     def _execute(self, call: ToolCall, performed: list) -> dict:
-        tool = self.tools.get_tool(call.name)
+        tool = self._lookup(call.name)
+
+        if tool is not None:
+            call = ToolCall(call.id, tool.name, call.arguments)
+
         record = {"tool": call.name, "arguments": call.arguments}
 
         def done(text, error=False, image=None, approved=""):

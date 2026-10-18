@@ -82,6 +82,7 @@ jobs:
           --noconfirm
           --collect-submodules riya.plugins
           --collect-all llama_cpp
+          --collect-all playwright
           main.py
 
       - name: Smoke test binary (Linux/macOS)

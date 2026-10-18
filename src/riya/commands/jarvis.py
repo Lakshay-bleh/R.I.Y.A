@@ -16,7 +16,7 @@ Usage:
   jarvis models                local models found, and which does what
   jarvis pull <model>          download a model through Ollama
   jarvis config [key [value]]  show or change settings
-  jarvis tools                 list what RIYA can do
+  jarvis tools                 list everything RIYA can do, with its approval level
   jarvis remind <when> <what>  in 10m | at 18:30 | every 30m | daily 07:30
   jarvis tasks                 list scheduled tasks
   jarvis cancel <id>           cancel a scheduled task
@@ -31,9 +31,20 @@ def _short(value, limit=60) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
+# Arguments that are code or commands to be run: always shown in full.
+FULL_VIEW = {"code": "skills.create", "script": "browser.eval", "command": None}
+
+
 def confirm_on_terminal(tool, arguments) -> bool:
     detail = ", ".join(f"{k}={_short(v)}" for k, v in arguments.items())
     print()
+
+    for key, value in arguments.items():
+        # Never ask for approval of something that was truncated on screen.
+        if isinstance(value, str) and len(value) > 60 and (key in FULL_VIEW or tool.name.startswith("skills.")):
+            print(f"  --- {key} ---")
+            print("\n".join("  | " + line for line in value.splitlines()))
+            print("  ---")
     answer = input(f"  Allow {tool.name}({detail})? [y/N] ")
 
     return answer.strip().lower() in ("y", "yes")
@@ -334,10 +345,11 @@ def list_tools() -> None:
         flag = (
             "confirm every time" if "always-confirm" in tags
             else "asks (dangerous)" if risk_of(tool).value == "dangerous"
+            else "asks per website" if "per-site" in tags
             else "asks once" if "needs-consent" in tags
             else ""
         )
-        print(f"  {tool.name:<22} {flag:<20} {tool.description[:70]}")
+        print(f"  {tool.name:<22} {flag:<20} {tool.description[:60]}")
 
 
 def schedule_command(sub: str, args: list[str]) -> None:

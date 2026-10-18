@@ -31,7 +31,7 @@ echo "==> Installing dependencies"
 
 if [ "${1:-}" = "--build" ]; then
   echo "==> Building standalone binary"
-  "$VENV_PY" -m PyInstaller --onefile --name riya --clean --noconfirm --collect-submodules riya.plugins --collect-all llama_cpp main.py
+  "$VENV_PY" -m PyInstaller --onefile --name riya --clean --noconfirm --collect-submodules riya.plugins --collect-all llama_cpp --collect-all playwright main.py
   echo "==> Built dist/riya"
 fi
 

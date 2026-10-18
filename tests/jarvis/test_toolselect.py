@@ -53,3 +53,39 @@ def test_find_tools_ranks_by_description():
     assert find_tools("lock the front door", tools)[0].name.startswith("home.")
     assert "audio.volume" in names(find_tools("change the speaker volume", tools))
     assert find_tools("qwertyuiop zzz", tools) == []
+
+
+def test_new_capabilities_are_reachable_by_natural_wording():
+    tools = full_toolset()
+    cases = {
+        "open youtube and play lofi music": {"youtube.play", "video.control", "browser.open"},
+        "pause the video": {"video.control", "video.status"},
+        "go to google.com and search for pizza in chrome": {"browser.open", "browser.snapshot", "browser.click"},
+        "connect my bluetooth headphones": {"bluetooth.connect", "bluetooth.devices"},
+        "what devices are on my wifi network": {"net.scan", "wifi.status"},
+        "cast this video to the chromecast": {"cast.play"},
+        "use the roku remote to go home": {"tv.roku"},
+        "take a picture of the room with the webcam": {"camera.capture"},
+        "find my lease pdf in downloads": {"files.search"},
+        "tell me when the battery gets low": {"watch.add"},
+        "switch to a smarter model": {"ai.set_model", "ai.models"},
+        "teach yourself how to convert files": {"skills.create"},
+        "maximize the terminal window": {"window.manage"},
+        "print this document": {"print.file"},
+        "check my android phone": {"adb.devices"},
+        "ssh into the raspberry pi": {"ssh.run"},
+    }
+
+    for goal, expected in cases.items():
+        chosen = names(select_tools(goal, tools, set(), 20))
+
+        assert expected <= chosen, (goal, expected - chosen)
+
+
+def test_the_set_stays_small_even_with_130_tools():
+    tools = full_toolset()
+
+    assert len(tools) > 120
+
+    for goal in ("hello", "open youtube and play something then turn the volume down and dim the lights", "what time is it"):
+        assert len(select_tools(goal, tools, set(), 20)) <= 20

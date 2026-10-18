@@ -1,3 +1,42 @@
+# v0.12.0 Chrome, YouTube, AI self-control and the rest of the room
+
+Added
+- Real Chrome/Chromium/Edge control (`browser.*`): RIYA drives a browser with
+  its own persistent login profile over CDP, or attaches to one you started
+  with --remote-debugging-port. Pages are shown to the model as a numbered
+  list of clickable/typeable elements (including inside shadow DOM), so a
+  text-only local model can operate any site. Click/type ask once per
+  website; `browser.eval` always asks.
+- YouTube and video control: `youtube.search/play` (yt-dlp when installed,
+  else the results page) and `video.control/status` for any site's <video>
+  (play, pause, seek, volume, speed, captions, fullscreen, skip ad).
+- AI self-control (`ai.*`): see and switch its own models live, change safe
+  settings, pull models, ask another local model, delegate a sub-task to a
+  sub-agent that cannot approve anything, read its own audit log. Permission
+  settings (autonomy, tokens, command-running options) stay user-only.
+- Self-taught skills (`skills.*`): RIYA can write itself a new Python ability.
+  You read the full code and approve it; it is hashed and refuses to run if
+  changed afterwards. Never approvable by voice.
+- Room devices: LAN discovery (ARP/SSDP/mDNS), Chromecast, Roku, HDMI-CEC TVs,
+  Bluetooth, Wi-Fi, Android phones/TVs over ADB, SSH, MQTT, any LAN web API
+  (`device.http`), printers, peripherals list, sound-output switching, and
+  cameras (`camera.capture`, so it can look at the room).
+- Watchers (`watch.*`): "when X happens, do Y" for battery, CPU, memory, disk,
+  new files, programs starting/stopping, devices going offline, and
+  smart-home state. Edge-triggered with a cooldown; runs unattended.
+- `window.manage/close`, `files.search/recent/download`.
+- Tool selection vocabulary for all of the above (default 20 tools per request).
+
+Fixed (found by running against a real Chromium, a real MQTT broker, ffmpeg, X11)
+- Screenshots over CDP reported width 0; back/forward hung on pages restored
+  from the back/forward cache; a click that opened a new tab returned the old
+  page; `about:blank` was treated as a search.
+- SSH and ADB arguments that began with "-" could have been read as options.
+
+Changed
+- PyInstaller builds now also need `--collect-all playwright` (CI and the
+  setup scripts updated).
+
 # v0.11.0 Fully local assistant
 
 The assistant no longer uses any cloud model. Everything runs on this machine.

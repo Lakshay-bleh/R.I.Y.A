@@ -58,26 +58,75 @@ Settings live in `~/.riya/jarvis.json` (owner-only); `jarvis config` shows them.
 
 ## What it can do
 
+About 120 tools. Each request shows the model only the ones it needs;
+`jarvis tools` lists all of them with their approval level.
+
 | Area | Tools |
 | --- | --- |
-| See and control the computer | `screen.capture`, `input.click/move/type/key/scroll`, `window.list/focus`, `clipboard.*`, `media.control` |
-| System | `audio.volume`, `display.brightness`, `notify.send`, `power.*`, `system.status`, `process.list`, `app.open/close`, `shell.run` |
-| Files | `filesystem.*` |
+| Computer | `screen.capture`, `input.*` (mouse, keyboard), `window.list/focus/manage/close`, `clipboard.*`, `audio.volume`, `audio.set_output`, `display.brightness`, `notify.send`, `power.*`, `shell.run`, `app.open/close`, `process.list`, `system.status`, `files.search/recent/download`, `filesystem.*` |
+| Chrome | `browser.open/snapshot/click/type/read/press/scroll/tabs/switch/nav/screenshot/eval` |
+| YouTube and video | `youtube.search/play`, `video.control/status` (any site's player), `media.control` |
 | Web | `web.search`, `web.fetch` |
-| Smart home (Home Assistant) | `home.list/state/turn_on/turn_off/toggle/set_climate/set_cover/media/scene`, `home.secure`, `home.call_service` |
-| Hardware | `hardware.wake_on_lan`, `hardware.serial_ports/serial_send` |
-| Assistant | `schedule.add/list/cancel`, `voice.say`, `memory.remember/recall` |
+| Smart home | `home.*` through Home Assistant (lights, climate, covers, media, scenes; `home.secure` for locks, garage, alarm) |
+| Room devices | `net.scan/ping`, `cast.*` (Chromecast), `tv.roku`, `tv.cec`, `bluetooth.*`, `wifi.*`, `adb.*` (Android phone/TV), `ssh.run`, `mqtt.*`, `device.http`, `hardware.*` (Wake-on-LAN, serial), `print.*`, `peripherals.list` |
+| Eyes | `camera.capture` (the room), `screen.capture`, `browser.screenshot`, `adb.screenshot`, all read by the local vision model |
+| Itself | `ai.status/models/set_model/set_setting/reload/pull_model/ask/delegate/audit/tools`, `skills.*`, `memory.*` |
+| On its own | `schedule.*` (reminders, recurring), `watch.*` (when X happens do Y), proactive check-ins, `voice.say` |
 
-Home Assistant bridges Hue, Zigbee, Matter, MQTT, Google Home, Tasmota and most
-other devices. `jarvis tools` lists everything with its approval level.
+### Chrome and YouTube
+
+RIYA launches its own Chrome/Chromium/Edge with a persistent profile
+(`~/.riya/jarvis/browser-profile`): sign in to the sites you want it to use
+once, and it stays signed in. To use a browser you already have open instead,
+start it with `--remote-debugging-port=9222`. Set `jarvis config browser
+/path/to/chrome` if it cannot find one. The model works from numbered
+elements (`browser.snapshot`), so it does not need to guess pixel positions.
+
+"Play lofi on YouTube", "pause", "skip the ad", "volume to 30", "go to
+fullscreen" all work; the same video commands drive Netflix, Twitch or any
+page with a player. `pip install yt-dlp` makes searching faster.
+
+### The AI itself
+
+RIYA can see which models it runs on and switch them live ("use the bigger
+model for this"), change its own safe settings, start a model download
+(always asks), ask a different local model a question (a coding model, a
+second opinion), and hand a sub-task to a sub-agent. It can also **teach
+itself new abilities**: `skills.create` writes a Python script that you read
+in full and approve; it is hashed, so it will not run if altered afterwards.
+
+It can never change `autonomy`, tokens, server or model folders, or anything
+that runs a program. Only you can, with `jarvis config`.
+
+### Watchers
+
+"Tell me when the battery drops below 15%", "when a PDF lands in Downloads
+file it", "if the NAS goes offline let me know": watchers fire once when the
+condition becomes true, wait out a cooldown, and run unattended (they cannot
+approve anything).
+
+### Optional installs
+
+`pip install -r requirements-optional.txt` adds voice, Piper, serial,
+Chromecast (`pychromecast`), MQTT (`paho-mqtt`), cameras (`opencv-python`,
+or ffmpeg), mDNS discovery (`zeroconf`) and `yt-dlp`. System tools used when
+present: `wmctrl`/`xdotool`, `playerctl`, `bluetoothctl`, `nmcli`, `adb`,
+`cec-client`, `lp`, `ffmpeg`.
 
 ## Safety
 
 The model proposes; these rules decide what runs.
 
 - **Dangerous tools ask** (`shell.run`, file writes/deletes, `app.close`,
-  serial writes): you see the exact call and answer y/N, or yes/no by voice.
-- **Screen, mouse/keyboard and clipboard ask once per session.**
+  serial writes, `ssh.run`, `window.close`): you see the exact call and answer y/N, or yes/no by voice.
+- **Screen, mouse/keyboard, clipboard, camera and video control ask once per
+  session.** **Clicking and typing in the browser asks once per website**: a
+  signed-in browser acts as you, so a new site is a new question.
+- **Always asked, every time:** `browser.eval`, `skills.create` (you must read
+  the code on screen; it cannot be approved by voice), `ai.pull_model`,
+  `wifi.connect`, `adb.shell`.
+- **Device tools only reach your local network** (`device.http`, `mqtt.*`,
+  Roku, ADB over Wi-Fi refuse public addresses).
 - **Always asked, every time, even in `autonomy autonomous`:** shutdown,
   restart, sleep, door locks, garage doors, alarms, raw Home Assistant calls.
 - **Always refused:** shell commands that wipe the system (`rm -rf /`, `mkfs`,
@@ -108,25 +157,28 @@ Or just ask: "remind me to call mum at 18:00". Tasks fire while `jarvis` or
 
 ## Testing status
 
-Automated (`pytest tests/jarvis`): the agent loop and every safety gate (with
-mutation checks), model discovery and ranking, brain parsing and history
-conversion for each runtime, fake Ollama and OpenAI-style servers over real
-HTTP, Home Assistant over real HTTP, scheduler, wake word / silence detection /
-spoken confirmation, and all command-line paths.
+Automated (`pytest tests/jarvis`, about 2,100 tests across the repo): the agent
+loop and every safety gate (with mutation checks), model discovery and
+ranking, brain parsing for each runtime, fake Ollama/OpenAI servers and Home
+Assistant over real HTTP, the scheduler, watchers, voice logic, and all
+command-line paths.
 
-Run against real software: llama.cpp loading a real (tiny, random-weight) GGUF
-in-process and through its own OpenAI-compatible server, where grammar-constrained
-decoding produced schema-valid tool calls every time; the desktop tools on a
-real X11 session (screenshot, click, typing, windows, clipboard); real
-text-to-speech; the Piper CLI flags and faster-whisper API/model names checked
-against the installed packages; and the standalone binary (including loading a
-GGUF in-process and talking to a model server).
+Run against real software, here: a real Chromium (open, snapshot, type, click,
+shadow DOM, new tabs, back/forward, screenshots, playing a real video and
+controlling it, and an agent driving all of it through the full stack); a real
+MQTT broker; real ffmpeg camera capture; real SSDP over UDP; a real X11
+session (screenshots, clicks, typing, windows maximise/restore/move/close,
+clipboard); real llama.cpp loading a GGUF in-process and via its server;
+real text-to-speech; and the standalone binary.
 
-Not verified, so treat as unproven: answer quality of real models (the tiny
-test model produces noise, so tool-choice quality, speed on your hardware and
-multi-step reliability are untested; try `jarvis models` and `ask` on your own
-machine), Ollama itself (its API was reproduced from its documentation), a
-real microphone and Whisper weights, a real Home Assistant, and the macOS and
-Windows backends (command lines unit-tested, not executed). Wayland
+Not verified, so treat as unproven: answer quality and speed of real language
+models on your hardware (tested with a tiny random-weight model, so tool
+choice quality is unknown), Ollama itself (its API was reproduced from its
+documentation), YouTube itself (the sandbox cannot reach it; player control was
+tested on a real `<video>` and the results-page scraper on a lookalike page, so
+YouTube markup changes could break scraping; yt-dlp avoids that), a real
+microphone and Whisper weights, Home Assistant, Chromecast/Roku/CEC TVs,
+Bluetooth, Wi-Fi, ADB and printers (their command lines and parsers are
+unit-tested, not run against hardware), and macOS and Windows. Wayland
 screenshots need `grim`. There is no barge-in: RIYA does not listen while it
 speaks.

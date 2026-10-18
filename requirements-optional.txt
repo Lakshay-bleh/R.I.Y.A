@@ -5,3 +5,9 @@ numpy
 faster-whisper
 piper-tts
 pyserial
+# Room devices (each optional): Chromecast, MQTT, cameras, network discovery, YouTube search
+pychromecast
+paho-mqtt
+opencv-python
+zeroconf
+yt-dlp

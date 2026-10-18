@@ -60,7 +60,13 @@ class JarvisSettings:
     # auto | native | schema: how tools are called (see brain.ChatBrain).
     tool_mode: str = "auto"
     # Tools shown to the model per request; small models do better with fewer.
-    max_tools: int = 16
+    max_tools: int = 20
+
+    # The browser RIYA drives: path or name of Chrome/Chromium/Edge ("" = find one),
+    # "auto" shows a window when there is a display, and the debugging port.
+    browser: str = ""
+    browser_headless: str = "auto"
+    browser_port: int = 9222
 
     # supervised: dangerous tools ask first. autonomous: only the hard-confirm
     # set (power, door locks, ...) still asks.

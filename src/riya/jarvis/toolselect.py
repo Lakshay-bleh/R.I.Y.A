@@ -24,7 +24,7 @@ GROUP_WORDS = {
     "input": "click type typing press key keyboard mouse scroll button fill enter",
     "window": "window windows focus switch tab",
     "clipboard": "clipboard copy paste copied",
-    "audio": "volume mute unmute louder quieter sound",
+    "audio": "volume mute unmute louder quieter sound output headphones speakers",
     "display": "brightness dim brighter screen",
     "media": "play pause skip next previous song music track playing",
     "notify": "notify notification alert remind",
@@ -35,6 +35,27 @@ GROUP_WORDS = {
     "filesystem": "file files folder directory write save delete create read edit rename move copy",
     "schedule": "remind reminder schedule later tomorrow every daily minutes hours alarm timer",
     "network": "network internet connection wifi ip ping",
+    "browser": "chrome browser website webpage web page tab tabs google search site url link login gmail "
+               "open visit navigate click fill form",
+    "youtube": "youtube video watch play song music playlist channel",
+    "video": "video videos pause resume play volume mute fullscreen subtitles captions skip speed seek netflix "
+             "twitch forward rewind playing youtube song music louder quieter",
+    "cast": "chromecast cast tv television google",
+    "tv": "tv television roku hdmi remote channel app",
+    "bluetooth": "bluetooth headphones earbuds earphones speaker pair connect airpods",
+    "wifi": "wifi wi-fi wireless router internet",
+    "adb": "android phone tablet fire stick",
+    "net": "network devices scan router ip ping online reachable discover",
+    "ssh": "ssh server raspberry pi remote machine",
+    "mqtt": "mqtt esp32 tasmota zigbee sensor topic",
+    "device": "gadget shelly wled tasmota hue bridge printer router",
+    "print": "print printer printing paper",
+    "peripherals": "usb monitor monitors hardware peripherals plugged connected",
+    "camera": "camera webcam room see picture photo who looking",
+    "files": "find search file files document documents downloads folder download recent pdf",
+    "watch": "when whenever notify alert watch monitor keep an eye let me know automatically",
+    "ai": "model models switch settings yourself ai llm upgrade smarter faster brain ollama",
+    "skills": "skill learn teach yourself new ability create tool automate",
 }
 
 

@@ -16,6 +16,7 @@ dependencies = { file = ["requirements.txt"] }
 
 [project.optional-dependencies]
 voice = ["sounddevice", "numpy", "faster-whisper", "piper-tts", "pyserial"]
+devices = ["pychromecast", "paho-mqtt", "opencv-python", "zeroconf", "yt-dlp"]
 
 [tool.setuptools]
 package-dir = { "" = "src" }

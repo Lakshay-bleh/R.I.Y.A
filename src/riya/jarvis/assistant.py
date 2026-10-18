@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import weakref
 
 from riya.ai.tool_service import ToolService
 from riya.tools.api import ToolAPI
@@ -12,7 +13,11 @@ from riya.tools.builtin import (
     create_process_tools,
     create_system_info_tools,
 )
+from riya.tools.builtin.browser import BrowserSession, create_browser_tools
+from riya.tools.builtin.camera import create_camera_tools
 from riya.tools.builtin.desktop import create_desktop_tools
+from riya.tools.builtin.devices import create_device_tools
+from riya.tools.builtin.files import create_file_tools
 from riya.tools.builtin.hardware import create_hardware_tools
 from riya.tools.builtin.helpers import schema_from_handler
 from riya.tools.builtin.web import create_web_tools
@@ -24,7 +29,10 @@ from .agent_tools import (
     create_memory_tools,
     create_schedule_tools,
     create_voice_tools,
+    create_watch_tools,
 )
+from .selfcontrol import create_ai_tools
+from .triggers import Context, WatcherRunner, WatcherStore
 from .audit import AuditLog
 from .brain import build_stack
 from .scheduler import Scheduler, SchedulerRunner
@@ -44,7 +52,8 @@ _LEGACY_SKIP = {"process.kill", "system.architecture", "system.python",
                 "system.hostname", "system.user", "app.launch"}
 
 
-def build_tools(settings, scheduler, speaker, deliver, memory=None) -> ToolService:
+def build_tools(settings, scheduler, speaker, deliver, memory=None, *, browser=None, watchers=None,
+                jarvis=None, ha=None) -> ToolService:
     registry = ToolRegistry()
     tools = []
 
@@ -68,16 +77,31 @@ def build_tools(settings, scheduler, speaker, deliver, memory=None) -> ToolServi
     tools += create_desktop_tools()
     tools += create_web_tools()
     tools += create_hardware_tools()
+    tools += create_device_tools()
+    tools += create_camera_tools()
+    tools += create_file_tools()
+
+    if browser is not None:
+        from riya.tools.builtin.youtube import create_video_tools as video_tools
+
+        tools += create_browser_tools(browser)
+        tools += video_tools(browser)
+
+    if watchers is not None:
+        tools += create_watch_tools(watchers)
+
+    if jarvis is not None:
+        tools += create_ai_tools(jarvis)
     tools += create_schedule_tools(scheduler)
     tools += create_voice_tools(deliver)
 
     if memory is not None:
         tools += create_memory_tools(memory)
 
-    if settings.ha_url and settings.ha_token:
-        from riya.tools.builtin.home import HomeAssistant, create_home_tools
+    if ha is not None:
+        from riya.tools.builtin.home import create_home_tools
 
-        tools += create_home_tools(HomeAssistant(settings.ha_url, settings.ha_token))
+        tools += create_home_tools(ha)
 
     for tool in tools:
         registry.register(tool, replace=True)
@@ -153,15 +177,31 @@ class Jarvis:
 
         self.stack = stack
         self.brain = brain
+        self.pulls: dict = {}
+        self._agents = weakref.WeakSet()
         self.speaker = speaker or Speaker(self.settings.tts_command, self.settings.piper_voice)
         self.scheduler = scheduler or Scheduler()
         self.audit = audit or AuditLog()
         self.out = out or (lambda text: print(f"\nRIYA: {text}\n", flush=True))
         self.memory = memory
+        self.browser = BrowserSession(
+            port=self.settings.browser_port, executable=self.settings.browser,
+            headless=self.settings.browser_headless,
+        )
+        self.watchers = WatcherStore()
+        self.ha = None
+
+        if self.settings.ha_url and self.settings.ha_token:
+            from riya.tools.builtin.home import HomeAssistant
+
+            self.ha = HomeAssistant(self.settings.ha_url, self.settings.ha_token)
+
         self.tools = build_tools(
-            self.settings, self.scheduler, self.speaker, self.deliver, memory
+            self.settings, self.scheduler, self.speaker, self.deliver, memory,
+            browser=self.browser, watchers=self.watchers, jarvis=self, ha=self.ha,
         )
         self.runner: SchedulerRunner | None = None
+        self.watch_runner: WatcherRunner | None = None
 
     # -- output ----------------------------------------------------------
 
@@ -193,7 +233,10 @@ class Jarvis:
             memory=self.memory,
             on_event=on_event,
             vision=self.vision,
+            site_of=lambda: self.browser.host,
         )
+        agent.is_fast = fast
+        self._agents.add(agent)
 
         if self.settings.user_name:
             agent.system_prompt += (
@@ -233,8 +276,57 @@ class Jarvis:
 
         self.runner = SchedulerRunner(self.scheduler, self.run_task)
         self.runner.start()
+        self.watch_runner = WatcherRunner(self.watchers, self.run_watch, Context(ha=self.ha))
+        self.watch_runner.start()
+
+    def run_watch(self, watcher, detail: str) -> None:
+        """A watcher fired: act on it unattended."""
+
+        goal = f"{watcher.goal}\n(What just happened: {detail}.)"
+        result = self.new_agent(max_steps=15, fast=False).run(goal)
+        answer = result.answer.strip()
+        spoke = any(call["tool"] == "voice.say" for call in result.tool_calls)
+
+        if answer and not spoke and not answer.upper().startswith("NOTHING"):
+            self.deliver(answer)
+
+    # -- changing models while running ----------------------------------
+
+    def reload_models(self) -> None:
+        stack = build_stack(self.settings)
+        self.stack = stack
+        self.brain, self.fast, self.vision = stack.brain, stack.fast, stack.vision
+
+        for agent in list(self._agents):
+            agent.brain = self.fast if getattr(agent, "is_fast", False) else self.brain
+            agent.vision = self.vision
+
+        if stack.embed is not None:
+            install_embedder(stack.embed, self.settings)
+
+    def apply_settings(self, key: str) -> None:
+        """Make a changed setting take effect now."""
+
+        if key in ("think", "num_ctx", "max_tools", "tool_mode", "model", "vision_model", "fast_model") \
+                and self.stack is not None:
+            self.reload_models()
+        elif key == "max_steps":
+            for agent in list(self._agents):
+                agent.max_steps = self.settings.max_steps
+        elif key == "proactive_minutes" and self.runner is not None:
+            self.start_background_proactive()
+
+    def start_background_proactive(self) -> None:
+        if self.settings.proactive_minutes > 0:
+            self.scheduler.add(PROACTIVE_GOAL, every_seconds=self.settings.proactive_minutes * 60,
+                               task_id=PROACTIVE_ID)
+        else:
+            self.scheduler.cancel(PROACTIVE_ID)
 
     def stop_background(self) -> None:
+        if self.watch_runner:
+            self.watch_runner.stop()
+
         if self.runner:
             self.runner.stop()
 

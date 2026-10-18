@@ -525,3 +525,84 @@ def test_tool_output_limit_scales_with_a_small_context(env):
     run(env, None, brain=brain)
 
     assert len(brain.calls[1]["messages"][-1]["content"][0]["content"]) < 1_600
+
+
+# ---- per-site consent ----
+
+def site_env():
+    registry = ToolRegistry()
+    visited = []
+
+    for name in ("browser.click", "browser.type"):
+        registry.register(make_tool(name, "d", lambda x="": visited.append(x) or "ok", props(x=s("x")),
+                                    risk="moderate", tags=("needs-consent", "per-site")))
+
+    return ToolService(api=ToolAPI(registry=registry, safety=SafetyPolicy())), visited
+
+
+def test_browser_consent_is_asked_once_per_website():
+    service, visited = site_env()
+    site = {"now": "shop.example"}
+    asked = []
+
+    def confirm(tool, arguments):
+        asked.append((tool.name, arguments.get("on_site")))
+        return True
+
+    steps = [
+        tool_step(call("browser.click", {"x": "1"}, "a")),                 # shop.example: ask
+        tool_step(call("browser.type", {"x": "2"}, "b")),                  # same site, same group: no ask
+        tool_step(call("browser.click", {"x": "3"}, "c")),
+        answer("done"),
+    ]
+    agent = Agent(ScriptedBrain(steps), service, confirm=confirm, site_of=lambda: site["now"])
+    agent.run("buy it")
+
+    assert asked == [("browser.click", "shop.example")] and visited == ["1", "2", "3"]
+
+    site["now"] = "bank.example"
+    agent.brain = ScriptedBrain([tool_step(call("browser.click", {"x": "9"}, "d")), answer("ok")])
+    agent.run("now this")
+
+    assert asked[-1] == ("browser.click", "bank.example") and len(asked) == 2  # a new site asks again
+
+
+def test_a_declined_site_does_not_unlock_the_next_call():
+    service, visited = site_env()
+    steps = [tool_step(call("browser.click", {"x": "1"}, "a")), tool_step(call("browser.click", {"x": "2"}, "b")), answer("ok")]
+    asked = []
+    Agent(ScriptedBrain(steps), service, confirm=lambda t, a: asked.append(1) or False, site_of=lambda: "evil.example").run("go")
+
+    assert visited == [] and len(asked) == 2
+
+
+def test_unattended_runs_cannot_click_in_the_browser():
+    service, visited = site_env()
+    Agent(ScriptedBrain([tool_step(call("browser.click", {"x": "1"})), answer("no")]), service,
+          confirm=None, site_of=lambda: "any.example").run("go")
+
+    assert visited == []
+
+
+def test_autonomous_mode_skips_site_consent():
+    service, visited = site_env()
+    Agent(ScriptedBrain([tool_step(call("browser.click", {"x": "1"})), answer("ok")]), service,
+          autonomy="autonomous", site_of=lambda: "any.example").run("go")
+
+    assert visited == ["1"]
+
+
+def test_underscore_tool_names_resolve_even_when_not_in_this_turns_subset():
+    service, _ = big_env()
+    brain = ScriptedBrain([tool_step(call("home_turn_on", {"x": "lamp"})), answer("ok")])
+    brain.max_tools = 4  # home.turn_on is not offered for this request
+    _, result = None, Agent(brain, service).run("hello")
+
+    assert result.tool_calls[0]["tool"] == "home.turn_on" and result.tool_calls[0]["success"] is True
+
+
+def test_an_invented_underscore_name_is_still_rejected(env):
+    brain = ScriptedBrain([tool_step(call("rm_everything", {})), answer("ok")])
+    _, result = run(env, None, brain=brain)
+
+    assert "No tool named" in result.tool_calls[0]["result"]

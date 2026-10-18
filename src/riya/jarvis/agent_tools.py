@@ -88,3 +88,44 @@ def create_memory_tools(memory) -> list:
                   props(["query"], query=s("What to look for.")),
                   risk="safe", category="memory"),
     ]
+
+
+def create_watch_tools(store) -> list:
+    from .triggers import KINDS
+
+    def add(name: str, kind: str, goal: str, percent: float | None = None, minutes: float | None = None,
+            path: str = "", directory: str = "", pattern: str = "", process: str = "", host: str = "",
+            entity: str = "", state: str = "", cooldown_minutes: float = 10) -> dict:
+        params = {"percent": percent, "minutes": minutes, "path": path, "directory": directory,
+                  "pattern": pattern, "process": process, "host": host, "entity": entity, "state": state}
+        watcher = store.add(name, kind, goal, params, cooldown_minutes)
+
+        return {"id": watcher.id, "watching": watcher.describe()}
+
+    def list_watchers() -> list:
+        return [w.describe() for w in store.items]
+
+    def remove(id: str) -> dict:
+        return {"removed": store.remove(id)}
+
+    kinds = "; ".join(f"{k}: {v[1]}" for k, v in KINDS.items())
+
+    return [
+        make_tool(
+            "watch.add",
+            "Act on your own when something happens. Fires once when the condition becomes true, then waits "
+            "out the cooldown. The goal runs unattended (it cannot get approvals). Kinds - " + kinds,
+            add,
+            props(["name", "kind", "goal"], name=s("A short label."), kind=s("One of: " + ", ".join(KINDS)),
+                  goal=s("What to do when it happens, as an instruction."),
+                  percent={"type": "number", "description": "Percent threshold."},
+                  minutes={"type": "number", "description": "How long, for cpu_above."},
+                  path=s("Disk path, for disk_above."), directory=s("Folder, for file_appears."),
+                  pattern=s("File pattern like *.pdf."), process=s("Program name."), host=s("Hostname or IP."),
+                  entity=s("Smart-home entity id."), state=s("State to wait for, e.g. on."),
+                  cooldown_minutes={"type": "number", "description": "Minimum minutes between firings (default 10)."}),
+            category="watch",
+        ),
+        make_tool("watch.list", "List the active watchers.", list_watchers, risk="safe", category="watch"),
+        make_tool("watch.remove", "Stop a watcher.", remove, props(["id"], id=s("Watcher id.")), category="watch"),
+    ]

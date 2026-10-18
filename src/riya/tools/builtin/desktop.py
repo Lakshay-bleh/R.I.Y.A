@@ -576,6 +576,75 @@ def window_focus(title: str) -> dict:
     return {"focused": title}
 
 
+def window_manage(title: str, action: str, x: int = 0, y: int = 0, width: int = 800, height: int = 600) -> dict:
+    """maximize | minimize | restore | fullscreen | move_resize"""
+
+    system = current_os()
+
+    if action not in ("maximize", "minimize", "restore", "fullscreen", "move_resize"):
+        raise ValueError("action must be maximize, minimize, restore, fullscreen or move_resize")
+
+    if system == "linux" and have("wmctrl"):
+        flags = {"maximize": "add,maximized_vert,maximized_horz", "restore": "remove,maximized_vert,maximized_horz",
+                 "fullscreen": "toggle,fullscreen"}
+
+        if action in flags:
+            command = ["wmctrl", "-r", title, "-b", flags[action]]
+        elif action == "move_resize":
+            command = ["wmctrl", "-r", title, "-e", f"0,{int(x)},{int(y)},{int(width)},{int(height)}"]
+        elif have("xdotool"):
+            command = ["xdotool", "search", "--name", title, "windowminimize"]
+        else:
+            _unsupported("Minimising")
+
+        if run(command).returncode != 0:
+            raise RuntimeError(f"No window matches '{title}'. Use window.list.")
+    elif system == "mac":
+        script = {
+            "minimize": 'tell application "System Events" to set value of attribute "AXMinimized" of window 1 of process (item 1 of argv) to true',
+            "restore": 'tell application "System Events" to set value of attribute "AXMinimized" of window 1 of process (item 1 of argv) to false',
+            "fullscreen": 'tell application "System Events" to tell process (item 1 of argv) to keystroke "f" using {control down, command down}',
+            "maximize": 'tell application "System Events" to tell process (item 1 of argv) to set position of window 1 to {0, 25}',
+            "move_resize": f'tell application "System Events" to tell process (item 1 of argv) to set {{position, size}} of window 1 to {{{{{int(x)}, {int(y)}}}, {{{int(width)}, {int(height)}}}}}',
+        }[action]
+        run_ok(["osascript", "-e", "on run argv", "-e", script, "-e", "end run", title])
+    elif system == "windows":
+        code = {"maximize": 3, "minimize": 6, "restore": 9, "fullscreen": 3}.get(action)
+        move = f"[W]::MoveWindow($h,{int(x)},{int(y)},{int(width)},{int(height)},$true)" if action == "move_resize" \
+            else f"[W]::ShowWindow($h,{code})"
+        powershell(
+            "Add-Type 'using System;using System.Runtime.InteropServices;public class W{"
+            "[DllImport(\"user32.dll\")]public static extern bool ShowWindow(IntPtr h,int c);"
+            "[DllImport(\"user32.dll\")]public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int ht,bool r);}';"
+            "$p=Get-Process|Where-Object{$_.MainWindowTitle -like \"*$($env:RIYA_TITLE)*\"}|Select-Object -First 1;"
+            "if(-not $p){throw 'No window matches'};$h=$p.MainWindowHandle;" + move,
+            env={"RIYA_TITLE": title},
+        )
+    else:
+        _unsupported("Managing windows")
+
+    return {"window": title, "did": action}
+
+
+def window_close(title: str) -> dict:
+    system = current_os()
+
+    if system == "linux" and have("wmctrl"):
+        if run(["wmctrl", "-c", title]).returncode != 0:
+            raise RuntimeError(f"No window matches '{title}'. Use window.list.")
+    elif system == "mac":
+        run_ok(["osascript", "-e", "on run argv", "-e",
+                'tell application "System Events" to click (button 1 of window 1 of process (item 1 of argv))',
+                "-e", "end run", title])
+    elif system == "windows":
+        powershell("Get-Process|Where-Object{$_.MainWindowTitle -like \"*$($env:RIYA_TITLE)*\"}|ForEach-Object{$_.CloseMainWindow()|Out-Null}",
+                   env={"RIYA_TITLE": title})
+    else:
+        _unsupported("Closing windows")
+
+    return {"closed": title}
+
+
 # ----------------------------------------------------------------------
 # media keys
 # ----------------------------------------------------------------------
@@ -836,6 +905,15 @@ def create_desktop_tools() -> list:
         T("window.focus", "Bring a window or application to the front by (part of) its title.",
           window_focus, props(["title"], title=s("Window title or application name.")),
           category="window"),
+        T("window.manage", "Maximize, minimize, restore, fullscreen, or move/resize a window by (part of) its title.",
+          window_manage,
+          props(["title", "action"], title=s("Window title or application name."),
+                action=enum("What to do.", "maximize", "minimize", "restore", "fullscreen", "move_resize"),
+                x=i("Left, for move_resize."), y=i("Top."), width=i("Width."), height=i("Height.")),
+          category="window"),
+        T("window.close", "Close a window politely (the application may ask to save).", window_close,
+          props(["title"], title=s("Window title or application name.")),
+          risk="dangerous", category="window", capabilities=("kill",)),
         T("media.control", "Play/pause, skip or stop whatever media is playing.",
           media_control,
           props(["action"], action=enum("Action.", "play_pause", "next", "previous", "stop")),

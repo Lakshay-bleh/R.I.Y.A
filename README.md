@@ -17,9 +17,11 @@ riya jarvis --voice              # hands-free: say "Riya, ..."
 riya ask "what is eating my memory?"
 ```
 
-It sees the screen, uses the mouse and keyboard, runs commands, searches the
-web, controls smart-home devices, remembers things, and runs scheduled work.
-Anything dangerous asks first. See [docs/Jarvis.md](docs/Jarvis.md).
+It sees the screen, drives Chrome and YouTube, uses the mouse and keyboard,
+runs commands, controls smart-home devices and the other tech in the room (TVs,
+Chromecast, Bluetooth, Android, MQTT, cameras...), manages its own models, can
+teach itself new skills, remembers things, and acts on its own when something
+happens. Anything dangerous asks first. See [docs/Jarvis.md](docs/Jarvis.md).
 
 ## Download a prebuilt binary
 
