@@ -20,7 +20,7 @@ GROUP_WORDS = {
     "home": "light lights lamp lamps thermostat heating heater cooling fan blinds curtain curtains shutter "
             "tv television speaker scene door lock unlock garage alarm switch plug bedroom kitchen living "
             "bathroom hallway house home temperature warmer cooler brighter dim dimmer",
-    "screen": "screen screenshot see look click window button desktop visible display shows showing",
+    "screen": "screen screenshot see look click window button desktop visible display shows showing ocr label",
     "input": "click type typing press key keyboard mouse scroll button fill enter",
     "window": "window windows focus switch tab",
     "clipboard": "clipboard copy paste copied",

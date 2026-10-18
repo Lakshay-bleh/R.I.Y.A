@@ -63,7 +63,7 @@ About 120 tools. Each request shows the model only the ones it needs;
 
 | Area | Tools |
 | --- | --- |
-| Computer | `screen.capture`, `input.*` (mouse, keyboard), `window.list/focus/manage/close`, `clipboard.*`, `audio.volume`, `audio.set_output`, `display.brightness`, `notify.send`, `power.*`, `shell.run`, `app.open/close`, `process.list`, `system.status`, `files.search/recent/download`, `filesystem.*` |
+| Computer | `screen.capture`, `screen.read_text` (OCR), `input.*` (mouse, keyboard), `window.list/focus/manage/close`, `clipboard.*`, `audio.volume`, `audio.set_output`, `display.brightness`, `notify.send`, `power.*`, `shell.run`, `app.open/close`, `process.list`, `system.status`, `files.search/recent/download`, `filesystem.*` |
 | Chrome | `browser.open/snapshot/click/type/read/press/scroll/tabs/switch/nav/screenshot/eval` |
 | YouTube and video | `youtube.search/play`, `video.control/status` (any site's player), `media.control` |
 | Web | `web.search`, `web.fetch` |
@@ -166,19 +166,25 @@ command-line paths.
 Run against real software, here: a real Chromium (open, snapshot, type, click,
 shadow DOM, new tabs, back/forward, screenshots, playing a real video and
 controlling it, and an agent driving all of it through the full stack); a real
-MQTT broker; real ffmpeg camera capture; real SSDP over UDP; a real X11
-session (screenshots, clicks, typing, windows maximise/restore/move/close,
-clipboard); real llama.cpp loading a GGUF in-process and via its server;
-real text-to-speech; and the standalone binary.
+Home Assistant (demo devices: lights, climate, covers, media, locks, alarm, and
+the approval gate on `home.secure`); a real Ollama built from source
+(discovery, capabilities, schema-constrained chat, tools-unsupported mapping,
+embeddings and pull errors); a real MQTT broker; real ffmpeg camera capture;
+real SSDP, mDNS and ARP discovery; PulseAudio, MPRIS (mpv), desktop
+notifications, CUPS printing, sshd, NetworkManager and the adb client; a real
+X11 session (screenshots, OCR, clicks, typing, windows, clipboard); llama.cpp
+loading a GGUF in-process and via its server; real text-to-speech; and the
+standalone binary. The suite also runs on Python 3.11, 3.12 and 3.13.
+Opt-in service tests: `tests/jarvis/test_real_services.py` (see its docstring).
 
 Not verified, so treat as unproven: answer quality and speed of real language
-models on your hardware (tested with a tiny random-weight model, so tool
-choice quality is unknown), Ollama itself (its API was reproduced from its
-documentation), YouTube itself (the sandbox cannot reach it; player control was
-tested on a real `<video>` and the results-page scraper on a lookalike page, so
-YouTube markup changes could break scraping; yt-dlp avoids that), a real
-microphone and Whisper weights, Home Assistant, Chromecast/Roku/CEC TVs,
-Bluetooth, Wi-Fi, ADB and printers (their command lines and parsers are
-unit-tested, not run against hardware), and macOS and Windows. Wayland
-screenshots need `grim`. There is no barge-in: RIYA does not listen while it
+models on your hardware (the sandbox cannot download weights, so tests used a
+tiny random-weight model and tool-choice quality is unknown), `ollama pull`
+streaming, YouTube itself (player control was tested on a real `<video>` and
+the results-page scraper on a lookalike page; yt-dlp avoids markup changes), a
+real microphone and Whisper weights (speech-to-text accuracy; PocketSphinx was
+tried as a fallback and was too inaccurate to ship), Chromecast/Roku/CEC TVs,
+Bluetooth, Wi-Fi radios and an actual Android device (command lines and parsers
+are unit-tested, not run against hardware), Firefox/Safari, and macOS and
+Windows. Wayland screenshots need `grim`. There is no barge-in: RIYA does not listen while it
 speaks.

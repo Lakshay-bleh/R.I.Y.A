@@ -1,3 +1,27 @@
+# v0.12.1 Verified against real services
+
+Added
+- `screen.read_text`: OCR of the screen (RapidOCR, or the `tesseract` program)
+  with the position of every line, so a model without vision can find and click
+  a button by its label.
+- Home Assistant: `home.set_climate` takes `temp_low`/`temp_high` for range
+  modes, `home.secure` takes a `code` for alarms.
+- Opt-in tests against running services: `tests/jarvis/test_real_services.py`.
+
+Fixed (found by running a real Home Assistant, Ollama, CUPS, sshd, adb, ...)
+- Smart-home commands reported the device's state from before the command.
+- A thermostat in heat_cool mode, a window that cannot take a position, and an
+  alarm that needs a code all came back as a bare "500"; each now says why.
+- `net.ping` said a device was down when the machine had no `ping` program; it
+  now falls back to TCP probes and reports which method answered.
+- `adb connect` to an unreachable device looked successful.
+- A missing or hung system tool (e.g. `bluetoothctl`) now fails with a clear
+  message instead of a traceback or a hang.
+- Closing the browser and immediately reopening it could hang for 60s (the
+  reopen raced the old worker thread's exit).
+- Memory ranking read the clock once per memory, so near-identical memories
+  could swap order from run to run.
+
 # v0.12.0 Chrome, YouTube, AI self-control and the rest of the room
 
 Added

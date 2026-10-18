@@ -101,12 +101,47 @@ def test_net_scan_merges_sources(monkeypatch):
 
 def test_ping(monkeypatch):
     rec = platform(monkeypatch, "linux", set())
-    assert devices.net_ping("192.168.1.1")["up"] is True and rec.calls[0]["args"][:2] == ["ping", "-c"]
+    result = devices.net_ping("192.168.1.1")
+
+    assert result["up"] is True and result["method"] == "icmp" and rec.calls[0]["args"][:2] == ["ping", "-c"]
 
     platform(monkeypatch, "windows", set(), returncode=1)
-    result = devices.net_ping("10.0.0.9")
+    monkeypatch.setattr(devices, "_tcp_alive", lambda host: False)
 
-    assert result == {"host": "10.0.0.9", "up": False, "ms": None}
+    assert devices.net_ping("10.0.0.9") == {"host": "10.0.0.9", "up": False, "method": "tcp", "ms": None}
+
+
+def test_ping_falls_back_to_tcp_without_a_ping_program(monkeypatch):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("ping")
+
+    platform(monkeypatch, "linux", set())
+    monkeypatch.setattr(desktop, "run", missing)
+    monkeypatch.setattr(devices, "_tcp_alive", lambda host: True)
+
+    result = devices.net_ping("192.168.1.7")
+
+    assert result["up"] is True and result["method"] == "tcp"
+
+
+def test_ping_over_a_real_socket_when_icmp_is_unavailable(monkeypatch):
+    import socket
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    monkeypatch.setattr(devices, "PROBE_PORTS", (server.getsockname()[1],))
+    platform(monkeypatch, "linux", set(), returncode=1)
+
+    try:
+        assert devices.net_ping("127.0.0.1")["up"] is True
+    finally:
+        server.close()
+
+
+def test_ping_rejects_option_like_hosts():
+    with pytest.raises(ValueError):
+        devices.net_ping("-f")
 
 
 # ---- the LAN-only guard ----

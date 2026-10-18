@@ -11,3 +11,5 @@ paho-mqtt
 opencv-python
 zeroconf
 yt-dlp
+# Read text off the screen (OCR); or install the tesseract program instead
+rapidocr-onnxruntime

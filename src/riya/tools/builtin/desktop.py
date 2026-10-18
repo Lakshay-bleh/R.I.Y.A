@@ -63,7 +63,15 @@ def run(args, timeout: float = 15, stdin: str | None = None, env: dict | None = 
 
 
 def run_ok(args, **kwargs) -> str:
-    done = run(args, **kwargs)
+    try:
+        done = run(args, **kwargs)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"{args[0]} did not respond within {kwargs.get('timeout', 15)}s "
+            "(its service may not be running, or there is no matching hardware)."
+        )
+    except FileNotFoundError:
+        raise RuntimeError(f"{args[0]} is not installed.")
 
     if done.returncode != 0:
         raise RuntimeError(

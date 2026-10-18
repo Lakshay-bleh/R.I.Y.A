@@ -382,3 +382,12 @@ def test_unattended_agents_cannot_click_in_a_logged_in_browser(tmp_path, web):
         assert result.tool_calls[1]["approved"] == "denied"       # acting is not
     finally:
         jarvis.browser.close()
+
+
+def test_close_waits_for_the_worker_to_exit(tmp_path):
+    sess = BrowserSession(profile_dir=tmp_path, port=_free_port(), headless="yes")
+
+    for _ in range(20):  # the race was timing-dependent
+        assert sess.call(lambda s: 1) == 1
+        sess.close()
+        assert not sess._thread.is_alive()

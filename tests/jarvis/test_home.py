@@ -222,3 +222,59 @@ def test_tool_risk_levels():
         assert not is_dangerous(tools[name])
 
     assert all(t.input_schema for t in tools.values())
+
+
+# ---- behaviours found against a real Home Assistant ----
+
+def test_commands_report_the_state_after_the_call(home, monkeypatch):
+    seen = iter([{"entity_id": "light.kitchen", "state": "off", "attributes": {"friendly_name": "Kitchen Light"}}])
+    monkeypatch.setattr(home.ha, "state", lambda eid: next(seen))
+
+    assert home.turn_off("kitchen")["state"] == "off"
+
+
+def test_range_only_climate_mode_explains_itself(home, session):
+    STATES.append({"entity_id": "climate.range", "state": "heat_cool",
+                   "attributes": {"friendly_name": "Range Stat", "target_temp_low": 19, "target_temp_high": 24}})
+
+    try:
+        with pytest.raises(HomeError, match="temp_low and temp_high"):
+            home.set_climate("range stat", temperature=21)
+
+        home.set_climate("range stat", temp_low=19, temp_high=24)
+        assert calls(session)[-1][1] == {"entity_id": "climate.range", "target_temp_low": 19, "target_temp_high": 24}
+
+        with pytest.raises(HomeError, match="both"):
+            home.set_climate("range stat", temp_low=19)
+    finally:
+        STATES.pop()
+
+
+def test_cover_without_position_support_says_so(home, session):
+    STATES.append({"entity_id": "cover.window", "state": "closed",
+                   "attributes": {"friendly_name": "Window", "supported_features": 3}})
+
+    try:
+        with pytest.raises(HomeError, match="only opens and closes"):
+            home.set_cover("window", position=40)
+
+        home.set_cover("window", action="open")
+        assert calls(session)[-1][0] == "/services/cover/open_cover"
+    finally:
+        STATES.pop()
+
+
+def test_alarm_code_is_passed_through(home, session):
+    home.secure("house alarm", "alarm_disarm", code="1234")
+
+    assert calls(session)[-1] == (
+        "/services/alarm_control_panel/alarm_disarm",
+        {"entity_id": "alarm_control_panel.house", "code": "1234"},
+    )
+
+
+def test_refused_service_calls_get_a_helpful_message():
+    ha = HomeAssistant("http://x", "t", session=FakeSession(500))
+
+    with pytest.raises(HomeError, match="could not do that"):
+        ha.call("climate", "set_temperature", {})

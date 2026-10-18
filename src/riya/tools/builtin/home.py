@@ -45,6 +45,14 @@ class HomeAssistant:
         if response.status_code == 401:
             raise HomeError("Home Assistant rejected the token.")
 
+        if response.status_code >= 500 and method == "POST":
+            # HA reports "that device cannot do this" (wrong mode, missing
+            # code, unsupported feature) as a bodyless 500.
+            raise HomeError(
+                f"Home Assistant could not do that ({response.status_code}). The device may not "
+                "support it in its current mode, or it needs a code."
+            )
+
         if response.status_code >= 400:
             raise HomeError(f"Home Assistant error {response.status_code}: {response.text[:200]}")
 
@@ -116,9 +124,23 @@ def _summary(entity: dict) -> dict:
     }
 
 
+def _supports(entity: dict, feature: int) -> bool:
+    """False only when the device says it lacks the feature; unknown means try."""
+    flags = entity.get("attributes", {}).get("supported_features")
+
+    return True if flags is None else bool(int(flags) & feature)
+
+
 class HomeTools:
     def __init__(self, client: HomeAssistant):
         self.ha = client
+
+    def _after(self, entity: dict) -> dict:
+        """The device's state once the command has run, not before."""
+        try:
+            return _summary(self.ha.state(entity["entity_id"]))
+        except Exception:
+            return _summary(entity)
 
     def _device(self, target: str, domains=None) -> dict:
         entity = self.ha.resolve(target, domains)
@@ -171,7 +193,7 @@ class HomeTools:
         else:
             self.ha.call("homeassistant", service, payload)
 
-        return {**_summary(entity), "requested": service}
+        return {**self._after(entity), "requested": service}
 
     def _switch(self, service: str, target: str, data: dict | None = None) -> dict:
         return self._act(self._device(target), service, data)
@@ -200,30 +222,51 @@ class HomeTools:
         return self._switch("toggle", target)
 
     def set_climate(self, target: str, temperature: float | None = None,
-                    hvac_mode: str = "") -> dict:
+                    hvac_mode: str = "", temp_low: float | None = None,
+                    temp_high: float | None = None) -> dict:
         entity = self._device(target, {"climate"})
+        eid = entity["entity_id"]
         done = []
 
         if hvac_mode:
-            self.ha.call("climate", "set_hvac_mode",
-                         {"entity_id": entity["entity_id"], "hvac_mode": hvac_mode})
+            self.ha.call("climate", "set_hvac_mode", {"entity_id": eid, "hvac_mode": hvac_mode})
             done.append(f"mode {hvac_mode}")
+            entity = self.ha.state(eid)
+
+        if temp_low is not None or temp_high is not None:
+            if temp_low is None or temp_high is None:
+                raise HomeError("Give both temp_low and temp_high for a temperature range.")
+
+            self.ha.call("climate", "set_temperature",
+                         {"entity_id": eid, "target_temp_low": temp_low, "target_temp_high": temp_high})
+            done.append(f"range {temp_low}-{temp_high}")
 
         if temperature is not None:
-            self.ha.call("climate", "set_temperature",
-                         {"entity_id": entity["entity_id"], "temperature": temperature})
+            attributes = entity.get("attributes", {})
+
+            # Auto/heat_cool modes hold a low-high range instead of one target.
+            if "temperature" not in attributes and "target_temp_low" in attributes:
+                raise HomeError(
+                    f"{eid} is in {entity['state']} mode, which uses a range. "
+                    "Give temp_low and temp_high, or switch to heat or cool first."
+                )
+
+            self.ha.call("climate", "set_temperature", {"entity_id": eid, "temperature": temperature})
             done.append(f"temperature {temperature}")
 
         if not done:
             raise HomeError("Give a temperature and/or an hvac_mode.")
 
-        return {**_summary(entity), "set": done}
+        return {**self._after(entity), "set": done}
 
     def set_cover(self, target: str, position: int | None = None, action: str = "") -> dict:
         entity = self._device(target, {"cover"})
         eid = entity["entity_id"]
 
         if position is not None:
+            if not _supports(entity, 4):
+                raise HomeError(f"{eid} only opens and closes; it cannot be set to a position.")
+
             self.ha.call("cover", "set_cover_position",
                          {"entity_id": eid, "position": max(0, min(100, int(position)))})
         elif action in ("open", "close", "stop"):
@@ -231,7 +274,7 @@ class HomeTools:
         else:
             raise HomeError("Give a position (0-100) or an action: open, close, stop.")
 
-        return {**_summary(entity), "requested": position if position is not None else action}
+        return {**self._after(entity), "requested": position if position is not None else action}
 
     def media(self, target: str, action: str, volume_pct: int | None = None) -> dict:
         entity = self._device(target, {"media_player"})
@@ -256,7 +299,7 @@ class HomeTools:
         else:
             raise HomeError(f"Unknown media action '{action}'.")
 
-        return {**_summary(entity), "requested": action}
+        return {**self._after(entity), "requested": action}
 
     def scene(self, target: str) -> dict:
         entity = self.ha.resolve(target, {"scene", "script"})
@@ -269,7 +312,7 @@ class HomeTools:
 
         return {**_summary(entity), "activated": True}
 
-    def secure(self, target: str, action: str) -> dict:
+    def secure(self, target: str, action: str, code: str = "") -> dict:
         entity = self.ha.resolve(target)
 
         if not _is_secure(entity):
@@ -290,9 +333,14 @@ class HomeTools:
             )
 
         service = f"{action}_cover" if domain == "cover" else action
-        self.ha.call(domain, service, {"entity_id": entity["entity_id"]})
+        payload = {"entity_id": entity["entity_id"]}
 
-        return {**_summary(entity), "requested": action}
+        if code:
+            payload["code"] = code
+
+        self.ha.call(domain, service, payload)
+
+        return {**self._after(entity), "requested": action}
 
     def call_service(self, domain: str, service: str, entity_id: str = "",
                      data: dict | None = None) -> dict:
@@ -331,6 +379,8 @@ def create_home_tools(client: HomeAssistant) -> list:
         T("home.toggle", "Toggle a device.", h.toggle, props(["target"], target=target), **kw),
         T("home.set_climate", "Set a thermostat/AC temperature and/or mode.",
           h.set_climate, props(["target"], target=target, temperature=n("Target temperature."),
+                               temp_low=n("Low end, for heat_cool/auto range modes."),
+                               temp_high=n("High end, for heat_cool/auto range modes."),
                                hvac_mode=enum("Mode.", "heat", "cool", "heat_cool", "auto", "dry", "fan_only", "off")),
           **kw),
         T("home.set_cover", "Open, close or position blinds, curtains and shutters "
@@ -350,7 +400,8 @@ def create_home_tools(client: HomeAssistant) -> list:
           "the alarm. Always asks the user first.",
           h.secure, props(["target", "action"], target=target,
                           action=enum("Action.", "lock", "unlock", "open", "close",
-                                      "alarm_arm_home", "alarm_arm_away", "alarm_arm_night", "alarm_disarm")),
+                                      "alarm_arm_home", "alarm_arm_away", "alarm_arm_night", "alarm_disarm"),
+                          code=s("Alarm or lock code, if the device needs one.")),
           risk="dangerous", tags=("always-confirm",), **kw),
         T("home.call_service", "Call any Home Assistant service directly. Last resort for "
           "things the other home tools cannot do.",

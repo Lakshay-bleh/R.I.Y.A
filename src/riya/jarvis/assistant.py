@@ -20,6 +20,7 @@ from riya.tools.builtin.devices import create_device_tools
 from riya.tools.builtin.files import create_file_tools
 from riya.tools.builtin.hardware import create_hardware_tools
 from riya.tools.builtin.helpers import schema_from_handler
+from riya.tools.builtin.ocr import create_ocr_tools
 from riya.tools.builtin.web import create_web_tools
 from riya.tools.registry import ToolRegistry
 from riya.tools.safety import SafetyPolicy
@@ -75,6 +76,7 @@ def build_tools(settings, scheduler, speaker, deliver, memory=None, *, browser=N
             tools.append(tool)
 
     tools += create_desktop_tools()
+    tools += create_ocr_tools()
     tools += create_web_tools()
     tools += create_hardware_tools()
     tools += create_device_tools()

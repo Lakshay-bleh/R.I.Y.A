@@ -184,19 +184,56 @@ def net_scan(seconds: float = 3.0) -> list:
     return sorted(devices.values(), key=lambda d: tuple(int(x) for x in d["ip"].split(".")))
 
 
+PROBE_PORTS = (22, 80, 443, 53, 445, 139, 8009, 8060, 5555, 1883, 8123, 62078)
+
+
+def _tcp_alive(host: str, timeout: float = 0.8) -> bool:
+    """Is anything there? An answer of any kind (even 'connection refused')
+    means the host is up; only silence means it may not be."""
+
+    import concurrent.futures
+
+    def probe(port: int) -> bool:
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except ConnectionRefusedError:
+            return True
+        except OSError:
+            return False
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(PROBE_PORTS)) as pool:
+        return any(pool.map(probe, PROBE_PORTS))
+
+
 def net_ping(host: str) -> dict:
+    """Reachability: ICMP ping when the system has it, TCP probes otherwise
+    (and as a second opinion, since some devices ignore ICMP)."""
+
+    if not re.fullmatch(r"[A-Za-z0-9][\w.-]*", host):
+        raise ValueError("host must be a hostname or IP address")
+
     system = D.current_os()
     command = (["ping", "-n", "1", "-w", "1500", host] if system == "windows"
                else ["ping", "-c", "1", "-W", "2", host])
     started = time.time()
+    method = "icmp"
 
     try:
-        done = D.run(command, timeout=6)
-        up = done.returncode == 0
-    except Exception:
-        up = False
+        up = D.run(command, timeout=6).returncode == 0
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        up, method = False, "tcp"  # no usable ping program on this machine
 
-    return {"host": host, "up": up, "ms": round((time.time() - started) * 1000) if up else None}
+    if not up:
+        try:
+            up = _tcp_alive(host)
+        except OSError:
+            up = False
+
+        method = "tcp"
+
+    return {"host": host, "up": up, "method": method,
+            "ms": round((time.time() - started) * 1000) if up else None}
 
 
 # ----------------------------------------------------------------------
@@ -584,7 +621,13 @@ def adb_devices() -> list:
 
 
 def adb_connect(host: str, port: int = 5555) -> dict:
-    return {"result": _adb("", "connect", f"{_lan_only(host)}:{int(port)}").strip()}
+    result = _adb("", "connect", f"{_lan_only(host)}:{int(port)}").strip()
+
+    # adb exits 0 even when it could not connect.
+    if "connected to" not in result.lower():
+        raise RuntimeError(result or "adb could not connect")
+
+    return {"result": result}
 
 
 def adb_screenshot(serial: str = "", question: str = "") -> dict:

@@ -392,6 +392,9 @@ class BrowserSession:
             done = threading.Event()
             self._jobs.put((None, (), {}, done))
             done.wait(5)
+            # Until the worker has really exited, a reopen would queue its job
+            # on a thread that is about to die and wait forever.
+            self._thread.join(5)
 
         self.host = ""
 
