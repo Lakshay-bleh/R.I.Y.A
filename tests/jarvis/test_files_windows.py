@@ -193,6 +193,9 @@ def test_window_close_needs_approval_but_layout_does_not():
 @pytest.mark.skipif(not (shutil.which("wmctrl") and shutil.which("xterm") and os.environ.get("DISPLAY")),
                     reason="needs an X11 display, wmctrl and xterm")
 def test_window_management_on_a_real_desktop():
+    if subprocess.run(["wmctrl", "-m"], capture_output=True).returncode != 0:
+        pytest.skip("no window manager is running on this display")
+
     proc = subprocess.Popen(["xterm", "-T", "RIYA Probe", "-geometry", "40x6+60+60", "-e", "sleep", "60"])
 
     def geometry():
