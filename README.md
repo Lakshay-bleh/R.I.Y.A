@@ -6,10 +6,12 @@ Where this is going: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Jarvis mode
 
-RIYA can act as an autonomous assistant for your computer and home.
+RIYA can act as an autonomous assistant for your computer and home, running
+entirely on your own machine with local models. No cloud, no API key.
 
 ```bash
-export ANTHROPIC_API_KEY=...     # or use a local model: jarvis config brain local
+ollama pull qwen3:8b             # or LM Studio, llama.cpp, vLLM, Jan, or .gguf files
+riya jarvis models               # what it found and which model does what
 riya jarvis                      # talk to it (typed)
 riya jarvis --voice              # hands-free: say "Riya, ..."
 riya ask "what is eating my memory?"

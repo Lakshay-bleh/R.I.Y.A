@@ -16,7 +16,7 @@ def test_defaults():
     settings = load_settings()
 
     assert settings.autonomy == "supervised"
-    assert settings.model == "claude-opus-5-5"
+    assert settings.model == settings.vision_model == settings.fast_model == "auto"
     assert "riya" in settings.wake_words
 
 
@@ -34,17 +34,26 @@ def test_file_overrides_defaults_and_env_overrides_file(monkeypatch):
 
 def test_list_and_bool_values_are_coerced():
     save_setting("wake_words", "riya, jarvis")
-    save_setting("fallbacks", "off")
+    save_setting("think", "on")
 
     settings = load_settings()
 
     assert settings.wake_words == ["riya", "jarvis"]
-    assert settings.fallbacks is False
+    assert settings.think is True
 
 
 def test_invalid_values_are_rejected_and_not_saved():
     with pytest.raises(ValueError):
         save_setting("autonomy", "yolo")
+
+    with pytest.raises(ValueError):
+        save_setting("tool_mode", "magic")
+
+    with pytest.raises(ValueError):
+        save_setting("max_tools", "2")
+
+    with pytest.raises(KeyError):
+        save_setting("brain", "claude")  # there is no cloud brain
 
     with pytest.raises(KeyError):
         save_setting("nonsense", "1")

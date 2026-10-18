@@ -196,3 +196,95 @@ def test_audit_log_records_the_session():
     jarvis.new_agent().run("what time is it")
 
     assert [e["event"] for e in jarvis.audit.tail()] == ["goal", "tool", "answer"]
+
+
+# ---- local stack wiring ----
+
+def test_background_checks_use_the_fast_model_and_chat_uses_the_main_one():
+    main = ScriptedBrain([Step(text="main answer")])
+    fast = ScriptedBrain([Step(text="NOTHING")])
+    jarvis = Jarvis(JarvisSettings(), brain=main, speaker=QuietSpeaker(), out=lambda t: None)
+    jarvis.fast = fast
+
+    jarvis.new_agent().run("hello")
+    jarvis.run_task(jarvis.scheduler.add("check", every_seconds=3600, task_id=PROACTIVE_ID))
+
+    assert len(main.calls) == 1 and len(fast.calls) == 1
+
+
+def test_jarvis_builds_its_models_from_the_local_stack():
+    from riya.jarvis.brain import Stack, Vision
+
+    vision = Vision.__new__(Vision)
+    stack = Stack(brain=ScriptedBrain([]), fast=ScriptedBrain([]), vision=vision, embed=None)
+    jarvis = Jarvis(JarvisSettings(), stack=stack, speaker=QuietSpeaker())
+
+    assert jarvis.brain is stack.brain and jarvis.fast is stack.fast and jarvis.vision is vision
+    assert jarvis.new_agent().vision is vision
+
+
+def test_a_local_embedding_model_upgrades_memory_search(monkeypatch):
+    from riya.jarvis import assistant
+    from riya.jarvis.models import LocalModel
+    from riya.memory import embeddings
+
+    calls = []
+
+    class Transport:
+        def embed(self, model, texts):
+            calls.append(texts)
+            return [[1.0, 0.0] if "cat" in texts[0] else [0.0, 1.0]]
+
+    monkeypatch.setattr("riya.jarvis.transports.transport_for", lambda model, settings=None: Transport())
+    embeddings.set_embedder(None)
+
+    try:
+        assert assistant.install_embedder(LocalModel("nomic-embed-text", "ollama", "x", embedding=True))
+        assert embeddings.embed("a cat")[0] == 1.0
+
+        before = len(calls)
+        embeddings.embed("a cat")
+        assert len(calls) == before  # cached: memory search embeds every memory per query
+    finally:
+        embeddings.set_embedder(None)
+
+
+def test_a_dead_embedding_server_falls_back_to_word_overlap(monkeypatch):
+    from riya.jarvis import assistant
+    from riya.jarvis.models import LocalModel
+    from riya.memory import embeddings
+
+    state = {"alive": True}
+
+    class Transport:
+        def embed(self, model, texts):
+            if not state["alive"]:
+                raise ConnectionError("gone")
+            return [[1.0, 0.0]]
+
+    monkeypatch.setattr("riya.jarvis.transports.transport_for", lambda model, settings=None: Transport())
+    embeddings.set_embedder(None)
+
+    try:
+        assert assistant.install_embedder(LocalModel("e", "ollama", "x"))
+        state["alive"] = False
+        embeddings.embed("some new text")
+
+        assert embeddings.get_embedder() is embeddings.default_embed
+    finally:
+        embeddings.set_embedder(None)
+
+
+def test_embedder_is_not_installed_if_the_model_does_not_respond(monkeypatch):
+    from riya.jarvis import assistant
+    from riya.jarvis.models import LocalModel
+    from riya.memory import embeddings
+
+    class Transport:
+        def embed(self, model, texts):
+            raise ConnectionError("down")
+
+    monkeypatch.setattr("riya.jarvis.transports.transport_for", lambda model, settings=None: Transport())
+
+    assert not assistant.install_embedder(LocalModel("e", "ollama", "x"))
+    assert embeddings.get_embedder() is embeddings.default_embed

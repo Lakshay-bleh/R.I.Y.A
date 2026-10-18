@@ -29,9 +29,9 @@ def settings_path() -> Path:
 
 # environment variable -> setting name
 ENV_MAP = {
-    "RIYA_BRAIN": "brain",
     "RIYA_MODEL": "model",
-    "RIYA_EFFORT": "effort",
+    "RIYA_VISION_MODEL": "vision_model",
+    "RIYA_FAST_MODEL": "fast_model",
     "RIYA_AUTONOMY": "autonomy",
     "RIYA_HA_URL": "ha_url",
     "RIYA_HA_TOKEN": "ha_token",
@@ -44,19 +44,29 @@ SECRET_KEYS = {"ha_token"}
 
 @dataclass
 class JarvisSettings:
-    # "auto" picks Claude when an API key is present, else the local model.
-    brain: str = "auto"
-    model: str = "claude-opus-5-5"
-    # "" leaves the model's own default; otherwise low|medium|high|xhigh|max.
-    effort: str = ""
-    # Ask the API to retry safety-classifier refusals on another model.
-    fallbacks: bool = True
+    # Models are chosen automatically from what is installed locally, the
+    # biggest that fits this machine. Name one to override ("auto" = choose).
+    model: str = "auto"
+    vision_model: str = "auto"
+    fast_model: str = "auto"
+    # Extra model servers to probe, beyond the usual local ports.
+    servers: list = field(default_factory=list)
+    # Extra folders to scan for .gguf files.
+    model_dirs: list = field(default_factory=list)
+    # Context window; 0 = choose from memory and the model's limit.
+    num_ctx: int = 0
+    # Let reasoning models think before answering (slower, often better).
+    think: bool = False
+    # auto | native | schema: how tools are called (see brain.ChatBrain).
+    tool_mode: str = "auto"
+    # Tools shown to the model per request; small models do better with fewer.
+    max_tools: int = 16
 
     # supervised: dangerous tools ask first. autonomous: only the hard-confirm
     # set (power, door locks, ...) still asks.
     autonomy: str = "supervised"
     max_steps: int = 25
-    max_tokens: int = 8000
+    max_tokens: int = 1024
 
     user_name: str = ""
 
@@ -64,7 +74,13 @@ class JarvisSettings:
         default_factory=lambda: ["riya", "ria", "reya", "rhea", "riyah"]
     )
     follow_up_seconds: float = 8.0
-    stt_model: str = "base.en"
+    # Speech recognition: "auto" picks by hardware (tiny/base on weak CPUs,
+    # large on a GPU). `wake_model` is the cheap one that listens for "Riya".
+    stt_model: str = "auto"
+    wake_model: str = "tiny.en"
+    language: str = "en"
+    # Piper neural voice (.onnx). Empty = look in ~/.riya/voices, else the OS voice.
+    piper_voice: str = ""
     # Custom speech command; the text is written to its stdin.
     tts_command: str = ""
     speak_replies: bool = True
@@ -80,11 +96,11 @@ class JarvisSettings:
         if self.autonomy not in ("supervised", "autonomous"):
             raise ValueError("autonomy must be 'supervised' or 'autonomous'")
 
-        if self.brain not in ("auto", "claude", "local"):
-            raise ValueError("brain must be 'auto', 'claude' or 'local'")
+        if self.tool_mode not in ("auto", "native", "schema"):
+            raise ValueError("tool_mode must be 'auto', 'native' or 'schema'")
 
-        if self.effort not in ("", "low", "medium", "high", "xhigh", "max"):
-            raise ValueError("effort must be low, medium, high, xhigh or max")
+        if self.max_tools < 4:
+            raise ValueError("max_tools must be at least 4")
 
         if self.max_steps < 1:
             raise ValueError("max_steps must be at least 1")

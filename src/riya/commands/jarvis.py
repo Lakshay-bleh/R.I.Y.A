@@ -13,6 +13,8 @@ Usage:
   jarvis --voice               hands-free: wake word "Riya", spoken replies
   jarvis --speak               typed input, spoken replies
   jarvis status                what is configured and available
+  jarvis models                local models found, and which does what
+  jarvis pull <model>          download a model through Ollama
   jarvis config [key [value]]  show or change settings
   jarvis tools                 list what RIYA can do
   jarvis remind <when> <what>  in 10m | at 18:30 | every 30m | daily 07:30
@@ -57,12 +59,17 @@ def _build(settings=None):
 
 def _banner(jarvis) -> None:
     settings = jarvis.settings
-    brain = jarvis.brain.name
+    parts = [f"Brain: {jarvis.brain.name}"]
 
-    if brain == "claude":
-        brain += f" ({jarvis.brain.model})"
+    if jarvis.vision is not None:
+        parts.append(f"Vision: {jarvis.vision.model.id}")
+    elif jarvis.brain.vision:
+        parts.append("Vision: same model")
 
-    print(f"RIYA online. Brain: {brain}. Autonomy: {settings.autonomy}. "
+    if jarvis.fast is not jarvis.brain:
+        parts.append(f"Background: {jarvis.fast.name}")
+
+    print(f"RIYA online (fully local). {'. '.join(parts)}. Autonomy: {settings.autonomy}. "
           f"{len(jarvis.tools.list_tools())} tools"
           f"{', smart home connected' if settings.ha_url and settings.ha_token else ''}.")
 
@@ -109,10 +116,12 @@ def run_text(speak: bool = False) -> None:
 
 
 def run_voice() -> None:
+    from riya.jarvis.models import hardware_budget
     from riya.jarvis.voice import (
         MicListener,
         VoiceSession,
         WhisperTranscriber,
+        choose_stt_model,
         voice_requirements,
     )
 
@@ -124,13 +133,20 @@ def run_voice() -> None:
 
     jarvis = _build()
     settings = jarvis.settings
+    budget = hardware_budget()
 
     if not jarvis.speaker.available():
-        print("No speech engine found (espeak-ng / say / Windows speech). "
+        print("No speech engine found (Piper voice, espeak-ng, say, or Windows speech). "
               "Replies will only be printed.")
 
-    listener = MicListener(WhisperTranscriber(settings.stt_model))
-    print("Calibrating to room noise...")
+    accurate_name = settings.stt_model if settings.stt_model != "auto" else choose_stt_model(
+        budget, settings.language)
+    accurate = WhisperTranscriber(accurate_name, settings.language, budget.gpu)
+    wake = accurate if settings.wake_model == accurate_name else WhisperTranscriber(
+        settings.wake_model, settings.language, False)
+
+    print(f"Speech recognition: {accurate_name} (wake word: {settings.wake_model}). Calibrating...")
+    listener = MicListener(accurate, wake, settings.wake_words)
     listener.calibrate()
 
     agent = jarvis.new_agent(on_event=print_event)
@@ -169,26 +185,117 @@ def run_ask(words: list[str]) -> int:
 
 
 def show_status() -> None:
-    from riya.jarvis.brain import has_claude_credentials
+    from riya.jarvis.models import choose_roles, discover, hardware_budget
     from riya.jarvis.settings import load_settings, redacted, settings_path
     from riya.jarvis.voice import Speaker, voice_requirements
     from riya.tools.builtin.desktop import current_os
 
     settings = load_settings()
-    speaker = Speaker(settings.tts_command)
+    speaker = Speaker(settings.tts_command, settings.piper_voice)
     missing = voice_requirements()
+    budget = hardware_budget()
+    roles = choose_roles(discover(settings), budget, settings)
+
+    def name(model):
+        return model.label() if model else "none found"
 
     print(f"OS:            {current_os()}")
-    print(f"Claude key:    {'found' if has_claude_credentials() else 'not set (ANTHROPIC_API_KEY)'}")
-    print(f"Brain:         {settings.brain} (model {settings.model})")
+    print(f"Hardware:      {budget.ram_mb / 1000:.0f} GB RAM, "
+          f"{'GPU ' + format(budget.vram_mb / 1000, '.0f') + ' GB' if budget.gpu else 'no GPU'}, {budget.cores} cores")
+    print(f"Brain:         {name(roles.brain)}")
+    print(f"Vision:        {name(roles.vision)}")
+    print(f"Background:    {name(roles.fast)}")
+    print(f"Memory search: {roles.embed.id + ' (semantic)' if roles.embed else 'word overlap (no embedding model)'}")
     print(f"Autonomy:      {settings.autonomy}")
     print(f"Smart home:    {'configured' if settings.ha_url and settings.ha_token else 'not configured (jarvis config ha_url / ha_token)'}")
     print(f"Speech out:    {'available' if speaker.available() else 'no engine found'}")
     print(f"Voice input:   {'ready' if not missing else 'needs pip install ' + ' '.join(missing)}")
-    print(f"Screenshots:   {'pyautogui present' if _has('pyautogui') else 'pyautogui missing'}")
+    print(f"Screen/input:  {'pyautogui present' if _has('pyautogui') else 'pyautogui missing'}")
     print(f"Settings file: {settings_path()}")
+
+    for note in roles.notes:
+        print(f"Note: {note}")
+
     print()
     print(json.dumps(redacted(settings), indent=2))
+
+
+def show_models() -> None:
+    from riya.jarvis.models import (
+        choose_roles, discover, hardware_budget, need_mb, recommend, score_chat,
+    )
+    from riya.jarvis.settings import load_settings
+
+    settings = load_settings()
+    budget = hardware_budget()
+    models = discover(settings)
+    roles = choose_roles(models, budget, settings)
+
+    print(f"Hardware: {budget.ram_mb / 1000:.0f} GB RAM, "
+          f"{'GPU ' + format(budget.vram_mb / 1000, '.0f') + ' GB' if budget.gpu else 'CPU only'}; "
+          f"a model may use about {budget.capacity_mb / 1000:.1f} GB.\n")
+
+    if not models:
+        print("No local models found.\nInstall some with Ollama (https://ollama.com):")
+
+        for role, name, why in recommend(budget):
+            print(f"  ollama pull {name:<18} # {role}: {why}")
+
+        print("\nOr put .gguf files in ~/.riya/models. LM Studio, llama.cpp server, vLLM and Jan are detected too.")
+        return
+
+    chosen: dict[str, list[str]] = {}
+
+    for role, picked in (("brain", roles.brain), ("vision", roles.vision),
+                         ("background", roles.fast), ("memory", roles.embed)):
+        if picked:
+            chosen.setdefault(picked.key, []).append(role)
+
+    for model in sorted(models, key=lambda m: score_chat(m, budget), reverse=True):
+        abilities = ",".join(a for a, on in (("tools", model.tools), ("vision", model.vision),
+                                              ("embed", model.embedding)) if on) or "-"
+        fit = "ok" if need_mb(model) <= budget.capacity_mb else "too big"
+        role = "+".join(chosen.get(model.key, []))
+        print(f"  {model.id:<34} {model.kind:<7} {abilities:<13} {fit:<8} {role}")
+
+    for note in roles.notes:
+        print(f"\nNote: {note}")
+
+    wanted = [(r, n, w) for r, n, w in recommend(budget)
+              if not any(n.split(":")[0] in m.id for m in models)]
+
+    if wanted:
+        print("\nWould improve things:")
+
+        for role, name, why in wanted:
+            print(f"  ollama pull {name:<18} # {role}: {why}")
+
+
+def pull_model(args: list[str]) -> None:
+    from riya.jarvis.models import _ollama_host
+    from riya.jarvis.transports import TransportError, ollama_pull
+
+    if not args:
+        print("Usage: jarvis pull <model>   e.g. jarvis pull qwen3:8b")
+        return
+
+    last = {"status": ""}
+
+    def progress(status, done, total):
+        if total and done is not None:
+            print(f"\r  {status} {done * 100 // total}%   ", end="", flush=True)
+        elif status != last["status"]:
+            print(f"\n  {status}", end="", flush=True)
+
+        last["status"] = status
+
+    try:
+        ollama_pull(_ollama_host(), args[0], progress)
+        print(f"\nPulled {args[0]}.")
+    except TransportError as error:
+        print(f"\nError: {error}")
+    except Exception as error:
+        print(f"\nCould not reach Ollama ({error}). Is it installed and running?")
 
 
 def _has(module: str) -> bool:
@@ -342,6 +449,10 @@ def jarvis_command(args=None) -> int:
             run_text(speak=True)
         elif args[0] == "status":
             show_status()
+        elif args[0] == "models":
+            show_models()
+        elif args[0] == "pull":
+            pull_model(args[1:])
         elif args[0] == "config":
             config_command(args[1:])
         elif args[0] == "tools":

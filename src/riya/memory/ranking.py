@@ -195,6 +195,13 @@ def rank(
         else {}
     )
 
+    # Read the clock once. Left as None, every memory would be scored at a
+    # slightly later instant, and memories made within a fraction of a
+    # millisecond of each other could swap places (a GC pause mid-loop was
+    # enough), breaking the "stable order" promise above.
+    if now is None:
+        now = datetime.now(timezone.utc)
+
     resolved = resolve_weights(weights)
 
     scored = []

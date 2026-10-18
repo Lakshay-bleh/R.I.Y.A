@@ -1,22 +1,31 @@
 """The thinking part: given a conversation and tools, decide the next step.
 
-A Brain performs exactly one turn. The Agent owns the loop, the tool
-execution and every safety decision, so a Brain can be swapped (Claude,
-a local GGUF model, a scripted test double) without touching any of that.
+A Brain performs exactly one turn. The Agent owns the loop, tool execution
+and every safety decision, so brains are interchangeable (a local model, a
+scripted test double) without touching any of that.
 
-Conversation history is kept in Anthropic block format:
-  user      -> str | [{"type": "tool_result", ...}, ...]
-  assistant -> whatever Brain.think() returned in Step.raw
+History is kept in a neutral block format that every runtime is converted to:
+  user      -> str | [{"type": "tool_result", "tool_use_id", "content"}, ...]
+              (content may be a list holding an {"type": "image"} block)
+  assistant -> str | [{"type": "text"} | {"type": "tool_use", "id", "name", "input"}]
 """
 
 from __future__ import annotations
 
+import difflib
 import json
-import os
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
+
+from .transports import (
+    Reply,
+    ToolsUnsupported,
+    TransportError,
+    strip_thinking,
+    transport_for,
+)
 
 
 @dataclass
@@ -30,242 +39,41 @@ class ToolCall:
 class Step:
     text: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
-    # Stored in the history verbatim (Claude's thinking blocks must be
-    # passed back unchanged).
-    raw: Any = None
-    # end | tool_use | refusal | truncated
-    stop: str = "end"
+    raw: Any = None  # stored in the history verbatim
+    stop: str = "end"  # end | tool_use | refusal | truncated
 
 
 class Brain(ABC):
     name = "brain"
-    # Whether tool results may carry images.
-    vision = False
-    # Rough budget before the Agent compacts the history.
-    context_chars = 400_000
+    vision = False  # can tool results carry images?
+    context_chars = 20_000  # rough budget before the Agent compacts history
+    max_tools: int | None = None  # tools shown per request; None = all
 
     @abstractmethod
     def think(self, system: str, messages: list, tools: list) -> Step:
         raise NotImplementedError
 
 
-# ------------------------------------------------------------------
-# Claude
-# ------------------------------------------------------------------
+# ----------------------------------------------------------------------
+# helpers
+# ----------------------------------------------------------------------
 
 def wire_name(name: str) -> str:
-    """Claude tool names allow [a-zA-Z0-9_-] only; RIYA's use dots."""
+    """Function names local models handle best are plain identifiers."""
 
-    return name.replace(".", "__")
-
-
-def tool_name(wire: str) -> str:
-    return wire.replace("__", ".")
+    return name.replace(".", "_")
 
 
-def has_claude_credentials() -> bool:
-    return bool(
-        os.environ.get("ANTHROPIC_API_KEY")
-        or os.environ.get("ANTHROPIC_AUTH_TOKEN")
-    )
-
-
-class ClaudeBrain(Brain):
-    name = "claude"
-    vision = True
-
-    def __init__(
-        self,
-        model: str = "claude-opus-5-5",
-        effort: str = "",
-        max_tokens: int = 8000,
-        fallbacks: bool = True,
-        client=None,
-    ):
-        self.model = model
-        self.effort = effort
-        self.max_tokens = max_tokens
-        self.fallbacks = fallbacks
-        self._client = client
-
-    @property
-    def client(self):
-        if self._client is None:
-            import anthropic
-
-            self._client = anthropic.Anthropic()
-
-        return self._client
-
-    @staticmethod
-    def _tool_defs(tools: list) -> list[dict]:
-        definitions = []
-
-        for tool in tools:
-            schema = tool.input_schema or {
-                "type": "object",
-                "properties": {},
-            }
-
-            definitions.append({
-                "name": wire_name(tool.name),
-                "description": tool.description,
-                "input_schema": schema,
-            })
-
-        return definitions
-
-    def _request(self, system, messages, tools, use_fallbacks: bool):
-        params = {
-            "model": self.model,
-            "max_tokens": self.max_tokens,
-            "system": system,
-            "messages": messages,
-            # Agent loops re-send a growing prefix; cache it.
-            "cache_control": {"type": "ephemeral"},
-        }
-
-        if tools:
-            params["tools"] = self._tool_defs(tools)
-
-        if self.effort:
-            params["output_config"] = {"effort": self.effort}
-
-        if use_fallbacks:
-            return self.client.beta.messages.create(
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-                **params,
-            )
-
-        return self.client.messages.create(**params)
-
-    def think(self, system: str, messages: list, tools: list) -> Step:
-        try:
-            response = self._request(system, messages, tools, self.fallbacks)
-
-        except Exception as error:
-            # The fallback parameter is a beta surface; if the API rejects
-            # it, keep working without it rather than losing the assistant.
-            if self.fallbacks and type(error).__name__ == "BadRequestError":
-                self.fallbacks = False
-                response = self._request(system, messages, tools, False)
-            else:
-                raise
-
-        # Check the stop reason before touching content: a declined
-        # request carries no usable blocks.
-        if response.stop_reason == "refusal":
-            return Step(
-                text="That request was declined by the model's safety filter.",
-                stop="refusal",
-            )
-
-        text_parts = []
-        calls = []
-
-        for block in response.content:
-            if block.type == "text":
-                text_parts.append(block.text)
-
-            elif block.type == "tool_use":
-                calls.append(
-                    ToolCall(block.id, tool_name(block.name), dict(block.input))
-                )
-
-        if response.stop_reason == "max_tokens" and calls:
-            # A cut-off tool call has incomplete input; do not run it.
-            return Step(
-                text="My answer was cut off before I could finish.",
-                raw=None,
-                stop="truncated",
-            )
-
-        return Step(
-            text="\n".join(text_parts).strip(),
-            tool_calls=calls,
-            raw=response.content,
-            stop="tool_use" if calls else "end",
-        )
-
-
-# ------------------------------------------------------------------
-# Local model (offline)
-# ------------------------------------------------------------------
-
-LOCAL_PROTOCOL = (
-    "\n\nYou act by replying with ONE JSON object and nothing else.\n"
-    'To use a tool: {"tool": "<name>", "arguments": {...}}\n'
-    'To answer the user: {"tool": null, "final": "<your answer>"}\n'
-    "Use tools to find out facts instead of guessing. After a tool result "
-    "arrives, either call another tool or give the final answer.\n"
-)
-
-
-def _describe_tools(tools: list) -> str:
-    lines = ["Tools:"]
-
-    for tool in tools:
-        properties = (tool.input_schema or {}).get("properties", {})
-        required = set((tool.input_schema or {}).get("required", []))
-        args = ", ".join(
-            f"{key}{'*' if key in required else ''}:{spec.get('type', 'any')}"
-            for key, spec in properties.items()
-        )
-        lines.append(f"- {tool.name}({args}): {tool.description}")
-
-    return "\n".join(lines)
-
-
-def _block_value(block, key, default=None):
-    if isinstance(block, dict):
-        return block.get(key, default)
-
-    return getattr(block, key, default)
-
-
-def _flatten(messages: list) -> list[dict]:
-    """Render block-format history as plain role/content chat messages."""
-
-    flat = []
-
-    for message in messages:
-        content = message["content"]
-
-        if isinstance(content, str):
-            flat.append({"role": message["role"], "content": content})
-            continue
-
-        parts = []
-
-        for block in content:
-            kind = _block_value(block, "type")
-
-            if kind == "tool_result":
-                inner = _block_value(block, "content", "")
-
-                if isinstance(inner, list):
-                    inner = " ".join(
-                        _block_value(b, "text", "")
-                        for b in inner
-                        if _block_value(b, "type") == "text"
-                    )
-
-                parts.append(f"Tool result: {inner}")
-
-            elif kind == "text":
-                parts.append(_block_value(block, "text", ""))
-
-        flat.append({"role": message["role"], "content": "\n".join(parts)})
-
-    return flat
+def _get(block, key, default=None):
+    return block.get(key, default) if isinstance(block, dict) else getattr(block, key, default)
 
 
 def parse_json_object(text: str):
-    """Pull the first JSON object out of model output."""
-
+    # strict=False: tolerate raw control characters inside strings, which
+    # local models occasionally emit.
     try:
-        return json.loads(text)
+        value = json.loads(text, strict=False)
+        return value if isinstance(value, dict) else None
     except ValueError:
         pass
 
@@ -273,104 +81,422 @@ def parse_json_object(text: str):
 
     if match:
         try:
-            return json.loads(match.group(0))
+            value = json.loads(match.group(0), strict=False)
+            return value if isinstance(value, dict) else None
         except ValueError:
             return None
 
     return None
 
 
-class LocalBrain(Brain):
-    name = "local"
-    vision = False
-    # Small local context windows fill quickly.
-    context_chars = 6_000
+_TOOL_TAG = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
 
-    def __init__(self, manager, generate=None):
-        self.manager = manager
-        self._generate = generate
+
+def extract_text_tool_call(text: str) -> tuple[str, dict] | None:
+    """Some models print their tool call as text instead of using the API.
+
+    Handles Hermes/Qwen `<tool_call>{...}</tool_call>` and a bare
+    {"name": ..., "arguments": {...}} object.
+    """
+
+    tagged = _TOOL_TAG.search(text)
+    data = parse_json_object(tagged.group(1)) if tagged else None
+
+    if data is None:
+        data = parse_json_object(text.strip()) if text.strip().startswith("{") else None
+
+    if not data:
+        return None
+
+    name = data.get("name") or data.get("tool")
+    arguments = data.get("arguments", data.get("parameters", {}))
+
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            return None
+
+    if isinstance(name, str) and isinstance(arguments, dict):
+        return name, arguments
+
+    return None
+
+
+def resolve_tool_name(given: str, tools: list) -> str:
+    """Map what the model wrote back to a real tool name."""
+
+    by_wire = {wire_name(t.name): t.name for t in tools}
+    names = {t.name for t in tools}
+
+    if given in by_wire:
+        return by_wire[given]
+
+    if given in names:
+        return given
+
+    close = difflib.get_close_matches(given, list(by_wire), n=1, cutoff=0.85)
+
+    return by_wire[close[0]] if close else given
+
+
+def tool_definitions(tools: list) -> list[dict]:
+    return [
+        {
+            "name": wire_name(tool.name),
+            "description": tool.description,
+            "parameters": tool.input_schema or {"type": "object", "properties": {}},
+        }
+        for tool in tools
+    ]
+
+
+# ----------------------------------------------------------------------
+# neutral history -> runtime messages
+# ----------------------------------------------------------------------
+
+def _result_parts(block) -> tuple[str, list[str]]:
+    content = _get(block, "content", "")
+
+    if isinstance(content, str):
+        return content, []
+
+    text = " ".join(_get(b, "text", "") for b in content if _get(b, "type") == "text")
+    images = [
+        _get(_get(b, "source", {}), "data")
+        for b in content if _get(b, "type") == "image"
+    ]
+
+    return text, images
+
+
+def _assistant_parts(content) -> tuple[str, list[dict]]:
+    if isinstance(content, str):
+        return content, []
+
+    text = "\n".join(_get(b, "text", "") for b in content if _get(b, "type") == "text")
+    calls = [
+        {"id": _get(b, "id"), "name": _get(b, "name"), "input": _get(b, "input", {})}
+        for b in content if _get(b, "type") == "tool_use"
+    ]
+
+    return text, calls
+
+
+def to_runtime_messages(messages: list, kind: str, *, native: bool, images: bool) -> list[dict]:
+    """Render neutral history for a runtime.
+
+    kind: "ollama" | "openai" | "gguf". native: use tool roles/tool_calls;
+    otherwise tool use is rendered as plain JSON/text turns (schema mode).
+    images: pass screenshots to the model (it can see).
+    """
+
+    out: list[dict] = []
+    names: dict[str, str] = {}
+
+    def user_message(text: str, pictures: list[str]) -> dict:
+        if not pictures or not images:
+            return {"role": "user", "content": text}
+
+        if kind == "ollama":
+            return {"role": "user", "content": text, "images": pictures}
+
+        return {"role": "user", "content": [{"type": "text", "text": text}] + [
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{p}"}}
+            for p in pictures
+        ]}
+
+    for message in messages:
+        content = message["content"]
+
+        if message["role"] == "assistant":
+            text, calls = _assistant_parts(content)
+
+            for call in calls:
+                names[call["id"]] = call["name"]
+
+            if not calls:
+                out.append({"role": "assistant", "content": text})
+            elif native and kind == "ollama":
+                out.append({"role": "assistant", "content": text, "tool_calls": [
+                    {"function": {"name": wire_name(c["name"]), "arguments": c["input"]}}
+                    for c in calls
+                ]})
+            elif native:
+                out.append({"role": "assistant", "content": text or None, "tool_calls": [
+                    {"id": c["id"], "type": "function", "function": {
+                        "name": wire_name(c["name"]), "arguments": json.dumps(c["input"])}}
+                    for c in calls
+                ]})
+            else:
+                actions = "\n".join(
+                    json.dumps({"tool": c["name"], "arguments": c["input"]}) for c in calls
+                )
+                out.append({"role": "assistant", "content": (text + "\n" + actions).strip()})
+
+            continue
+
+        if isinstance(content, str):
+            out.append({"role": "user", "content": content})
+            continue
+
+        pictures: list[str] = []
+
+        for block in content:
+            kind_of = _get(block, "type")
+
+            if kind_of == "text":
+                out.append({"role": "user", "content": _get(block, "text", "")})
+            elif kind_of == "tool_result":
+                text, found = _result_parts(block)
+                call_id = _get(block, "tool_use_id")
+                pictures += found
+
+                if native and kind == "ollama":
+                    out.append({"role": "tool", "content": text,
+                                "tool_name": wire_name(names.get(call_id, ""))})
+                elif native:
+                    out.append({"role": "tool", "tool_call_id": call_id, "content": text})
+                else:
+                    out.append({"role": "user",
+                                "content": f"Tool result ({names.get(call_id, '?')}): {text}"})
+
+        # Tool messages cannot carry images, so screenshots follow as a user turn.
+        if pictures and images:
+            out.append(user_message("Screenshot from the tool above.", pictures))
+
+    return out
+
+
+# ----------------------------------------------------------------------
+# schema-constrained mode
+# ----------------------------------------------------------------------
+
+PROTOCOL = (
+    "\n\nYou act by replying with ONE JSON object and nothing else.\n"
+    '- To use a tool: {"thought": "<one short sentence>", "tool": "<tool name>", "arguments": {...}}\n'
+    '- To answer the user: {"thought": "<one short sentence>", "tool": null, "final": "<your answer>"}\n'
+    "Use tools to find things out instead of guessing. After a tool result arrives, "
+    "call another tool or give the final answer.\n\nTools:\n"
+)
+
+
+def describe_tools(tools: list) -> str:
+    lines = []
+
+    for tool in tools:
+        schema = tool.input_schema or {}
+        required = set(schema.get("required", []))
+        args = ", ".join(
+            f"{k}{'*' if k in required else ''}: {v.get('type', 'any')}"
+            for k, v in schema.get("properties", {}).items()
+        )
+        lines.append(f"- {tool.name}({args}): {tool.description}")
+
+    return "\n".join(lines)
+
+
+THOUGHT = {"type": "string", "maxLength": 200}
+
+
+def action_schema(tools: list, detailed: bool = True) -> dict:
+    """JSON schema of a legal reply: either a call to a real tool with
+    arguments shaped like that tool's schema, or a final answer."""
+
+    final = {
+        "type": "object",
+        "properties": {
+            "thought": THOUGHT,
+            "tool": {"type": "null"},
+            "final": {"type": "string"},
+        },
+        "required": ["thought", "tool", "final"],
+    }
+
+    if not detailed:
+        return {
+            "type": "object",
+            "properties": {
+                "thought": THOUGHT,
+                "tool": {"type": ["string", "null"], "enum": [t.name for t in tools] + [None]},
+                "arguments": {"type": "object"},
+                "final": {"type": "string"},
+            },
+            "required": ["thought", "tool"],
+        }
+
+    branches = []
+
+    for tool in tools:
+        arguments = tool.input_schema or {"type": "object", "properties": {}}
+        branches.append({
+            "type": "object",
+            "properties": {
+                "thought": THOUGHT,
+                "tool": {"const": tool.name},
+                "arguments": arguments,
+            },
+            "required": ["thought", "tool", "arguments"],
+        })
+
+    return {"anyOf": branches + [final]}
+
+
+# ----------------------------------------------------------------------
+# the local brain
+# ----------------------------------------------------------------------
+
+class ChatBrain(Brain):
+    """A local model as the brain, over any of the transports.
+
+    Native tool calling is used when the model supports it. Otherwise (or if
+    the server rejects tools) replies are constrained to a JSON schema, which
+    guarantees well-formed calls with valid arguments from any model.
+    """
+
+    def __init__(self, model, transport=None, *, num_ctx: int = 8192,
+                 temperature: float = 0.2, max_tokens: int = 1024,
+                 think: bool = False, tool_mode: str = "auto", max_tools: int | None = None,
+                 settings=None):
+        self.model = model
+        self.transport = transport or transport_for(model, settings)
+        self.num_ctx = num_ctx
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.think_enabled = think
+        self.tool_mode = tool_mode
+        self.max_tools = max_tools
+        self.name = model.id
+        self.vision = bool(model.vision)
+        self.context_chars = int(num_ctx * 3.0 * 0.55)
+        self._schema_only = False
         self._counter = 0
 
-    def _chat(self, messages: list[dict], tools: list) -> str:
-        if self._generate is not None:
-            return self._generate(messages, tools)
+    @property
+    def native(self) -> bool:
+        if self._schema_only or self.tool_mode == "schema":
+            return False
 
-        from riya.ai.generation import GenerationConfig
+        if self.tool_mode == "native":
+            return self.transport.native_tools
 
-        config = GenerationConfig(max_tokens=400, temperature=0.2)
-        backend = self.manager.backend
+        return self.transport.native_tools and self.model.tools is not False
 
-        try:
-            from llama_cpp import LlamaGrammar
-            from riya.ai.backends.llama_cpp import LlamaCppBackend
-
-            if isinstance(backend, LlamaCppBackend) and backend.is_loaded():
-                schema = {
-                    "type": "object",
-                    "properties": {
-                        "tool": {
-                            "type": ["string", "null"],
-                            "enum": [t.name for t in tools] + [None],
-                        },
-                        "arguments": {"type": "object"},
-                        "final": {"type": "string"},
-                    },
-                    "required": ["tool"],
-                }
-                grammar = LlamaGrammar.from_json_schema(json.dumps(schema))
-                raw = backend._model.create_chat_completion(
-                    messages=messages,
-                    max_tokens=config.max_tokens,
-                    temperature=config.temperature,
-                    grammar=grammar,
-                    stream=False,
-                )
-
-                return raw["choices"][0]["message"]["content"]
-        except ImportError:
-            pass
-
-        return self.manager.chat(messages, config).text
+    def _chat(self, messages, **kwargs) -> Reply:
+        return self.transport.chat(
+            self.model, messages, temperature=self.temperature,
+            max_tokens=self.max_tokens, num_ctx=self.num_ctx,
+            think=self.think_enabled, **kwargs,
+        )
 
     def think(self, system: str, messages: list, tools: list) -> Step:
-        prompt = system + LOCAL_PROTOCOL + _describe_tools(tools)
-        chat = [{"role": "system", "content": prompt}] + _flatten(messages)
+        if tools and self.native:
+            try:
+                return self._think_native(system, messages, tools)
+            except ToolsUnsupported:
+                # Remember, and answer this turn the schema way.
+                self._schema_only = True
 
-        reply = self._chat(chat, tools)
-        decision = parse_json_object(reply)
+        return self._think_schema(system, messages, tools)
 
-        known = {tool.name for tool in tools}
+    def _runtime(self, messages, native: bool) -> list[dict]:
+        return to_runtime_messages(
+            messages, self.model.kind if self.model.kind != "gguf" else "gguf",
+            native=native, images=self.vision,
+        )
 
-        if (
-            isinstance(decision, dict)
-            and decision.get("tool") in known
-            and isinstance(decision.get("arguments", {}), dict)
-        ):
-            self._counter += 1
+    def _next_id(self) -> str:
+        self._counter += 1
 
+        return f"call_{self._counter}"
+
+    def _step(self, text: str, calls: list[tuple[str, dict]], thought: str = "") -> Step:
+        text = strip_thinking(text)
+        blocks = []
+
+        if text:
+            blocks.append({"type": "text", "text": text})
+
+        tool_calls = []
+
+        for name, arguments in calls:
+            call = ToolCall(self._next_id(), name, arguments)
+            tool_calls.append(call)
+            blocks.append({"type": "tool_use", "id": call.id, "name": name, "input": arguments})
+
+        if not text and not tool_calls:
+            # Typically a reasoning model that spent its whole token budget
+            # thinking. Say so rather than answering with silence.
             return Step(
-                tool_calls=[
-                    ToolCall(
-                        f"local_{self._counter}",
-                        decision["tool"],
-                        decision.get("arguments", {}),
-                    )
-                ],
-                raw=reply,
-                stop="tool_use",
+                text="The model returned an empty reply (it may have run out of tokens "
+                     "while thinking). Try again, or raise max_tokens.",
+                stop="truncated",
             )
 
-        if isinstance(decision, dict) and isinstance(decision.get("final"), str):
-            text = decision["final"]
-        else:
-            text = reply.strip()
+        return Step(
+            text=text, tool_calls=tool_calls, raw=blocks,
+            stop="tool_use" if tool_calls else "end",
+        )
 
-        return Step(text=text, raw=reply, stop="end")
+    def _think_native(self, system, messages, tools) -> Step:
+        chat = [{"role": "system", "content": system}] + self._runtime(messages, True)
+        reply = self._chat(chat, tools=tool_definitions(tools))
+        calls = [
+            (resolve_tool_name(c["name"], tools), c["arguments"]) for c in reply.tool_calls
+        ]
+
+        if not calls:
+            printed = extract_text_tool_call(strip_thinking(reply.text))
+
+            if printed:
+                calls = [(resolve_tool_name(printed[0], tools), printed[1])]
+                return self._step("", calls)
+
+        return self._step(reply.text if not calls else strip_thinking(reply.text), calls)
+
+    def _think_schema(self, system, messages, tools) -> Step:
+        prompt = system + (PROTOCOL + describe_tools(tools) if tools else "")
+        chat = [{"role": "system", "content": prompt}] + self._runtime(messages, False)
+
+        if not tools:
+            return self._step(self._chat(chat).text, [])
+
+        try:
+            reply = self._chat(chat, schema=action_schema(tools))
+        except ToolsUnsupported:
+            raise
+        except TransportError:
+            # A runtime that cannot compile the detailed schema still takes the simple one.
+            reply = self._chat(chat, schema=action_schema(tools, detailed=False))
+
+        decision = parse_json_object(strip_thinking(reply.text))
+        known = {t.name for t in tools}
+
+        if decision is None and reply.text.lstrip().startswith("{"):
+            # Cut off mid-reply (hit the token limit): never show half a JSON object.
+            return Step(
+                text="My reply was cut off before I could finish. Try again, or raise max_tokens.",
+                stop="truncated",
+            )
+
+        if decision:
+            name = decision.get("tool")
+
+            if isinstance(name, str):
+                name = resolve_tool_name(name, tools)
+
+                if name in known and isinstance(decision.get("arguments", {}), dict):
+                    return self._step("", [(name, decision.get("arguments", {}))])
+
+            if isinstance(decision.get("final"), str):
+                return self._step(decision["final"], [])
+
+        return self._step(reply.text, [])
 
 
-# ------------------------------------------------------------------
-# Test double
-# ------------------------------------------------------------------
+# ----------------------------------------------------------------------
+# test double
+# ----------------------------------------------------------------------
 
 class ScriptedBrain(Brain):
     """Plays back a fixed list of Steps. For tests and offline demos."""
@@ -396,53 +522,95 @@ class ScriptedBrain(Brain):
 
         if step.raw is None:
             step.raw = [{"type": "text", "text": step.text}] + [
-                {
-                    "type": "tool_use",
-                    "id": call.id,
-                    "name": wire_name(call.name),
-                    "input": call.arguments,
-                }
-                for call in step.tool_calls
+                {"type": "tool_use", "id": c.id, "name": c.name, "input": c.arguments}
+                for c in step.tool_calls
             ]
 
         return step
 
 
-def build_brain(settings, manager_factory=None) -> Brain:
-    """Choose a brain from settings and what is available."""
+# ----------------------------------------------------------------------
+# vision helper
+# ----------------------------------------------------------------------
 
-    choice = settings.brain
+class Vision:
+    """Describes an image with a vision model, for brains that cannot see."""
 
-    if choice == "auto":
-        choice = "claude" if has_claude_credentials() else "local"
+    def __init__(self, model, transport=None, num_ctx: int = 8192, settings=None):
+        self.model = model
+        self.transport = transport or transport_for(model, settings)
+        self.num_ctx = num_ctx
 
-    if choice == "claude":
-        if not has_claude_credentials():
-            raise RuntimeError(
-                "No Anthropic credentials. Set ANTHROPIC_API_KEY, or use the "
-                "offline model with: jarvis config brain local"
-            )
+    def describe(self, image_b64: str, question: str = "") -> str:
+        ask = question or (
+            "Describe this screenshot for someone who cannot see it: the open "
+            "windows, any readable text, and every clickable control with its "
+            "approximate pixel position as (x, y)."
+        )
+        if self.model.kind == "ollama":
+            content = {"role": "user", "content": ask, "images": [image_b64]}
+        else:
+            content = {"role": "user", "content": [
+                {"type": "text", "text": ask},
+                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image_b64}"}},
+            ]}
 
-        return ClaudeBrain(
-            model=settings.model,
-            effort=settings.effort,
-            max_tokens=settings.max_tokens,
-            fallbacks=settings.fallbacks,
+        reply = self.transport.chat(
+            self.model, [content], temperature=0.1, max_tokens=700, num_ctx=self.num_ctx,
         )
 
-    if manager_factory is None:
-        from riya.ai.api import get_chat_service
+        return strip_thinking(reply.text)
 
-        # get_chat_service() also registers and loads the first stored model.
-        def manager_factory():
-            return get_chat_service().manager
 
-    manager = manager_factory()
+# ----------------------------------------------------------------------
+# assembling the local stack
+# ----------------------------------------------------------------------
 
-    if manager.active_model is None:
-        raise RuntimeError(
-            "No brain available. Set ANTHROPIC_API_KEY for Claude, or "
-            "download a local model with the `model` command."
+@dataclass
+class Stack:
+    brain: Brain
+    fast: Brain | None = None
+    vision: Vision | None = None
+    embed: Any = None
+    roles: Any = None
+    models: list = field(default_factory=list)
+
+
+def context_for(model, budget, settings) -> int:
+    if getattr(settings, "num_ctx", 0):
+        return int(settings.num_ctx)
+
+    wanted = 16384 if budget.capacity_mb >= 12000 else 8192
+
+    return min(wanted, model.context or wanted)
+
+
+def build_stack(settings, models=None, budget=None) -> Stack:
+    from .models import choose_roles, discover, hardware_budget, recommend
+
+    budget = budget or hardware_budget()
+    models = models if models is not None else discover(settings)
+    roles = choose_roles(models, budget, settings)
+
+    if roles.brain is None:
+        lines = ["No local model found. Install one, for example with Ollama (https://ollama.com):"]
+        lines += [f"  ollama pull {name}    # {role}: {why}" for role, name, why in recommend(budget)[:2]]
+        lines.append("then run `jarvis models` to check. GGUF files in ./models or ~/.riya/models also work.")
+        raise RuntimeError("\n".join(lines))
+
+    def brain_for(model) -> ChatBrain:
+        return ChatBrain(
+            model, num_ctx=context_for(model, budget, settings),
+            think=getattr(settings, "think", False),
+            tool_mode=getattr(settings, "tool_mode", "auto"),
+            max_tools=getattr(settings, "max_tools", None), settings=settings,
         )
 
-    return LocalBrain(manager)
+    main = brain_for(roles.brain)
+    fast = main if roles.fast is None or roles.fast.key == roles.brain.key else brain_for(roles.fast)
+    vision = None
+
+    if not main.vision and roles.vision is not None:
+        vision = Vision(roles.vision, num_ctx=context_for(roles.vision, budget, settings), settings=settings)
+
+    return Stack(main, fast, vision, roles.embed, roles, models)

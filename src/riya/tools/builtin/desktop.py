@@ -167,7 +167,9 @@ def _grab(path: Path) -> None:
     raise RuntimeError(f"Could not capture the screen: {error}")
 
 
-def screen_capture(max_side: int = 1568) -> dict:
+def screen_capture(max_side: int = 1568, question: str = "") -> dict:
+    # `question` is read by the agent: a text-only brain's vision model uses it
+    # to focus its description.
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     path = _screens_dir() / f"screen-{stamp}.png"
 
@@ -786,9 +788,10 @@ def create_desktop_tools() -> list:
 
         T("screen.capture",
           "Take a screenshot and look at it. Use this to see what is on the screen "
-          "before clicking. The screenshot is sent to the AI model.",
+          "before clicking. It is analysed by a local vision model.",
           screen_capture,
-          props(max_side=i("Longest side in pixels (default 1568).")),
+          props(max_side=i("Longest side in pixels (default 1568)."),
+                question=s("What you want to know about the screen, e.g. 'where is the Save button?'")),
           risk="low", category="screen", tags=consent, capabilities=("screen",)),
 
         T("input.click", "Click at a position in the latest screenshot's coordinates.",

@@ -9,8 +9,13 @@ import pytest
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="needs tee")
 
 from riya.jarvis.agent import AgentResult
+from riya.jarvis.models import Budget
 from riya.jarvis.voice import (
+    MicListener,
     Speaker,
+    choose_stt_model,
+    find_piper_voice,
+    plan_playback,
     VoiceSession,
     clean_for_speech,
     describe_action,
@@ -205,7 +210,7 @@ class FakeListener:
         self.heard = list(heard)
         self.timeouts = []
 
-    def listen(self, timeout=None):
+    def listen(self, timeout=None, accurate=False):
         self.timeouts.append(timeout)
         return self.heard.pop(0) if self.heard else None
 
@@ -316,7 +321,7 @@ def test_run_loop_stops_on_request():
 
     original = listener.listen
 
-    def listen(timeout=None):
+    def listen(timeout=None, accurate=False):
         heard = original(timeout)
 
         if heard is None:
@@ -328,3 +333,246 @@ def test_run_loop_stops_on_request():
     s.run()
 
     assert speaker.said == ["Done."]
+
+
+# ---- better local models ----
+
+def test_whisper_model_scales_with_hardware():
+    assert choose_stt_model(Budget(ram_mb=32000, vram_mb=12000, gpu=True, cores=8)) == "large-v3-turbo"
+    assert choose_stt_model(Budget(ram_mb=32000, vram_mb=4000, gpu=True, cores=8)) == "small.en"
+    assert choose_stt_model(Budget(ram_mb=32000, cores=16)) == "small.en"
+    assert choose_stt_model(Budget(ram_mb=8000, cores=4)) == "base.en"
+    assert choose_stt_model(Budget(ram_mb=4000, cores=2)) == "tiny.en"
+    assert choose_stt_model(Budget(ram_mb=8000, cores=4), language="de") == "base"  # multilingual variant
+
+
+def test_piper_voice_is_found_in_the_riya_voice_folder(tmp_path, monkeypatch):
+    from riya.jarvis.settings import riya_home
+
+    assert find_piper_voice() == ""
+
+    voices = riya_home() / "voices"
+    voices.mkdir(parents=True)
+    (voices / "en_US-amy-medium.onnx").write_bytes(b"x")
+
+    assert find_piper_voice().endswith("en_US-amy-medium.onnx")
+
+    explicit = tmp_path / "mine.onnx"
+    explicit.write_bytes(b"x")
+
+    assert find_piper_voice(str(explicit)) == str(explicit)
+
+
+def test_playback_commands():
+    assert plan_playback("mac", have("afplay"), "a.wav") == (["afplay", "a.wav"], None)
+    assert plan_playback("linux", have("aplay"), "a.wav") == (["aplay", "-q", "a.wav"], None)
+    assert plan_playback("linux", have("paplay", "aplay"), "a.wav")[0][0] == "paplay"
+    assert plan_playback("linux", have(), "a.wav") is None
+
+    args, env = plan_playback("windows", have("powershell"), "C:\\a b.wav")
+
+    assert env == {"RIYA_WAV": "C:\\a b.wav"} and "a b.wav" not in args[-1]
+
+
+def piper_speaker(monkeypatch, tmp_path, present=("piper", "aplay")):
+    voice = tmp_path / "v.onnx"
+    voice.write_bytes(b"x")
+    monkeypatch.setattr(Speaker, "_system", staticmethod(lambda: "linux"))
+    monkeypatch.setattr(Speaker, "_have", staticmethod(lambda c: c in present))
+
+    return Speaker(piper_voice=str(voice)), voice
+
+
+def test_piper_synthesises_then_plays_and_cleans_up(monkeypatch, tmp_path):
+    speaker, voice = piper_speaker(monkeypatch, tmp_path)
+    runs = []
+
+    def fake_run(self, args, stdin=None, env=None, block=True):
+        runs.append((list(args), stdin))
+
+        if args[0] == "piper":
+            open(args[args.index("--output_file") + 1], "wb").write(b"RIFFdata")
+
+    monkeypatch.setattr(Speaker, "_run", fake_run)
+
+    assert speaker.available() and speaker.speak("Hello **there**") is True
+
+    synth, play = runs
+
+    assert synth[0][:3] == ["piper", "--model", str(voice)] and synth[1] == "Hello there"
+    assert play[0][:2] == ["aplay", "-q"]
+
+    import os
+
+    assert not os.path.exists(play[0][-1])  # temp wav removed
+
+
+def test_piper_failure_falls_back_to_the_os_voice(monkeypatch, tmp_path):
+    speaker, _ = piper_speaker(monkeypatch, tmp_path, present=("piper", "aplay", "espeak-ng"))
+    runs = []
+
+    def fake_run(self, args, stdin=None, env=None, block=True):
+        runs.append(args[0])  # piper writes nothing: empty wav
+
+    monkeypatch.setattr(Speaker, "_run", fake_run)
+    speaker.speak("hello")
+
+    assert runs == ["piper", "espeak-ng"]
+
+
+def test_piper_needs_a_voice_and_a_player(monkeypatch, tmp_path):
+    speaker, _ = piper_speaker(monkeypatch, tmp_path, present=("piper",))  # no player
+
+    assert speaker._piper() is None
+
+    speaker, _ = piper_speaker(monkeypatch, tmp_path, present=("aplay",))  # no piper binary
+
+    assert speaker._piper() is None
+
+
+def test_custom_command_beats_piper(monkeypatch, tmp_path):
+    speaker, _ = piper_speaker(monkeypatch, tmp_path)
+    speaker.custom = "my-tts"
+
+    assert speaker._piper() is None
+
+
+class Transcriber:
+    def __init__(self, text):
+        self.text, self.calls = text, 0
+
+    def transcribe(self, pcm, rate=16000):
+        self.calls += 1
+        return self.text
+
+
+class StubMic(MicListener):
+    def _chunks(self):
+        return iter(tone(0, 5) + tone(8000, 20) + tone(0, 40))
+
+
+def test_the_accurate_model_only_runs_when_riya_is_addressed():
+    wake, accurate = Transcriber("riya turn on the lights"), Transcriber("Riya, turn on the lights")
+    mic = StubMic(accurate, wake, WAKE)
+    mic.threshold = 1000
+
+    assert mic.listen() == "Riya, turn on the lights" and (wake.calls, accurate.calls) == (1, 1)
+
+    wake, accurate = Transcriber("what a lovely day"), Transcriber("never used")
+    mic = StubMic(accurate, wake, WAKE)
+    mic.threshold = 1000
+
+    assert mic.listen() == "what a lovely day" and accurate.calls == 0  # overheard chatter stays cheap
+
+
+def test_the_accurate_model_also_runs_mid_conversation_and_for_confirmations():
+    wake, accurate = Transcriber("and the kitchen"), Transcriber("And the kitchen too.")
+    mic = StubMic(accurate, wake, WAKE)
+    mic.threshold = 1000
+    mic.attentive = lambda: True
+
+    assert mic.listen() == "And the kitchen too."
+
+    wake, accurate = Transcriber("yes"), Transcriber("Yes.")
+    mic = StubMic(accurate, wake, WAKE)
+    mic.threshold = 1000
+
+    assert mic.listen(accurate=True) == "Yes."
+
+
+def test_a_single_model_setup_transcribes_once():
+    only = Transcriber("riya hello")
+    mic = StubMic(only, None, WAKE)
+    mic.threshold = 1000
+    mic.listen()
+
+    assert only.calls == 1
+
+
+def test_session_tells_the_listener_when_it_is_attentive():
+    clock = Clock()
+    mic = StubMic(Transcriber("x"), None, WAKE)
+    s = VoiceSession(FakeAgent(), mic, FakeSpeaker(), wake_words=WAKE, clock=clock)
+
+    assert mic.attentive() is False
+
+    s.handle("riya hello")
+
+    assert mic.attentive() is True
+
+
+# ---- whisper wrapper ----
+
+def fake_faster_whisper(monkeypatch):
+    import sys
+    from types import ModuleType
+
+    seen = {"inits": []}
+
+    class WhisperModel:
+        def __init__(self, name, device="auto", compute_type="default"):
+            seen["inits"].append((name, device, compute_type))
+
+        def transcribe(self, audio, language=None, beam_size=5, vad_filter=False):
+            seen["transcribe"] = {"language": language, "beam_size": beam_size,
+                                  "vad_filter": vad_filter, "samples": len(audio)}
+
+            return iter([SimpleNamespace(text=" hello "), SimpleNamespace(text="world ")]), None
+
+    module = ModuleType("faster_whisper")
+    module.WhisperModel = WhisperModel
+    monkeypatch.setitem(sys.modules, "faster_whisper", module)
+
+    from riya.jarvis.voice import WhisperTranscriber
+
+    WhisperTranscriber._loaded.clear()
+
+    return seen, WhisperTranscriber
+
+
+def test_whisper_wrapper_uses_the_library_correctly(monkeypatch):
+    pytest.importorskip("numpy")
+    seen, Whisper = fake_faster_whisper(monkeypatch)
+    pcm = struct.pack("<4h", 0, 1000, -1000, 5)
+
+    assert Whisper("base.en", "en", gpu=False).transcribe(pcm) == "hello world"
+    assert seen["inits"] == [("base.en", "cpu", "int8")]
+    assert seen["transcribe"] == {"language": "en", "beam_size": 1, "vad_filter": True, "samples": 4}
+
+    Whisper("large-v3-turbo", "de", gpu=True).transcribe(pcm)
+
+    assert seen["inits"][-1] == ("large-v3-turbo", "cuda", "float16") and seen["transcribe"]["language"] == "de"
+
+
+def test_whisper_models_are_loaded_once_and_shared(monkeypatch):
+    pytest.importorskip("numpy")
+    seen, Whisper = fake_faster_whisper(monkeypatch)
+    pcm = struct.pack("<2h", 1, 2)
+
+    for _ in range(3):
+        Whisper("tiny.en").transcribe(pcm)
+
+    assert len(seen["inits"]) == 1
+
+
+def test_english_only_models_force_english_and_multilingual_ones_autodetect(monkeypatch):
+    seen, Whisper = fake_faster_whisper(monkeypatch)
+
+    assert Whisper("base.en", "fr").language == "en"
+    assert Whisper("base", "").language is None and Whisper("base", "fr").language == "fr"
+
+
+def test_faster_whisper_api_matches_what_we_call():
+    """Catches API drift in the real library, when it is installed."""
+
+    import inspect
+
+    faster_whisper = pytest.importorskip("faster_whisper")
+    utils = pytest.importorskip("faster_whisper.utils")
+
+    assert {"device", "compute_type"} <= set(inspect.signature(faster_whisper.WhisperModel.__init__).parameters)
+    assert {"language", "beam_size", "vad_filter"} <= set(
+        inspect.signature(faster_whisper.WhisperModel.transcribe).parameters)
+
+    for name in ("tiny.en", "base.en", "small.en", "tiny", "base", "small", "large-v3-turbo"):
+        assert name in utils._MODELS, name

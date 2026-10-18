@@ -128,9 +128,43 @@ def plan_speech(system: str, have, text: str, custom: str = ""):
     return None
 
 
+def find_piper_voice(configured: str = "") -> str:
+    """Path of a Piper voice (.onnx): the configured one, else ~/.riya/voices."""
+
+    if configured and os.path.isfile(configured):
+        return configured
+
+    from .settings import riya_home
+
+    voices = sorted((riya_home() / "voices").glob("*.onnx"))
+
+    return str(voices[0]) if voices else ""
+
+
+def plan_playback(system: str, have, wav: str):
+    """(args, env) that play a wav file, or None."""
+
+    if system == "mac" and have("afplay"):
+        return ["afplay", wav], None
+
+    if system == "windows":
+        shell = "pwsh" if have("pwsh") else "powershell"
+        return [shell, "-NoProfile", "-Command",
+                "(New-Object Media.SoundPlayer $env:RIYA_WAV).PlaySync()"], {"RIYA_WAV": wav}
+
+    for player in (["paplay"], ["aplay", "-q"], ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"]):
+        if have(player[0]):
+            return player + [wav], None
+
+    return None
+
+
 class Speaker:
-    def __init__(self, custom_command: str = ""):
+    """Text to speech. Neural Piper voice if installed, else the OS voice."""
+
+    def __init__(self, custom_command: str = "", piper_voice: str = ""):
         self.custom = custom_command
+        self.piper_voice = piper_voice
         self._process: subprocess.Popen | None = None
         # A reminder firing mid-answer waits its turn instead of cutting
         # the answer off.
@@ -148,8 +182,64 @@ class Speaker:
 
         return have(command)
 
+    def _piper(self) -> tuple[str, str] | None:
+        if self.custom:
+            return None
+
+        voice = find_piper_voice(self.piper_voice)
+        binary = "piper" if self._have("piper") else ""
+
+        if voice and binary and plan_playback(self._system(), self._have, "x.wav"):
+            return binary, voice
+
+        return None
+
     def available(self) -> bool:
-        return plan_speech(self._system(), self._have, "x", self.custom) is not None
+        return self._piper() is not None or (
+            plan_speech(self._system(), self._have, "x", self.custom) is not None
+        )
+
+    def _run(self, args, stdin=None, env=None, block=True) -> None:
+        self._process = subprocess.Popen(
+            args,
+            stdin=subprocess.PIPE if stdin is not None else None,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            env={**os.environ, **env} if env else None,
+        )
+
+        if stdin is not None:
+            try:
+                self._process.stdin.write(stdin)
+                self._process.stdin.close()
+            except OSError:
+                pass
+
+        if block:
+            self._process.wait()
+
+    def _speak_piper(self, text: str, binary: str, voice: str) -> bool:
+        import tempfile
+
+        handle, wav = tempfile.mkstemp(suffix=".wav")
+        os.close(handle)
+
+        try:
+            self._run([binary, "--model", voice, "--output_file", wav], stdin=text)
+            player = plan_playback(self._system(), self._have, wav)
+
+            if player is None or not os.path.getsize(wav):
+                return False
+
+            self._run(player[0], env=player[1])
+
+            return True
+        finally:
+            try:
+                os.unlink(wav)
+            except OSError:
+                pass
 
     def speak(self, text: str, block: bool = True) -> bool:
         text = clean_for_speech(text)
@@ -157,34 +247,21 @@ class Speaker:
         if not text:
             return False
 
-        plan = plan_speech(self._system(), self._have, text, self.custom)
-
-        if plan is None:
-            return False
-
-        args, stdin, env = plan
-
         with self._lock:
-            self._process = subprocess.Popen(
-                args,
-                stdin=subprocess.PIPE if stdin is not None else None,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                text=True,
-                env={**os.environ, **env} if env else None,
-            )
+            piper = self._piper()
 
-            if stdin is not None:
-                try:
-                    self._process.stdin.write(stdin)
-                    self._process.stdin.close()
-                except OSError:
-                    pass
+            if piper and self._speak_piper(text, *piper):
+                return True
 
-            if block:
-                self._process.wait()
+            plan = plan_speech(self._system(), self._have, text, self.custom)
 
-        return True
+            if plan is None:
+                return False
+
+            args, stdin, env = plan
+            self._run(args, stdin, env, block)
+
+            return True
 
     def stop(self) -> None:
         if self._process is not None and self._process.poll() is None:
@@ -286,38 +363,78 @@ def voice_requirements() -> list[str]:
     return missing
 
 
+def choose_stt_model(budget, language: str = "en") -> str:
+    """The most accurate Whisper model this machine runs in real time."""
+
+    if budget.gpu and budget.vram_mb >= 6000:
+        return "large-v3-turbo"
+
+    if budget.gpu:
+        name = "small"
+    elif budget.cores >= 8 and budget.ram_mb >= 16000:
+        name = "small"
+    elif budget.cores >= 4:
+        name = "base"
+    else:
+        name = "tiny"
+
+    return name + ".en" if language == "en" else name
+
+
 class WhisperTranscriber:
     """Offline speech-to-text (faster-whisper). Audio never leaves the machine."""
 
-    def __init__(self, model: str = "base.en"):
+    _loaded: dict = {}
+
+    def __init__(self, model: str = "base.en", language: str = "en", gpu: bool = False):
         self.model_name = model
-        self._model = None
+        self.language = language if language and not model.endswith(".en") else (
+            "en" if model.endswith(".en") else None
+        )
+        self.gpu = gpu
+
+    def _model(self):
+        key = (self.model_name, self.gpu)
+
+        if key not in self._loaded:
+            from faster_whisper import WhisperModel
+
+            self._loaded[key] = WhisperModel(
+                self.model_name,
+                device="cuda" if self.gpu else "cpu",
+                compute_type="float16" if self.gpu else "int8",
+            )
+
+        return self._loaded[key]
 
     def transcribe(self, pcm: bytes, rate: int = 16000) -> str:
         import numpy as np
 
-        if self._model is None:
-            from faster_whisper import WhisperModel
-
-            self._model = WhisperModel(self.model_name, compute_type="int8")
-
         audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
-        language = "en" if self.model_name.endswith(".en") else None
-        segments, _ = self._model.transcribe(
-            audio, language=language, beam_size=1, vad_filter=True
+        segments, _ = self._model().transcribe(
+            audio, language=self.language, beam_size=1, vad_filter=True
         )
 
         return " ".join(segment.text.strip() for segment in segments).strip()
 
 
 class MicListener:
-    """Microphone -> speech segmentation -> transcript."""
+    """Microphone -> speech segmentation -> transcript.
 
-    def __init__(self, transcriber, rate: int = 16000, block_ms: int = 30):
-        self.transcriber = transcriber
+    Two stages keep a laptop cool: a tiny model screens every utterance for
+    the wake word, and the accurate model only runs once RIYA is addressed.
+    """
+
+    def __init__(self, accurate, wake=None, wake_words=(), rate: int = 16000,
+                 block_ms: int = 30):
+        self.accurate = accurate
+        self.wake = wake or accurate
+        self.wake_words = list(wake_words)
         self.rate = rate
         self.block = int(rate * block_ms / 1000)
         self.threshold = 500.0
+        # Set by VoiceSession: is RIYA in the middle of a conversation?
+        self.attentive = lambda: False
 
     def _chunks(self):
         import sounddevice
@@ -344,7 +461,7 @@ class MicListener:
 
         self.threshold = max(300.0, 3.0 * (sum(levels) / len(levels)))
 
-    def listen(self, timeout: float | None = None) -> str | None:
+    def listen(self, timeout: float | None = None, accurate: bool = False) -> str | None:
         pcm = segment_utterance(
             self._chunks(), self.rate, threshold=self.threshold, idle_timeout_s=timeout
         )
@@ -352,7 +469,17 @@ class MicListener:
         if pcm is None:
             return None
 
-        return self.transcriber.transcribe(pcm, self.rate) or None
+        quick = self.wake.transcribe(pcm, self.rate)
+
+        if not quick:
+            return None
+
+        addressed = accurate or self.attentive() or match_wake(quick, self.wake_words)[0]
+
+        if addressed and self.accurate is not self.wake:
+            return self.accurate.transcribe(pcm, self.rate) or quick
+
+        return quick
 
 
 # ----------------------------------------------------------------------
@@ -394,6 +521,9 @@ class VoiceSession:
         self.stopped = threading.Event()
         self._attentive_until = 0.0
 
+        if hasattr(listener, "attentive"):
+            listener.attentive = lambda: self.clock() < self._attentive_until
+
     def _say(self, text: str) -> None:
         if self.on_text:
             self.on_text(text)
@@ -405,7 +535,7 @@ class VoiceSession:
 
         for _ in range(2):
             self._say(question)
-            answer = parse_yes_no(self.listener.listen(timeout=8))
+            answer = parse_yes_no(self.listener.listen(timeout=8, accurate=True))
 
             if answer is not None:
                 return answer

@@ -440,6 +440,38 @@ def test_rank_rejects_bad_limit(tmp_path):
         manager.rank(limit=-1)
 
 
+def test_rank_reads_the_clock_once_per_call(tmp_path, monkeypatch):
+    # Memories made microseconds apart used to be scored at slightly
+    # different instants, so a pause mid-loop could reorder near-ties.
+    # Make the clock jump on every read: the order must not depend on it.
+    from datetime import datetime, timedelta, timezone
+
+    from riya.memory import ranking
+
+    manager = make_manager(tmp_path)
+
+    for _ in range(6):
+        manager.remember("identical", importance=5)
+
+    start = datetime.now(timezone.utc)
+    reads = {"count": 0}
+
+    class JumpingClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            reads["count"] += 1
+            return start + timedelta(seconds=300 * reads["count"])
+
+    monkeypatch.setattr(ranking, "datetime", JumpingClock)
+
+    ordered = manager.rank()
+
+    assert reads["count"] == 1
+    assert [m.updated_at for m, _ in ordered] == sorted(
+        (m.updated_at for m, _ in ordered), reverse=True
+    )
+
+
 def test_rank_is_stable_for_ties(tmp_path):
     manager = make_manager(tmp_path)
 

@@ -15,7 +15,7 @@ version = { attr = "riya.__version__" }
 dependencies = { file = ["requirements.txt"] }
 
 [project.optional-dependencies]
-voice = ["sounddevice", "numpy", "faster-whisper", "pyserial"]
+voice = ["sounddevice", "numpy", "faster-whisper", "piper-tts", "pyserial"]
 
 [tool.setuptools]
 package-dir = { "" = "src" }

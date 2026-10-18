@@ -22,11 +22,14 @@ def test_shell_wrappers_return_nothing_so_the_shell_prints_nothing(monkeypatch):
 
 
 def scripted(monkeypatch, steps):
-    monkeypatch.setattr(assistant, "build_brain", lambda settings: ScriptedBrain(steps))
-    monkeypatch.setattr(assistant, "make_memory", lambda: None)
+    from riya.jarvis.settings import load_settings
+
     monkeypatch.setattr(command, "_build", lambda settings=None: assistant.Jarvis(
-        settings or __import__("riya.jarvis.settings", fromlist=["x"]).load_settings(),
-        brain=ScriptedBrain(steps), memory=None, out=lambda t: None))
+        settings or load_settings(), brain=ScriptedBrain(steps), memory=None, out=lambda t: None))
+
+
+def no_models(monkeypatch):
+    monkeypatch.setattr("riya.jarvis.models.discover", lambda settings=None: [])
 
 
 def test_ask_runs_one_task_and_prints_the_answer(monkeypatch, capsys):
@@ -48,15 +51,14 @@ def test_ask_exit_code_reflects_failure(monkeypatch, capsys):
     assert command.ask_command(["x"]) == 1
 
 
-def test_ask_without_a_brain_explains_instead_of_crashing(monkeypatch, capsys):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
-    monkeypatch.setattr("riya.ai.api.get_chat_service",
-                        lambda: type("S", (), {"manager": type("M", (), {"active_model": None})()})())
+def test_ask_without_a_local_model_explains_how_to_get_one(monkeypatch, capsys):
+    no_models(monkeypatch)
 
     assert command.ask_command(["hello"]) == 1
-    assert "ANTHROPIC_API_KEY" in capsys.readouterr().out
 
+    out = capsys.readouterr().out
+
+    assert "No local model found" in out and "ollama pull" in out and "jarvis models" in out
     assert command.ask_command([]) == 2
 
 
@@ -119,11 +121,59 @@ def test_audit_view(capsys):
     assert "GOAL  open the pod bay doors" in out and "home.secure" in out and "FAILED" in out
 
 
-def test_status_reports_missing_pieces(capsys):
+def test_status_reports_missing_pieces(monkeypatch, capsys):
+    no_models(monkeypatch)
     command.show_status()
     out = capsys.readouterr().out
 
-    assert "Claude key" in out and "Smart home" in out and "********" not in out
+    assert "Brain:         none found" in out and "Smart home" in out and "Hardware:" in out
+    assert "claude" not in out.lower() and "anthropic" not in out.lower()
+
+
+def test_models_command_lists_roles_and_advice(monkeypatch, capsys):
+    from riya.jarvis.models import LocalModel
+
+    monkeypatch.setattr("riya.jarvis.models.discover", lambda settings=None: [
+        LocalModel("qwen3:8b", "ollama", "x", params_b=8, size_mb=5200, tools=True),
+        LocalModel("nomic-embed-text", "ollama", "x", params_b=0.137, size_mb=270, embedding=True),
+    ])
+    command.show_models()
+    out = capsys.readouterr().out
+
+    assert "qwen3:8b" in out and "brain+background" in out and "memory" in out
+    assert "ollama pull qwen2.5vl" in out  # no vision model installed: suggest one
+
+
+def test_models_command_with_nothing_installed(monkeypatch, capsys):
+    no_models(monkeypatch)
+    command.show_models()
+
+    assert "ollama pull qwen3" in capsys.readouterr().out
+
+
+def test_pull_streams_through_ollama(monkeypatch, capsys):
+    from tests.jarvis.fake_servers import FakeOllama
+
+    server = FakeOllama()
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("OLLAMA_HOST", server.url)
+
+    try:
+        command.pull_model(["qwen3:8b"])
+    finally:
+        server.close()
+
+    out = capsys.readouterr().out
+
+    assert "100%" in out and "Pulled qwen3:8b" in out
+
+
+def test_pull_without_ollama_running_explains(monkeypatch, capsys):
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:9")
+    command.pull_model(["qwen3:8b"])
+
+    assert "Is it installed and running" in capsys.readouterr().out
 
 
 def test_usage_for_unknown_subcommand(capsys):

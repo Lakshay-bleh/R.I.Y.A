@@ -26,7 +26,7 @@ from .agent_tools import (
     create_voice_tools,
 )
 from .audit import AuditLog
-from .brain import build_brain
+from .brain import build_stack
 from .scheduler import Scheduler, SchedulerRunner
 from .settings import load_settings
 from .voice import Speaker
@@ -87,6 +87,43 @@ def build_tools(settings, scheduler, speaker, deliver, memory=None) -> ToolServi
     return ToolService(api=api)
 
 
+def install_embedder(model, settings=None) -> bool:
+    """Upgrade memory search from word overlap to a local embedding model."""
+
+    from riya.memory import embeddings
+
+    from .transports import transport_for
+
+    transport = transport_for(model, settings)
+    cache: dict[str, list[float]] = {}
+
+    def embed(text: str):
+        if text not in cache:
+            try:
+                cache[text] = transport.embed(model, [text])[0]
+            except Exception:
+                # The embedding server went away: fall back for good rather
+                # than mixing two kinds of vectors.
+                embeddings.set_embedder(None)
+
+                return embeddings.default_embed(text)
+
+        return cache[text]
+
+    # Probe the model itself: embed() hides failures behind its fallback.
+    try:
+        transport.embed(model, ["test"])
+    except Exception:
+        return False
+
+    if embeddings.get_embedder() is embeddings.default_embed:
+        embeddings.set_embedder(embed)
+
+        return True
+
+    return False
+
+
 class Jarvis:
     """Everything one running assistant needs."""
 
@@ -94,6 +131,7 @@ class Jarvis:
         self,
         settings=None,
         *,
+        stack=None,
         brain=None,
         speaker=None,
         scheduler=None,
@@ -102,8 +140,20 @@ class Jarvis:
         out=None,
     ):
         self.settings = settings or load_settings()
-        self.brain = brain or build_brain(self.settings)
-        self.speaker = speaker or Speaker(self.settings.tts_command)
+        self.vision = None
+
+        if brain is None:
+            stack = stack or build_stack(self.settings)
+            brain, self.fast, self.vision = stack.brain, stack.fast, stack.vision
+
+            if stack.embed is not None:
+                install_embedder(stack.embed, self.settings)
+        else:
+            self.fast = brain
+
+        self.stack = stack
+        self.brain = brain
+        self.speaker = speaker or Speaker(self.settings.tts_command, self.settings.piper_voice)
         self.scheduler = scheduler or Scheduler()
         self.audit = audit or AuditLog()
         self.out = out or (lambda text: print(f"\nRIYA: {text}\n", flush=True))
@@ -132,9 +182,9 @@ class Jarvis:
 
     # -- agents ----------------------------------------------------------
 
-    def new_agent(self, confirm=None, on_event=None, max_steps=None) -> Agent:
+    def new_agent(self, confirm=None, on_event=None, max_steps=None, fast=False) -> Agent:
         agent = Agent(
-            self.brain,
+            self.fast if fast else self.brain,
             self.tools,
             confirm=confirm,
             autonomy=self.settings.autonomy,
@@ -142,6 +192,7 @@ class Jarvis:
             audit=self.audit,
             memory=self.memory,
             on_event=on_event,
+            vision=self.vision,
         )
 
         if self.settings.user_name:
@@ -156,7 +207,8 @@ class Jarvis:
     def run_task(self, task) -> None:
         """Run a due task unattended: nobody is there to approve anything."""
 
-        result = self.new_agent(max_steps=15).run(task.goal)
+        # Background checks use the small model: no need to wake the big one.
+        result = self.new_agent(max_steps=15, fast=task.id == PROACTIVE_ID).run(task.goal)
         answer = result.answer.strip()
 
         if task.id == PROACTIVE_ID and answer.upper().startswith("NOTHING"):

@@ -1,3 +1,31 @@
+# v0.11.0 Fully local assistant
+
+The assistant no longer uses any cloud model. Everything runs on this machine.
+
+Changed
+- Removed the Claude/Anthropic brain and the `anthropic` dependency.
+- Models are discovered and chosen automatically: Ollama, LM Studio, llama.cpp
+  server, vLLM, Jan, and `.gguf` files (loaded in-process). Roles: brain,
+  vision, background (small), and embeddings (memory search). Choice is
+  hardware-aware (the biggest model that fits and still answers quickly).
+  `jarvis models` shows what was found and why; `jarvis pull <model>` downloads
+  through Ollama.
+- Tools are called natively when the model supports it; otherwise replies are
+  constrained to a JSON schema that includes each tool's argument schema, so
+  even small models produce well-formed calls with valid arguments.
+- Each request shows the model only the tools it needs (about 1.1-1.7k prompt
+  tokens instead of 4.3k); `tools.find` unlocks others on demand.
+- Text-only brains read the screen through a separate local vision model.
+- A local embedding model upgrades memory search from word overlap to meaning.
+- Voice: Whisper size chosen by hardware, a tiny model screens for the wake
+  word and the accurate one runs only when addressed, Piper neural voices.
+- Repeated identical tool calls are stopped (small models loop).
+
+Fixed
+- The local-embedding probe could not fail, so a dead embedding server would
+  still have been installed.
+- Truncated schema replies are reported instead of shown as half a JSON object.
+
 # v0.10.0 Autonomous assistant (Jarvis mode)
 
 Added

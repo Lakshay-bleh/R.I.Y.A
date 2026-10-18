@@ -388,3 +388,140 @@ def test_audit_clips_long_values_and_never_stores_images(tmp_path):
     entry = audit.tail()[0]
 
     assert len(entry["result"]) < 2100 and entry["data"] == {"ok": 1}
+
+
+# ---- local-model features ----
+
+def big_env(count=40):
+    """A service with many tools, like the real one."""
+
+    registry = ToolRegistry()
+    seen = []
+
+    for i in range(count):
+        registry.register(make_tool(f"grp{i % 8}.tool{i}", f"does thing {i}", lambda x="": seen.append(i) or "ok",
+                                    props(x=s("x")), risk="safe"))
+
+    registry.register(make_tool("time.now", "now", lambda: "noon", risk="safe"))
+    registry.register(make_tool("home.turn_on", "Turn on a light", lambda x="": "on", props(x=s("x")), risk="safe"))
+
+    return ToolService(api=ToolAPI(registry=registry, safety=SafetyPolicy())), seen
+
+
+def test_brains_with_a_tool_limit_see_a_subset_plus_the_finder():
+    service, _ = big_env()
+    brain = ScriptedBrain([answer("ok")])
+    brain.max_tools = 6
+    Agent(brain, service).run("turn on the lamp")
+    offered = brain.calls[0]["tools"]
+
+    assert len(offered) <= 7 and "tools.find" in offered and "time.now" in offered
+    assert "home.turn_on" in offered  # the wording asked for it
+    assert "tools.find" in brain.calls[0]["system"]  # and the model is told about the finder
+
+
+def test_tools_find_unlocks_more_tools_for_the_rest_of_the_run():
+    service, _ = big_env()
+    brain = ScriptedBrain([
+        tool_step(call("tools.find", {"query": "grp3 thing"})),
+        answer("done"),
+    ])
+    brain.max_tools = 6
+    agent = Agent(brain, service)
+    result = agent.run("hello")
+
+    result_text = brain.calls[1]["messages"][-1]["content"][0]["content"]
+
+    assert "Now available" in result_text and result.stopped == "done"
+    assert any(n.startswith("grp3.") for n in brain.calls[1]["tools"])
+    assert not any(n.startswith("grp3.") for n in brain.calls[0]["tools"])
+
+
+def test_tools_find_validates_its_argument():
+    service, _ = big_env()
+    brain = ScriptedBrain([tool_step(call("tools.find", {})), answer("ok")])
+    brain.max_tools = 6
+    Agent(brain, service).run("hello")
+
+    assert "short description" in brain.calls[1]["messages"][-1]["content"][0]["content"]
+
+
+def test_no_subsetting_for_brains_without_a_limit(env):
+    brain = ScriptedBrain([answer("ok")])
+    Agent(brain, env.service).run("x")
+
+    assert "tools.find" not in brain.calls[0]["tools"] and "tools.find" not in brain.calls[0]["system"]
+
+
+class FakeVision:
+    def __init__(self):
+        self.asked = []
+
+    def describe(self, image, question=""):
+        self.asked.append((image, question))
+        return "A terminal. The OK button is at (120, 40)."
+
+
+def screenshot_service():
+    registry = ToolRegistry()
+    registry.register(make_tool("screen.capture", "d", lambda question="": {"width": 4, "_image": "QUJD"},
+                                props(question=s("q")), risk="safe"))
+
+    return ToolService(api=ToolAPI(registry=registry, safety=SafetyPolicy()))
+
+
+def test_text_only_brain_gets_screenshots_described_by_the_vision_model():
+    brain = ScriptedBrain([tool_step(call("screen.capture", {"question": "where is OK?"})), answer("It is at 120,40")])
+    brain.vision = False
+    vision = FakeVision()
+    Agent(brain, screenshot_service(), vision=vision).run("find the OK button")
+    content = brain.calls[1]["messages"][-1]["content"][0]["content"]
+
+    assert vision.asked == [("QUJD", "where is OK?")]
+    assert isinstance(content, str) and "OK button is at (120, 40)" in content and "QUJD" not in content
+
+
+def test_a_failing_vision_model_does_not_break_the_turn():
+    class Broken:
+        def describe(self, *a):
+            raise RuntimeError("out of memory")
+
+    brain = ScriptedBrain([tool_step(call("screen.capture")), answer("sorry")])
+    brain.vision = False
+    result = Agent(brain, screenshot_service(), vision=Broken()).run("look")
+
+    assert "vision model failed: out of memory" in brain.calls[1]["messages"][-1]["content"][0]["content"]
+    assert result.stopped == "done"
+
+
+def test_a_seeing_brain_does_not_use_the_vision_helper():
+    brain = ScriptedBrain([tool_step(call("screen.capture")), answer("ok")])
+    vision = FakeVision()
+    Agent(brain, screenshot_service(), vision=vision).run("look")
+
+    assert vision.asked == [] and brain.calls[1]["messages"][-1]["content"][0]["content"][1]["type"] == "image"
+
+
+def test_identical_repeated_calls_are_stopped(env):
+    steps = [tool_step(call("t.safe", {"x": 1}, f"c{i}")) for i in range(6)] + [answer("gave up")]
+    brain = ScriptedBrain(steps)
+    _, result = run(env, None, brain=brain, max_steps=10)
+
+    assert len(env.ran) == 3  # the 4th+ identical call never runs
+    assert "exact call" in brain.calls[4]["messages"][-1]["content"][0]["content"]
+
+
+def test_different_arguments_are_not_treated_as_repeats(env):
+    steps = [tool_step(call("t.safe", {"x": i}, f"c{i}")) for i in range(6)] + [answer("ok")]
+    run(env, steps, max_steps=10)
+
+    assert len(env.ran) == 6
+
+
+def test_tool_output_limit_scales_with_a_small_context(env):
+    env.service.api.registry.register(make_tool("t.big", "d", lambda: "x" * 10_000, risk="safe"))
+    brain = ScriptedBrain([tool_step(call("t.big")), answer("ok")])
+    brain.context_chars = 2_000
+    run(env, None, brain=brain)
+
+    assert len(brain.calls[1]["messages"][-1]["content"][0]["content"]) < 1_600
