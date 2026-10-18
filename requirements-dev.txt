@@ -6,3 +6,9 @@ gguf
 jsonschema
 amqtt
 paho-mqtt
+aiosmtpd
+icalendar
+caldav
+pypdf
+python-docx
+openpyxl

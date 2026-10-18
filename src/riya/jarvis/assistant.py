@@ -17,10 +17,12 @@ from riya.tools.builtin.browser import BrowserSession, create_browser_tools
 from riya.tools.builtin.camera import create_camera_tools
 from riya.tools.builtin.desktop import create_desktop_tools
 from riya.tools.builtin.devices import create_device_tools
+from riya.tools.builtin.docs import create_doc_tools
 from riya.tools.builtin.files import create_file_tools
 from riya.tools.builtin.hardware import create_hardware_tools
 from riya.tools.builtin.helpers import schema_from_handler
 from riya.tools.builtin.ocr import create_ocr_tools
+from riya.tools.builtin.office import create_office_tools
 from riya.tools.builtin.web import create_web_tools
 from riya.tools.registry import ToolRegistry
 from riya.tools.safety import SafetyPolicy
@@ -82,6 +84,8 @@ def build_tools(settings, scheduler, speaker, deliver, memory=None, *, browser=N
     tools += create_device_tools()
     tools += create_camera_tools()
     tools += create_file_tools()
+    tools += create_doc_tools()
+    tools += create_office_tools(lambda: jarvis.settings if jarvis is not None else settings)
 
     if browser is not None:
         from riya.tools.builtin.youtube import create_video_tools as video_tools

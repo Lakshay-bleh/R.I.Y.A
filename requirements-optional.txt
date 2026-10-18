@@ -13,3 +13,10 @@ zeroconf
 yt-dlp
 # Read text off the screen (OCR); or install the tesseract program instead
 rapidocr-onnxruntime
+# Mail/calendar: CalDAV and iCalendar
+icalendar
+caldav
+# Documents: PDF, Word, Excel
+pypdf
+python-docx
+openpyxl

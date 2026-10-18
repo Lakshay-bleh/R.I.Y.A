@@ -34,6 +34,11 @@ USER_ONLY = {
     "model_dirs": "it chooses where model files are loaded from",
     "tts_command": "it runs a command", "browser": "it chooses a program to run",
     "piper_voice": "it chooses a file to load",
+    "mail_imap": "it chooses the mail server", "mail_smtp": "it chooses the mail server",
+    "mail_user": "it is a credential", "mail_password": "it is a credential",
+    "mail_from": "it sets who mail appears to come from",
+    "calendar_url": "it chooses the calendar server", "calendar_user": "it is a credential",
+    "calendar_password": "it is a credential",
 }
 ROLE_KEY = {"brain": "model", "vision": "vision_model", "fast": "fast_model"}
 

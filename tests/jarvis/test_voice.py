@@ -576,3 +576,213 @@ def test_faster_whisper_api_matches_what_we_call():
 
     for name in ("tiny.en", "base.en", "small.en", "tiny", "base", "small", "large-v3-turbo"):
         assert name in utils._MODELS, name
+
+
+# ---- barge-in: talking over her ----
+
+from riya.jarvis.voice import BargeInDetector  # noqa: E402
+
+
+def run_detector(stream, **kw):
+    detector = BargeInDetector(**kw)
+
+    for number, chunk in enumerate(stream):
+        if detector.feed(chunk):
+            return number, detector
+
+    return None, detector
+
+
+def test_her_own_echo_never_interrupts_her_even_when_it_varies():
+    # Quiet start, a 3x louder word, pauses: all her.
+    echo = tone(1500, 20) + tone(300, 5) + tone(3000, 20) + tone(200, 10) + tone(2800, 40) + tone(100, 30)
+
+    assert run_detector(echo, floor=400)[0] is None
+
+
+def test_a_sustained_louder_voice_interrupts_after_the_minimum_time():
+    stream = tone(1500, 50) + tone(14000, 40)
+    hit, detector = run_detector(stream, floor=400)
+
+    assert hit is not None and 50 <= hit <= 50 + 14  # ~0.3 s after the voice began
+    assert detector.spoken() and len(detector.spoken()) >= 4
+
+
+def test_a_cough_or_click_does_not_interrupt():
+    stream = tone(1500, 50) + tone(14000, 4) + tone(1500, 50)
+
+    assert run_detector(stream, floor=400)[0] is None
+
+
+def test_gaps_between_words_do_not_cancel_an_interruption():
+    stream = tone(1500, 50) + tone(14000, 6) + tone(1500, 3) + tone(14000, 6) + tone(1500, 3) + tone(14000, 6)
+
+    assert run_detector(stream, floor=400)[0] is not None
+
+
+def test_a_voice_that_ramps_up_is_not_learned_as_echo():
+    ramp = [t for amp in (2000, 3000, 4500, 6500, 9500, 14000) for t in tone(amp, 3)]
+    stream = tone(1500, 50) + ramp + tone(14000, 30)
+
+    assert run_detector(stream, floor=400)[0] is not None
+
+
+def test_the_trigger_has_a_floor_for_headphones():
+    # No echo at all: ordinary room noise must not trigger, speech must.
+    assert run_detector(tone(150, 80), floor=400)[0] is None
+    assert run_detector(tone(150, 40) + tone(3000, 30), floor=400)[0] is not None
+
+
+class ChunkListener(FakeListener):
+    """A listener that can be talked over: `interrupt_after` chunks of quiet echo, then a loud voice."""
+
+    rate = RATE
+    threshold = 300.0
+
+    def __init__(self, *heard, interrupt=True):
+        super().__init__(*heard)
+        self.interrupt = interrupt
+        self.flushed = 0
+        self.prefixes = []
+
+    def flush(self):
+        self.flushed += 1
+
+    def chunks(self):
+        yield from tone(1500, 50)
+
+        if self.interrupt:
+            yield from tone(14000, 60)
+        else:
+            yield from tone(1500, 400)
+
+    def listen(self, timeout=None, accurate=False, prefix=()):
+        self.prefixes.append(len(prefix))
+
+        return super().listen(timeout, accurate)
+
+
+class SlowSpeaker(FakeSpeaker):
+    """Speaks until stopped (or for a long time)."""
+
+    def __init__(self):
+        super().__init__()
+        import threading
+
+        self.halt = threading.Event()
+        self.stopped = False
+
+    def speak(self, text):
+        self.said.append(text)
+        self.halt.wait(5)
+
+    def stop(self):
+        self.stopped = True
+        self.halt.set()
+
+
+def test_session_stops_talking_when_interrupted_and_hands_over_the_audio():
+    listener, speaker = ChunkListener("riya what time is it"), SlowSpeaker()
+    voice = VoiceSession(FakeAgent("It is noon."), listener, speaker, wake_words=WAKE, barge_in=True)
+
+    voice._say("A very long answer")
+
+    assert speaker.stopped and listener.flushed == 1 and len(voice._carry) >= 4
+
+    voice.stopped.set()
+    voice._attentive_until = 1e12
+    voice._hear()
+
+    assert listener.prefixes[-1] >= 4 and voice._carry == []  # your words are used once
+
+
+def test_session_lets_her_finish_when_nobody_interrupts():
+    listener, speaker = ChunkListener(interrupt=False), SlowSpeaker()
+    speaker.halt.set()  # she finishes at once
+    voice = VoiceSession(FakeAgent(), listener, speaker, wake_words=WAKE, barge_in=True)
+
+    voice._say("Short answer")
+
+    assert not speaker.stopped and voice._carry == []
+
+
+def test_barge_in_needs_a_listener_with_a_stream():
+    voice = VoiceSession(FakeAgent(), FakeListener(), FakeSpeaker(), wake_words=WAKE, barge_in=True)
+
+    assert voice.barge_in is False  # a listener with no chunks() cannot be talked over
+
+
+def test_an_interrupting_phrase_becomes_the_next_request_in_the_run_loop():
+    listener = ChunkListener("what is the weather", None, None)
+    speaker = SlowSpeaker()
+    agent = FakeAgent("First answer.")
+    voice = VoiceSession(agent, listener, speaker, wake_words=WAKE, barge_in=True)
+    first = listener.heard[:]
+
+    voice._say("long")  # interrupted
+    assert voice._carry
+
+    import threading
+
+    def stop_soon():
+        import time
+
+        time.sleep(0.5)
+        voice.stop()
+
+    threading.Thread(target=stop_soon, daemon=True).start()
+    voice.run()
+
+    assert agent.goals == ["what is the weather"] and first  # handled without a wake word
+
+
+def test_listener_keeps_one_stream_open_and_drops_old_audio(monkeypatch):
+    import itertools
+
+    produced = itertools.count()
+    listener = MicListener(SimpleNamespace(transcribe=lambda pcm, rate=16000: ""))
+
+    def fake_raw(ready=None):
+        if ready is not None:
+            ready.set()
+
+        for number in produced:
+            yield number.to_bytes(2, "little") * 480
+
+    monkeypatch.setattr(listener, "_raw_chunks", fake_raw)
+    listener.open()
+
+    try:
+        first = next(listener.chunks())
+        listener.flush()
+        after = next(listener.chunks())
+
+        assert first and after and int.from_bytes(after[:2], "little") > int.from_bytes(first[:2], "little")
+    finally:
+        listener.close()
+
+    assert listener._reader is None
+    listener.open()  # reopening works
+    listener.close()
+
+
+def test_a_missing_microphone_is_reported(monkeypatch):
+    listener = MicListener(SimpleNamespace(transcribe=lambda pcm, rate=16000: ""))
+
+    def broken(ready=None):
+        raise OSError("no input device")
+        yield
+
+    monkeypatch.setattr(listener, "_raw_chunks", broken)
+
+    with pytest.raises(RuntimeError, match="microphone"):
+        listener.open()
+
+
+def test_listen_accepts_a_prefix_of_already_captured_audio():
+    listener = MicListener(SimpleNamespace(transcribe=lambda pcm, rate=16000: "hello there"), wake_words=WAKE)
+    listener.threshold = 1000
+    listener._chunks = lambda: iter(tone(8000, 10) + tone(0, 40))
+    heard = listener.listen(accurate=True, prefix=tone(8000, 20))
+
+    assert heard == "hello there"

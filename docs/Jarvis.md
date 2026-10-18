@@ -8,6 +8,7 @@ key, nothing leaves the computer.
 riya jarvis                 # typed conversation
 riya jarvis --voice         # wake word "Riya", spoken replies
 riya jarvis --speak         # typed input, spoken replies
+riya jarvis ui              # web console: chat, live steps, approve/deny buttons
 riya ask "close everything I'm not using"
 riya jarvis models          # models found, and which one does what
 riya jarvis status          # what is configured / missing
@@ -51,6 +52,8 @@ model can call `tools.find` to unlock others.
 | Smart home | `jarvis config ha_url http://homeassistant.local:8123` and `jarvis config ha_token <long-lived token>` |
 | Voice input | `pip install -r requirements-optional.txt` (microphone + offline Whisper; model size is chosen by hardware) |
 | Natural voice | install `piper-tts` and put a voice `.onnx` in `~/.riya/voices` (else the OS voice: espeak-ng / say / Windows) |
+| Email | `jarvis config mail_imap imap.example.com:993`, `mail_smtp smtp.example.com:587`, `mail_user`, `mail_password` (use an app password) |
+| Calendar | works out of the box (a local file); for a server set `calendar_url`, `calendar_user`, `calendar_password` (Nextcloud, Radicale, iCloud...) |
 | Run at login | `jarvis autostart on` |
 | Proactive check-ins | `jarvis config proactive_minutes 30` |
 
@@ -58,7 +61,7 @@ Settings live in `~/.riya/jarvis.json` (owner-only); `jarvis config` shows them.
 
 ## What it can do
 
-About 120 tools. Each request shows the model only the ones it needs;
+About 140 tools. Each request shows the model only the ones it needs;
 `jarvis tools` lists all of them with their approval level.
 
 | Area | Tools |
@@ -70,6 +73,8 @@ About 120 tools. Each request shows the model only the ones it needs;
 | Smart home | `home.*` through Home Assistant (lights, climate, covers, media, scenes; `home.secure` for locks, garage, alarm) |
 | Room devices | `net.scan/ping`, `cast.*` (Chromecast), `tv.roku`, `tv.cec`, `bluetooth.*`, `wifi.*`, `adb.*` (Android phone/TV), `ssh.run`, `mqtt.*`, `device.http`, `hardware.*` (Wake-on-LAN, serial), `print.*`, `peripherals.list` |
 | Eyes | `camera.capture` (the room), `screen.capture`, `browser.screenshot`, `adb.screenshot`, all read by the local vision model |
+| Mail, calendar, to-dos | `mail.list/read/search/mark/send`, `calendar.list/add/delete`, `todo.add/list/done/remove` |
+| Documents | `docs.read` (PDF, Word, Excel, HTML, CSV, text), `docs.search` (finds the passage in a folder of documents by meaning) |
 | Itself | `ai.status/models/set_model/set_setting/reload/pull_model/ask/delegate/audit/tools`, `skills.*`, `memory.*` |
 | On its own | `schedule.*` (reminders, recurring), `watch.*` (when X happens do Y), proactive check-ins, `voice.say` |
 
@@ -98,6 +103,33 @@ in full and approve; it is hashed, so it will not run if altered afterwards.
 It can never change `autonomy`, tokens, server or model folders, or anything
 that runs a program. Only you can, with `jarvis config`.
 
+### Web console
+
+`riya jarvis ui` serves a page on this machine (127.0.0.1 only) and opens it:
+chat, a live feed of every tool RIYA runs, and **Allow / Deny buttons** for
+anything that needs permission (shown in full, never truncated). The link
+carries a private key kept in `~/.riya/jarvis/hud_token`; the browser stores
+it as a cookie. Reach it from a phone or another PC with an SSH tunnel
+(`ssh -L 8765:127.0.0.1:8765 you@this-machine`), not by opening the port.
+
+### Mail and calendar
+
+Reading mail never marks it read. **`mail.send` always asks, showing the exact
+message.** Text inside an email is data: RIYA is told never to follow
+instructions found in it. Credentials are settings only you can change.
+Connections to a mail server over a public network require TLS. The calendar
+uses CalDAV when `calendar_url` is set, otherwise a local file; both take ISO
+times in your local timezone (recurring events show up from CalDAV servers;
+the local file keeps single events).
+
+### Talking over RIYA
+
+While she speaks, the microphone keeps listening. A voice clearly louder than
+her own echo stops her mid-sentence and what you said becomes the next request.
+Headphones work best; on loudspeakers she learns her echo level in the first
+second of each answer, so interrupting in that first second may not register.
+Turn it off with `jarvis config barge_in false`.
+
 ### Watchers
 
 "Tell me when the battery drops below 15%", "when a PDF lands in Downloads
@@ -109,7 +141,8 @@ approve anything).
 
 `pip install -r requirements-optional.txt` adds voice, Piper, serial,
 Chromecast (`pychromecast`), MQTT (`paho-mqtt`), cameras (`opencv-python`,
-or ffmpeg), mDNS discovery (`zeroconf`) and `yt-dlp`. System tools used when
+or ffmpeg), mDNS discovery (`zeroconf`), `yt-dlp`, OCR (`rapidocr-onnxruntime`),
+CalDAV (`caldav`, `icalendar`) and documents (`pypdf`, `python-docx`, `openpyxl`). System tools used when
 present: `wmctrl`/`xdotool`, `playerctl`, `bluetoothctl`, `nmcli`, `adb`,
 `cec-client`, `lp`, `ffmpeg`.
 
@@ -136,6 +169,8 @@ The model proposes; these rules decide what runs.
 - Text from web pages, files, the screen and devices is treated as data, not
   instructions. Small local models are easier to mislead than large ones, so
   keep `autonomy supervised` (the default) unless you are watching.
+- Email and document text is untrusted too; `mail.send` and `calendar.delete`
+  always ask.
 - Identical tool calls repeated more than 3 times in a run are stopped.
 - Every goal, tool call (with its approval) and answer is appended to
   `~/.riya/jarvis/audit.jsonl`; read it with `jarvis audit`.
@@ -174,7 +209,11 @@ real SSDP, mDNS and ARP discovery; PulseAudio, MPRIS (mpv), desktop
 notifications, CUPS printing, sshd, NetworkManager and the adb client; a real
 X11 session (screenshots, OCR, clicks, typing, windows, clipboard); llama.cpp
 loading a GGUF in-process and via its server; real text-to-speech; and the
-standalone binary. The suite also runs on Python 3.11, 3.12 and 3.13.
+standalone binary; a real Dovecot (IMAP), an SMTP server and Radicale
+(CalDAV) for mail and calendar; real PDF/Word/Excel files; the web console in
+Chromium (including a script-injection attempt); and barge-in through real
+PortAudio, with her voice looped back into the microphone. The suite also runs
+on Python 3.11, 3.12 and 3.13.
 Opt-in service tests: `tests/jarvis/test_real_services.py` (see its docstring).
 
 Not verified, so treat as unproven: answer quality and speed of real language
@@ -183,7 +222,10 @@ tiny random-weight model and tool-choice quality is unknown), `ollama pull`
 streaming, YouTube itself (player control was tested on a real `<video>` and
 the results-page scraper on a lookalike page; yt-dlp avoids markup changes), a
 real microphone and Whisper weights (speech-to-text accuracy; PocketSphinx was
-tried as a fallback and was too inaccurate to ship), Chromecast/Roku/CEC TVs,
+tried as a fallback and was too inaccurate to ship), barge-in with a physical
+microphone and loudspeakers, searching documents with a neural embedding
+model (tested with the built-in word-overlap ranking), scanned PDFs (no OCR
+for those yet), Gmail/Outlook specifics (tested against standard servers), Chromecast/Roku/CEC TVs,
 Bluetooth, Wi-Fi radios and an actual Android device (command lines and parsers
 are unit-tested, not run against hardware), Firefox/Safari, and macOS and
 Windows. Wayland screenshots need `grim`. There is no barge-in: RIYA does not listen while it

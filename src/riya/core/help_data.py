@@ -523,7 +523,7 @@ help_data = {
 
     "jarvis": {
         "description": "Autonomous assistant: controls this computer, smart home and voice. Run `jarvis help`.",
-        "usage": "jarvis [--voice | --speak | status | config | tools | remind | tasks | audit | autostart]",
+        "usage": "jarvis [--voice | --speak | ui | status | config | tools | remind | tasks | audit | autostart]",
         "example": "jarvis --voice",
     },
 

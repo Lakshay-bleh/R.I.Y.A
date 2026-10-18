@@ -9,7 +9,9 @@ machine -- is plain code that runs and tests without any audio device.
 from __future__ import annotations
 
 import difflib
+import itertools
 import os
+import queue
 import re
 import shlex
 import subprocess
@@ -418,6 +420,74 @@ class WhisperTranscriber:
         return " ".join(segment.text.strip() for segment in segments).strip()
 
 
+class BargeInDetector:
+    """Notices you talking over RIYA.
+
+    Her own voice reaches the microphone too (loudspeakers), so the trigger
+    level is set from the loudest echo heard so far in this answer. Only a
+    voice well above that, sustained for a moment, counts as an interruption.
+    """
+
+    def __init__(self, floor: float = 400.0, factor: float = 3.0, min_s: float = 0.3,
+                 rate: int = 16000, smooth: int = 3, grace_s: float = 1.2):
+        self.floor = floor
+        self.factor = factor
+        self.min_s = min_s
+        self.rate = rate
+        self.smooth = smooth
+        self.grace = grace_s  # her own voice ramps up; learn its level before listening for yours
+        self.heard = 0.0
+        self.echo = 0.0
+        self.loud = 0.0
+        self.quiet = 1.0
+        self.levels: list[float] = []
+        self.recent: list[bytes] = []
+
+    @property
+    def trigger(self) -> float:
+        return max(self.floor, self.factor * self.echo)
+
+    def feed(self, chunk: bytes) -> bool:
+        """True once a sustained interruption has been heard."""
+
+        self.levels = (self.levels + [rms(chunk)])[-self.smooth:]
+        self.recent = (self.recent + [chunk])[-40:]
+        level = sum(self.levels) / len(self.levels)
+        length = len(chunk) / 2 / self.rate
+        self.heard += length
+
+        if self.heard <= self.grace:
+            self.echo = max(self.echo, level)
+
+            return False
+
+        if level >= self.trigger:
+            self.loud += length
+            self.quiet = 0.0
+
+            return self.loud >= self.min_s
+
+        # Words have gaps: a short dip does not end an interruption in progress.
+        self.quiet += length
+
+        if self.quiet >= 0.15:
+            self.loud = 0.0
+
+        # After the first moments her echo is only allowed to drift slowly. A
+        # voice that ramps up fast must never be learned as echo.
+        if level < 1.3 * self.echo:
+            self.echo += 0.02 * (level - self.echo) if level > self.echo else 0.0
+
+        return False
+
+    def spoken(self) -> list[bytes]:
+        """The audio since the interruption began, plus a little before it."""
+
+        keep = int(self.loud / (len(self.recent[-1]) / 2 / self.rate)) + 4 if self.recent else 0
+
+        return self.recent[-keep:]
+
+
 class MicListener:
     """Microphone -> speech segmentation -> transcript.
 
@@ -435,13 +505,89 @@ class MicListener:
         self.threshold = 500.0
         # Set by VoiceSession: is RIYA in the middle of a conversation?
         self.attentive = lambda: False
+        self._reader: threading.Thread | None = None
+        self._pending: queue.Queue = queue.Queue()
+        self._stop_reader = threading.Event()
+
+    def chunks(self):
+        return self._chunks()
+
+    def open(self) -> None:
+        """Keep one microphone stream running, so no audio is lost between
+        phrases and a barge-in can start listening the instant RIYA speaks."""
+
+        if self._reader is not None:
+            return
+
+        self._pending = queue.Queue(maxsize=int(10 * self.rate / self.block))
+        self._stop_reader = threading.Event()
+        ready = threading.Event()
+        failure: list = []
+
+        def read():
+            try:
+                for chunk in self._raw_chunks(ready):
+                    if self._stop_reader.is_set():
+                        return
+
+                    try:
+                        self._pending.put_nowait(chunk)
+                    except queue.Full:
+                        try:
+                            self._pending.get_nowait()  # drop the oldest
+                        except queue.Empty:
+                            pass
+
+                        self._pending.put_nowait(chunk)
+            except Exception as error:
+                failure.append(error)
+            finally:
+                ready.set()
+
+        self._reader = threading.Thread(target=read, daemon=True, name="riya-mic")
+        self._reader.start()
+        ready.wait(10)
+
+        if failure:
+            self._reader = None
+            raise RuntimeError(f"Could not open the microphone: {failure[0]}")
+
+    def close(self) -> None:
+        if self._reader is not None:
+            self._stop_reader.set()
+            self._reader.join(2)
+            self._reader = None
+
+    def flush(self) -> None:
+        """Forget audio captured so far (what RIYA herself just said)."""
+
+        if self._reader is not None:
+            while True:
+                try:
+                    self._pending.get_nowait()
+                except queue.Empty:
+                    return
 
     def _chunks(self):
+        if self._reader is None:
+            yield from self._raw_chunks()
+            return
+
+        while self._reader is not None and self._reader.is_alive():
+            try:
+                yield self._pending.get(timeout=0.5)
+            except queue.Empty:
+                continue
+
+    def _raw_chunks(self, ready=None):
         import sounddevice
 
         with sounddevice.RawInputStream(
             samplerate=self.rate, channels=1, dtype="int16", blocksize=self.block
         ) as stream:
+            if ready is not None:
+                ready.set()
+
             while True:
                 data, _ = stream.read(self.block)
                 yield bytes(data)
@@ -461,9 +607,12 @@ class MicListener:
 
         self.threshold = max(300.0, 3.0 * (sum(levels) / len(levels)))
 
-    def listen(self, timeout: float | None = None, accurate: bool = False) -> str | None:
+    def listen(self, timeout: float | None = None, accurate: bool = False, prefix=()) -> str | None:
+        """`prefix` is audio already captured (the start of a barge-in)."""
+
+        stream = itertools.chain(prefix, self._chunks()) if prefix else self._chunks()
         pcm = segment_utterance(
-            self._chunks(), self.rate, threshold=self.threshold, idle_timeout_s=timeout
+            stream, self.rate, threshold=self.threshold, idle_timeout_s=timeout
         )
 
         if pcm is None:
@@ -510,6 +659,7 @@ class VoiceSession:
         follow_up_s: float = 8.0,
         clock=time.monotonic,
         on_text=None,
+        barge_in: bool = False,
     ):
         self.agent = agent
         self.listener = listener
@@ -518,8 +668,10 @@ class VoiceSession:
         self.follow_up_s = follow_up_s
         self.clock = clock
         self.on_text = on_text
+        self.barge_in = barge_in and hasattr(listener, "chunks")
         self.stopped = threading.Event()
         self._attentive_until = 0.0
+        self._carry: list[bytes] = []  # the start of what you said over RIYA
 
         if hasattr(listener, "attentive"):
             listener.attentive = lambda: self.clock() < self._attentive_until
@@ -528,7 +680,47 @@ class VoiceSession:
         if self.on_text:
             self.on_text(text)
 
-        self.speaker.speak(text)
+        if self.barge_in:
+            self._speak_interruptibly(text)
+        else:
+            self.speaker.speak(text)
+
+    def _speak_interruptibly(self, text: str) -> None:
+        """Speak, but stop the moment you start talking."""
+
+        detector = BargeInDetector(floor=max(400.0, self.listener.threshold * 1.2), rate=self.listener.rate)
+
+        if hasattr(self.listener, "flush"):
+            self.listener.flush()
+
+        worker = threading.Thread(target=self.speaker.speak, args=(text,), daemon=True)
+        worker.start()
+        chunks = self.listener.chunks()
+
+        try:
+            for chunk in chunks:
+                if not worker.is_alive():
+                    return
+
+                if detector.feed(chunk):
+                    self.speaker.stop()
+                    self._carry = detector.spoken()
+                    return
+        except Exception:
+            pass  # no microphone stream: just let her finish
+        finally:
+            chunks.close()
+            worker.join(10)
+
+    def _hear(self, timeout: float | None = None, accurate: bool = False) -> str | None:
+        """Listen, starting with whatever you already began saying."""
+
+        carry, self._carry = self._carry, []
+
+        if carry:
+            return self.listener.listen(timeout=timeout, accurate=accurate, prefix=carry)
+
+        return self.listener.listen(timeout=timeout, accurate=accurate)
 
     # Things that must be read on screen before approving: code RIYA wrote
     # for itself or JavaScript for a logged-in page cannot be judged by ear.
@@ -544,7 +736,7 @@ class VoiceSession:
 
         for _ in range(2):
             self._say(question)
-            answer = parse_yes_no(self.listener.listen(timeout=8, accurate=True))
+            answer = parse_yes_no(self._hear(timeout=8, accurate=True))
 
             if answer is not None:
                 return answer
@@ -595,8 +787,20 @@ class VoiceSession:
         return "answered"
 
     def run(self) -> None:
-        while not self.stopped.is_set():
-            self.handle(self.listener.listen(timeout=1.0))
+        if hasattr(self.listener, "open"):
+            self.listener.open()
+
+        try:
+            while not self.stopped.is_set():
+                if self._carry:
+                    # You spoke over her answer: what you said is the next request.
+                    self._attentive_until = self.clock() + self.follow_up_s
+                    self.handle(self._hear(timeout=3.0, accurate=True))
+                else:
+                    self.handle(self.listener.listen(timeout=1.0))
+        finally:
+            if hasattr(self.listener, "close"):
+                self.listener.close()
 
     def stop(self) -> None:
         self.stopped.set()

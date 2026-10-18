@@ -39,7 +39,7 @@ ENV_MAP = {
     "RIYA_TTS_COMMAND": "tts_command",
 }
 
-SECRET_KEYS = {"ha_token"}
+SECRET_KEYS = {"ha_token", "mail_password", "calendar_password"}
 
 
 @dataclass
@@ -90,9 +90,23 @@ class JarvisSettings:
     # Custom speech command; the text is written to its stdin.
     tts_command: str = ""
     speak_replies: bool = True
+    # Talking over RIYA stops her and she listens. Works best with headphones;
+    # on loudspeakers she learns her own echo level first.
+    barge_in: bool = True
 
     ha_url: str = ""
     ha_token: str = ""
+
+    # Mail (IMAP to read, SMTP to send): "host" or "host:port"; 993 and 465 use TLS.
+    mail_imap: str = ""
+    mail_smtp: str = ""
+    mail_user: str = ""
+    mail_password: str = ""
+    mail_from: str = ""
+    # CalDAV calendar (Nextcloud, Radicale, iCloud...). Empty = a local calendar file.
+    calendar_url: str = ""
+    calendar_user: str = ""
+    calendar_password: str = ""
 
     # >0: every N minutes RIYA reviews the machine and speaks only if
     # something needs attention.

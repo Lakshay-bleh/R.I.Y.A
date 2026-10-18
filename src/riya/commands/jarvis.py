@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 USAGE = """\
@@ -12,6 +13,7 @@ Usage:
   jarvis                       talk to RIYA (typed)
   jarvis --voice               hands-free: wake word "Riya", spoken replies
   jarvis --speak               typed input, spoken replies
+  jarvis ui [--port N] [--no-open]  web console: chat, live steps, approve/deny buttons
   jarvis status                what is configured and available
   jarvis models                local models found, and which does what
   jarvis pull <model>          download a model through Ollama
@@ -83,6 +85,56 @@ def _banner(jarvis) -> None:
     print(f"RIYA online (fully local). {'. '.join(parts)}. Autonomy: {settings.autonomy}. "
           f"{len(jarvis.tools.list_tools())} tools"
           f"{', smart home connected' if settings.ha_url and settings.ha_token else ''}.")
+
+
+def run_ui(args: list[str]) -> None:
+    """Serve the web console until Ctrl-C."""
+
+    from riya.jarvis.hud import Hud, load_token
+
+    port, opens = 8765, True
+    rest = list(args)
+
+    while rest:
+        flag = rest.pop(0)
+
+        if flag == "--port" and rest and rest[0].isdigit():
+            port = int(rest.pop(0))
+        elif flag == "--no-open":
+            opens = False
+        elif flag == "--new-token":
+            load_token(new=True)
+        else:
+            raise RuntimeError("Usage: jarvis ui [--port N] [--no-open] [--new-token]")
+
+    jarvis = _build()
+    jarvis.start_background()
+
+    try:
+        hud = Hud(jarvis, port=port)
+    except OSError as error:
+        raise RuntimeError(f"Could not listen on port {port}: {error}")
+
+    hud.start()
+    _banner(jarvis)
+    print(f"Console: {hud.url}\nKeep that link private: it signs a browser in. Ctrl-C to stop.")
+
+    if opens:
+        try:
+            import webbrowser
+
+            webbrowser.open(hud.url)
+        except Exception:
+            pass
+
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print()
+    finally:
+        hud.stop()
+        jarvis.stop_background()
 
 
 def run_text(speak: bool = False) -> None:
@@ -168,6 +220,7 @@ def run_voice() -> None:
         wake_words=settings.wake_words,
         follow_up_s=settings.follow_up_seconds,
         on_text=lambda text: print(f"RIYA: {text}"),
+        barge_in=settings.barge_in,
     )
 
     jarvis.start_background()
@@ -459,6 +512,8 @@ def jarvis_command(args=None) -> int:
             run_voice()
         elif args[0] in ("--speak", "speak"):
             run_text(speak=True)
+        elif args[0] == "ui":
+            run_ui(args[1:])
         elif args[0] == "status":
             show_status()
         elif args[0] == "models":

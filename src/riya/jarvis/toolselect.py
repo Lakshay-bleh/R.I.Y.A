@@ -55,6 +55,11 @@ GROUP_WORDS = {
     "files": "find search file files document documents downloads folder download recent pdf",
     "watch": "when whenever notify alert watch monitor keep an eye let me know automatically",
     "ai": "model models switch settings yourself ai llm upgrade smarter faster brain ollama",
+    "docs": "document documents pdf word docx excel xlsx spreadsheet paper report contract invoice summarize "
+            "summary article notes manual resume essay thesis",
+    "mail": "email emails mail inbox unread message messages send reply gmail sender subject",
+    "calendar": "calendar meeting meetings schedule appointment event events agenda busy free week tomorrow today",
+    "todo": "todo todos task tasks list checklist chore chores errand",
     "skills": "skill learn teach yourself new ability create tool automate",
 }
 

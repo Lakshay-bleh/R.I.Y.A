@@ -1,3 +1,23 @@
+# v0.13.0 Mail, calendar, documents, web console, talking over her
+
+Added
+- Mail (`mail.list/read/search/mark/send`) over IMAP/SMTP; sending always asks
+  with the exact message. Email text is marked untrusted.
+- Calendar (`calendar.list/add/delete`, CalDAV or a local file) and to-dos
+  (`todo.*`).
+- Documents: `docs.read` for PDF, Word, Excel, HTML, CSV and text, and
+  `docs.search` to find passages in a folder by meaning.
+- `jarvis ui`: a local web console with chat, a live feed of tool calls and
+  Allow/Deny buttons. Localhost only, private key, strict CSP, host and origin
+  checks.
+- Barge-in: talking over RIYA stops her and your words become the next request
+  (`barge_in` setting). The microphone stays open between phrases, so audio is
+  no longer lost while a new stream starts.
+- Settings `mail_*`, `calendar_*` (all user-only; passwords redacted).
+
+Verified here against real Dovecot, an SMTP server, Radicale, Chromium and
+PortAudio. See docs/Jarvis.md for what remains unproven.
+
 # v0.12.1 Verified against real services
 
 Added
