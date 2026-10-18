@@ -313,7 +313,7 @@ def _has(module: str) -> bool:
     try:
         __import__(module)
         return True
-    except Exception:
+    except (Exception, SystemExit):  # pyautogui exits when tkinter is missing
         return False
 
 

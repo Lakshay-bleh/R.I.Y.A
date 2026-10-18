@@ -17,6 +17,8 @@ Fixed (found by running a real Home Assistant, Ollama, CUPS, sshd, adb, ...)
 - `adb connect` to an unreachable device looked successful.
 - A missing or hung system tool (e.g. `bluetoothctl`) now fails with a clear
   message instead of a traceback or a hang.
+- `jarvis status` crashed on a machine whose Python lacks tkinter (pyautogui
+  exits on import there).
 - Closing the browser and immediately reopening it could hang for 60s (the
   reopen raced the old worker thread's exit).
 - Memory ranking read the clock once per memory, so near-identical memories
