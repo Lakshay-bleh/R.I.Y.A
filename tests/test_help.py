@@ -123,7 +123,7 @@ def test_version_matches_changelog():
     from riya import __version__
 
     changelog = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
-    top = re.search(r"^# v([0-9][0-9.]*)", changelog.read_text(), re.M)
+    top = re.search(r"^# v([0-9][0-9.]*)", changelog.read_text(encoding="utf-8"), re.M)
 
     assert top, "CHANGELOG.md has no version heading"
     assert __version__ == top.group(1), (
