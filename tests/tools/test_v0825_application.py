@@ -149,10 +149,12 @@ def test_launch_python_without_wait():
     assert result["completed"] is False
     assert result["pid"] > 0
 
-    os.waitpid(
-        result["pid"],
-        0,
-    )
+    # os.waitpid takes a process handle on Windows, not a pid; psutil
+    # waits (and reaps the child on POSIX) the same way on every OS.
+    try:
+        psutil.Process(result["pid"]).wait(timeout=10)
+    except psutil.NoSuchProcess:
+        pass
 
 
 def test_launch_python_with_wait():
