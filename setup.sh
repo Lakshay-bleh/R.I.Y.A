@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 PYTHON="${PYTHON:-python3}"
 
 if ! command -v "$PYTHON" >/dev/null 2>&1; then
-  echo "error: $PYTHON not found. Install Python 3.10+ and retry." >&2
+  echo "error: $PYTHON not found. Install Python 3.11+ and retry." >&2
   exit 1
 fi
 

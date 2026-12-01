@@ -13,7 +13,7 @@ $python = if (Get-Command py -ErrorAction SilentlyContinue) { "py" } else { "pyt
 try {
     $version = & $python --version
 } catch {
-    Write-Error "Python not found. Install Python 3.10+ from python.org and retry."
+    Write-Error "Python not found. Install Python 3.11+ from python.org and retry."
     exit 1
 }
 Write-Host "==> Using $version"
