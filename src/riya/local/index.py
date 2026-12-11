@@ -195,4 +195,8 @@ class FileIndex:
         answer = chat([{"role": "system", "content": ANSWER_PROMPT.format(context=context)},
                        {"role": "user", "content": question}])
 
-        return {"answer": answer.strip(), "sources": sorted({h["path"] for h in hits})}
+        # Only name files that scored close to the best match; weak hits
+        # went into the context but were not what answered.
+        best = hits[0]["score"]
+
+        return {"answer": answer.strip(), "sources": sorted({h["path"] for h in hits if h["score"] >= 0.75 * best})}

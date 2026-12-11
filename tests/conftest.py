@@ -36,6 +36,17 @@ def isolated_riya_home(tmp_path, monkeypatch):
     for name in (
         "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY",
         "GEMINI_API_KEY", "GOOGLE_API_KEY", "RIYA_AI_PROVIDER", "RIYA_AI_MODEL",
-        "RIYA_AI_BASE_URL", "RIYA_AI_API_KEY", "RIYA_AUTONOMOUS",
+        "RIYA_AI_BASE_URL", "RIYA_AI_API_KEY", "RIYA_AUTONOMOUS", "RIYA_OFFLINE", "RIYA_CLOUD",
+        "RIYA_PLANNER_MODEL", "RIYA_PIPER_VOICE",
     ):
         monkeypatch.delenv(name, raising=False)
+
+    yield
+
+    # --offline sets the variable directly and installs a process-wide socket guard.
+    import os
+
+    from riya.local import policy
+
+    policy.remove_guard()
+    os.environ.pop("RIYA_OFFLINE", None)

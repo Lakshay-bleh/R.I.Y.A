@@ -1,3 +1,4 @@
+import os
 import json
 import types
 
@@ -569,3 +570,51 @@ def test_agent_toolset_includes_filesystem_tools():
     from riya.agent.toolset import build_tool_service
 
     assert {"filesystem.mkdir", "filesystem.write", "filesystem.list"} <= {t.name for t in build_tool_service().list_tools()}
+
+
+def test_filesystem_tools_expand_the_home_folder(tmp_path, monkeypatch):
+    # Regression: a model passing '~/x' created a directory literally named '~'.
+    from riya.tools.builtin.filesystem import FilesystemTool
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.chdir(tmp_path / ".." if False else tmp_path)
+    fs = FilesystemTool()
+
+    fs.mkdir("~/made")
+    fs.write("~/made/n.txt", "hi")
+
+    assert (tmp_path / "made" / "n.txt").read_text() == "hi" and fs.list("~/made") == ["n.txt"]
+    assert fs.exists("~/made") and not (tmp_path / "~").exists()
+    assert fs.read("$HOME/made/n.txt") == "hi" if os.name != "nt" else True
+    assert fs.delete("~/made/n.txt") and fs.delete("~/made")
+
+
+def test_ask_names_only_files_that_scored_close_to_the_best(notes, tmp_path):
+    class Embedder:
+        def embed(self, texts):
+            return [[1.0, 0.0] if "budget" in t.lower() else [0.7, 0.7] for t in texts]
+
+    index = FileIndex("t", Embedder(), tmp_path / "i.json")
+    index.add_folder(str(notes))
+    result = index.ask("budget?", lambda m: "answer")
+
+    assert [s.split("/")[-1].split("\\")[-1] for s in result["sources"]] == ["budget.md"]
+
+
+def test_agent_lets_only_network_tools_reach_the_network_while_offline():
+    from riya.local import policy
+
+    seen = {}
+    registry = ToolRegistry()
+    registry.register(Tool(name="t.web", description="fetch", handler=lambda: seen.setdefault("web", policy._state["allow"]),
+                           metadata={"risk": "safe", "capabilities": ["network", "read"]}))
+    registry.register(Tool(name="t.local", description="local", handler=lambda: seen.setdefault("local", policy._state["allow"]),
+                           metadata={"risk": "safe", "capabilities": ["read"]}))
+    service = ToolService(api=ToolAPI(registry=registry, safety=SafetyPolicy()))
+    from riya.ai.toolturn import ToolCall
+
+    backend = Script(ToolTurn(tool_calls=[ToolCall("1", "t.web", {}), ToolCall("2", "t.local", {})]), ToolTurn(text="ok"))
+    AgentLoop(backend, service, on_event=None).run("x")
+
+    assert seen == {"web": 1, "local": 0}
