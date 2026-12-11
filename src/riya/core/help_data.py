@@ -93,6 +93,37 @@ help_data = {
         "example": "brain",
     },
 
+    "setup": {
+        "description": "Set up RIYA's local AI: find or install Ollama and pull models that fit this computer.",
+        "usage": "setup local [--plan] [--yes] [--gguf] | setup voice [--yes]",
+        "example": "setup local --plan",
+        "notes": "Shows download sizes and asks first. No account or API key needed.",
+    },
+
+    "models": {
+        "description": "Show the local AI models installed, and which ones this machine should have.",
+        "usage": "models",
+        "example": "models",
+    },
+
+    "index": {
+        "description": "Index a folder of your files so you can ask questions about them (all local).",
+        "usage": "index <folder> [--name NAME]",
+        "example": "index ~/Documents/notes",
+    },
+
+    "ask": {
+        "description": "Ask a question about your indexed files, answered by the local model.",
+        "usage": "ask <question> [--name NAME]",
+        "example": "ask what did I write about the budget?",
+    },
+
+    "skill": {
+        "description": "Save a successful multi-step run as a reusable routine, and rerun it.",
+        "usage": "skill list | save <name> | run <name> [key=value ...] | show <name> | delete <name>",
+        "example": "skill save tidy-downloads",
+    },
+
     "audit": {
         "description": "Show the most recent actions the agent took.",
         "usage": "audit [count]",

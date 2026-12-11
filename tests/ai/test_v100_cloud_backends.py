@@ -268,37 +268,50 @@ def test_tool_spec_reads_schema_or_handler_signature():
     assert spec["parameters"]["required"] == ["target"]
 
 
-# -- auto-pick ------------------------------------------------------------------
+# -- auto-pick (local first; cloud only when switched on) -------------------
 
 
 def pick(env=None, ollama=None, **kwargs):
     return resolve_backend(env=env or {}, config={}, probe=lambda session=None: ollama,
-                           local_factory=lambda: ("LOCAL", "gguf"), **kwargs)
+                           local_factory=lambda: ("LOCAL", "gguf"), brain_factory=lambda m: f"brain:{m}", **kwargs)
 
 
-def test_autopick_prefers_cloud_key():
+def test_cloud_key_is_ignored_unless_cloud_is_switched_on():
     choice = pick({"ANTHROPIC_API_KEY": "k"}, ollama=["llama3"])
 
+    assert choice.provider == "ollama"
+
+
+def test_autopick_uses_cloud_key_when_switched_on():
+    choice = pick({"ANTHROPIC_API_KEY": "k", "RIYA_CLOUD": "1"}, ollama=["llama3"])
+
     assert choice.provider == "anthropic" and choice.model == "claude-sonnet-5-5"
+    assert pick({"ANTHROPIC_API_KEY": "k"}, ollama=["llama3"], cloud=True).provider == "anthropic"
+
+
+def test_offline_mode_overrides_cloud_switch():
+    choice = pick({"ANTHROPIC_API_KEY": "k", "RIYA_CLOUD": "1", "RIYA_OFFLINE": "1"}, ollama=["llama3"], cloud=True)
+
+    assert choice.provider == "ollama"
 
 
 def test_autopick_fast_tier_uses_haiku():
-    assert pick({"ANTHROPIC_API_KEY": "k"}, fast=True).model == "claude-haiku-5-5"
+    assert pick({"ANTHROPIC_API_KEY": "k"}, cloud=True, fast=True).model == "claude-haiku-5-5"
 
 
 @pytest.mark.parametrize("var,provider", [
     ("OPENAI_API_KEY", "openai"), ("GROQ_API_KEY", "groq"),
     ("OPENROUTER_API_KEY", "openrouter"), ("GEMINI_API_KEY", "gemini"), ("GOOGLE_API_KEY", "gemini"),
 ])
-def test_autopick_each_provider(var, provider):
-    assert pick({var: "k"}).provider == provider
+def test_autopick_each_cloud_provider(var, provider):
+    assert pick({var: "k"}, cloud=True).provider == provider
 
 
-def test_autopick_falls_to_running_ollama_then_local():
-    ollama = pick(ollama=["nomic-embed-text:latest", "qwen3.5:4b"])
+def test_autopick_runs_local_ollama_then_gguf():
+    ollama = pick(ollama=["nomic-embed-text:latest", "moondream:latest", "qwen3.5:4b"])
 
     assert ollama.provider == "ollama" and ollama.model == "qwen3.5:4b"
-    assert ollama.backend.base_url == "http://localhost:11434/v1"
+    assert ollama.backend == "brain:qwen3.5:4b"
 
     local = pick(ollama=None)
 
@@ -309,16 +322,35 @@ def test_autopick_prefers_fast_ollama_model():
     assert pick(ollama=["escanor-code:latest", "escanor-fast:latest"]).model == "escanor-fast:latest"
 
 
-def test_explicit_provider_and_model_override():
+def test_local_planner_makes_a_two_tier_brain():
+    class Brain:
+        def __init__(self, name):
+            self.model_name = name
+
+    choice = resolve_backend(env={"RIYA_PLANNER_MODEL": "big:8b"}, config={}, probe=lambda s=None: ["small:2b", "big:8b"],
+                             brain_factory=Brain, local_factory=lambda: ("L", "g"))
+
+    assert choice.backend.__class__.__name__ == "TieredBrain" and "planner" in choice.model
+
+
+def test_explicit_cloud_provider_needs_cloud_switched_on():
+    with pytest.raises(NoBackendError, match="ai.cloud on"):
+        pick({"RIYA_AI_PROVIDER": "groq", "GROQ_API_KEY": "k"})
+
     choice = pick({"RIYA_AI_PROVIDER": "groq", "GROQ_API_KEY": "k", "RIYA_AI_MODEL": "m1",
-                   "ANTHROPIC_API_KEY": "other"})
+                   "ANTHROPIC_API_KEY": "other"}, cloud=True)
 
     assert (choice.provider, choice.model) == ("groq", "m1")
 
 
+def test_explicit_cloud_provider_is_blocked_offline():
+    with pytest.raises(NoBackendError, match="offline"):
+        pick({"RIYA_AI_PROVIDER": "groq", "GROQ_API_KEY": "k", "RIYA_OFFLINE": "1"}, cloud=True)
+
+
 def test_explicit_provider_without_key_explains_how_to_fix():
     with pytest.raises(NoBackendError, match="ANTHROPIC_API_KEY"):
-        pick({"RIYA_AI_PROVIDER": "anthropic"})
+        pick({"RIYA_AI_PROVIDER": "anthropic"}, cloud=True)
 
 
 def test_custom_openai_compatible_needs_base_url():
@@ -336,14 +368,13 @@ def test_key_found_in_secret_store(monkeypatch):
     monkeypatch.setattr(secrets, "_keyring", lambda: None)
     secrets.set_secret("ai.groq", "stored-key")
 
-    assert pick({}).provider == "groq"
+    assert pick({}, cloud=True).provider == "groq"
 
 
-def test_no_local_model_message_lists_the_options():
+def test_no_local_model_message_points_to_setup():
     from riya.ai.providers import _default_local
 
-    # With nothing installed this must explain all three ways forward.
     try:
         _default_local()
     except NoBackendError as error:
-        assert "ANTHROPIC_API_KEY" in str(error) and "Ollama" in str(error)
+        assert "riya setup local" in str(error)

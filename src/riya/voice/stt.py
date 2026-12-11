@@ -145,6 +145,22 @@ class Microphone:
 
         return (sum(s * s for s in samples) / len(samples)) ** 0.5
 
+    def wait_for(self, detector, timeout: float | None = None) -> bool:
+        """Listen continuously until detector.accept(block) is true."""
+
+        stream = self._open()
+        waited = 0.0
+
+        with stream:
+            while timeout is None or waited < timeout:
+                data, _overflow = stream.read(1600)
+                waited += 0.1
+
+                if detector.accept(bytes(data)):
+                    return True
+
+        return False
+
     def record(self) -> bytes:
         """Return PCM of one phrase, or b'' if nobody spoke."""
 
@@ -178,3 +194,41 @@ class Microphone:
 
                 if quiet >= self.silence_seconds or len(frames) * block >= self.max_seconds:
                     return b"".join(frames)
+
+
+WAKE_ALIASES = {"riya": ["riya", "ria", "rhea"]}
+
+
+class VoskWakeWord:
+    """Offline wake word: Vosk limited to a tiny grammar, so it only has to
+    tell "riya" from everything else. Cheap enough to run all the time."""
+
+    def __init__(self, words: list[str], recognizer=None, model_path: str | None = None):
+        self.words = {w.lower() for w in words}
+
+        if recognizer is None:
+            from vosk import KaldiRecognizer, Model
+
+            path = model_path or os.environ.get("RIYA_VOSK_MODEL")
+            model = Model(path) if path else Model(lang="en-us")
+            grammar = json.dumps(sorted(self.words) + ["[unk]"])
+            recognizer = KaldiRecognizer(model, SAMPLE_RATE, grammar)
+
+        self.recognizer = recognizer
+
+    def accept(self, pcm: bytes) -> bool:
+        """Feed one block of audio; True when the wake word was heard."""
+
+        done = self.recognizer.AcceptWaveform(pcm)
+        text = json.loads(self.recognizer.Result() if done else self.recognizer.PartialResult())
+        heard = (text.get("text") if done else text.get("partial")) or ""
+
+        if self.words & set(heard.split()):
+            reset = getattr(self.recognizer, "Reset", None)
+
+            if reset:
+                reset()
+
+            return True
+
+        return False

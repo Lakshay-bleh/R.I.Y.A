@@ -1,6 +1,6 @@
 """Text to speech.
 
-Order: pyttsx3 (SAPI5 on Windows, NSSpeechSynthesizer on macOS, espeak on
+Order: Piper (neural, offline, after `riya setup voice`) -> pyttsx3 (SAPI5 on Windows, NSSpeechSynthesizer on macOS, espeak on
 Linux) -> the OS's own command (PowerShell System.Speech, `say`, spd-say,
 espeak) so `riya speak` works even before any extras are installed.
 Optional: edge-tts for natural cloud voices (engine = "edge").
@@ -42,6 +42,52 @@ class TextToSpeech:
         self.used = ""
 
     # -- engines ---------------------------------------------------------
+
+    # -- Piper: natural offline voice ---------------------------------------
+
+    @staticmethod
+    def piper_voice_path() -> str | None:
+        override = os.environ.get("RIYA_PIPER_VOICE")
+
+        if override and os.path.exists(override):
+            return override
+
+        from riya.paths import riya_home
+
+        voices = sorted((riya_home() / "voices").glob("*.onnx"))
+
+        return str(voices[0]) if voices else None
+
+    def synthesize_to_file(self, text: str, path: str) -> bool:
+        """Write speech to a WAV file with Piper. False if Piper or a voice is missing."""
+
+        model = self.piper_voice_path()
+
+        if model is None:
+            return False
+
+        try:
+            import wave
+
+            from piper import PiperVoice
+
+            voice = PiperVoice.load(model)
+
+            with wave.open(path, "wb") as handle:
+                if hasattr(voice, "synthesize_wav"):
+                    voice.synthesize_wav(text, handle)
+                else:
+                    voice.synthesize(text, handle)
+
+            return True
+
+        except Exception:
+            return False
+
+    def _piper(self, text: str) -> bool:
+        path = os.path.join(tempfile.gettempdir(), "riya-piper.wav")
+
+        return self.synthesize_to_file(text, path) and play_audio(path, self._run, self._which, self._system)
 
     def _pyttsx3(self, text: str) -> bool:
         try:
@@ -128,10 +174,11 @@ class TextToSpeech:
             return "none"
 
         order = {
+            "piper": ["piper", "pyttsx3", "native"],
             "pyttsx3": ["pyttsx3", "native"],
             "edge": ["edge", "pyttsx3", "native"],
             "native": ["native"],
-        }.get(self.engine, ["pyttsx3", "native"])
+        }.get(self.engine, ["piper", "pyttsx3", "native"])
 
         for name in order:
             if getattr(self, "_" + name)(text):
@@ -162,6 +209,7 @@ def play_audio(path: str, runner=_run, which=shutil.which, system: str | None = 
         ("ffplay", ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", path]),
         ("mpv", ["mpv", "--no-video", "--really-quiet", path]),
         ("paplay", ["paplay", path]),
+        ("aplay", ["aplay", "-q", path]),
     ):
         if which(tool):
             return runner(cmd)

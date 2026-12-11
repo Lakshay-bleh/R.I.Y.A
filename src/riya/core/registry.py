@@ -89,6 +89,11 @@ commands = {
     "schedule": shell_command("schedule"),
     "brain": shell_command("brain"),
     "audit": shell_command("audit"),
+    "setup": shell_command("setup"),
+    "models": shell_command("models"),
+    "index": shell_command("index"),
+    "ask": shell_command("ask"),
+    "skill": shell_command("skill"),
 }
 
 

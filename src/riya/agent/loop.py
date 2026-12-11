@@ -8,6 +8,7 @@ runs and can not be switched off.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import platform
 from dataclasses import dataclass, field
@@ -16,6 +17,7 @@ from riya.agent.adapter import JsonToolBackend
 from riya.agent.audit import AuditLog
 from riya.ai.generation import GenerationConfig
 from riya.ai.toolturn import tool_spec
+from riya.local.policy import allow_network
 from riya.tools.never_allowed import check_call
 from riya.tools.safety import RiskLevel, SafetyPolicy, risk_of
 
@@ -108,6 +110,7 @@ class AgentLoop:
         on_event=print_event,
         audit: AuditLog | None = None,
         config: GenerationConfig | None = None,
+        judge=None,
     ):
         if not getattr(backend, "supports_tools", False):
             backend = JsonToolBackend(backend)
@@ -121,6 +124,9 @@ class AgentLoop:
         self.on_event = on_event or (lambda kind, **data: None)
         self.audit = audit or AuditLog()
         self.config = config or GenerationConfig(temperature=0.2, max_tokens=1024)
+        # judge(goal, steps, summary) -> (achieved, reason): a second opinion
+        # from the local model on whether the goal was really met.
+        self.judge = judge
         self._current: tuple[str, dict] = ("", {})
 
     # -- safety ----------------------------------------------------------
@@ -212,6 +218,7 @@ class AgentLoop:
     def _loop(self, messages, specs, result: AgentResult) -> None:
         mutated = False
         nudged = False
+        judged = False
         step_no = 0
 
         for _ in range(self.max_steps + 1):
@@ -228,7 +235,20 @@ class AgentLoop:
                     messages.append({"role": "user", "content": VERIFY_NUDGE})
                     continue
 
-                result.summary = turn.text.strip() or "Done."
+                summary = turn.text.strip() or "Done."
+
+                if self.judge and result.steps and not judged and step_no < self.max_steps:
+                    judged = True
+                    achieved, reason = self._judge(result, summary)
+
+                    if not achieved:
+                        self.on_event("verify")
+                        messages.append({"role": "user", "content": (
+                            f"A checker doubts the goal is met: {reason} Fix it with more steps, "
+                            "or explain plainly why it cannot be done.")})
+                        continue
+
+                result.summary = summary
                 result.success = not self._last_failed(result)
                 return
 
@@ -275,6 +295,16 @@ class AgentLoop:
         result.summary = final.text.strip() or "I ran out of steps before finishing."
         result.success = False
 
+    def _judge(self, result: AgentResult, summary: str):
+        try:
+            achieved, reason = self.judge(result.goal, result.steps, summary)
+            self.audit.record("self_check", achieved=achieved, reason=reason)
+
+            return bool(achieved), reason
+
+        except Exception:
+            return True, ""
+
     @staticmethod
     def _last_failed(result: AgentResult) -> bool:
         return bool(result.steps) and not result.steps[-1].ok
@@ -302,8 +332,13 @@ class AgentLoop:
         changing = risk_of(tool) in (RiskLevel.MODERATE, RiskLevel.DANGEROUS)
         self._current = (call.name, arguments)
 
+        # A tool the user asked for may use the network even when RIYA is
+        # offline; the AI itself never can.
+        wants_net = "network" in [c.lower() for c in tool.metadata.capabilities]
+
         try:
-            outcome = self.tools.execute_tool(call.name, **arguments)
+            with (allow_network() if wants_net else contextlib.nullcontext()):
+                outcome = self.tools.execute_tool(call.name, **arguments)
 
         except TypeError as error:
             return self._finish_call(call, arguments, False, f"Bad arguments: {error}", False)

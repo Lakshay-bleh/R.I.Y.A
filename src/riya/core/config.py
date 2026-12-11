@@ -18,6 +18,11 @@ DEFAULT_CONFIG = {
     "wake_word": "riya",
     "tts_engine": "auto",
     "autonomous": False,
+
+    # Local-first (v1.1): cloud is opt-in, offline blocks the network.
+    "ai.cloud": False,
+    "offline": False,
+    "planner_model": "",
 }
 
 # Prompt values written by pre-rename versions. Anything here is replaced with
