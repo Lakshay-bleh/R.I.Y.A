@@ -55,3 +55,19 @@ class ModelBackend(ABC):
         config: GenerationConfig,
     ) -> Iterator[str]:
         raise NotImplementedError
+
+
+    # Optional: native tool calling. Backends that can do it override
+    # chat_with_tools() and set supports_tools = True; the agent falls
+    # back to a JSON-in-text protocol for the ones that cannot (local GGUF).
+    supports_tools = False
+
+    def chat_with_tools(
+        self,
+        messages: list[dict],
+        tools: list[dict],
+        config: GenerationConfig | None = None,
+    ):
+        raise NotImplementedError(
+            f"{type(self).__name__} has no native tool calling"
+        )
