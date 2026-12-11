@@ -1,8 +1,136 @@
 # RIYA : Reliable Intelligent Yielding Agent
 
-Cross-platform AI Command Line Assistant.
+Cross-platform AI assistant that runs your computer: give it a goal by typing
+or by voice, and it plans, acts, checks the result and tells you what it did.
+Windows 10/11 first, plus Linux and macOS.
 
 Where this is going: [ROADMAP.md](ROADMAP.md).
+
+## What RIYA can do now (v1.0)
+
+| You say | What happens |
+| --- | --- |
+| `riya do "turn the volume to 30 and switch to dark mode"` | The agent plans, calls tools, verifies, summarises. |
+| `riya voice` then "Riya, what's my battery?" | Hands-free: wake word, speech to text, agent, spoken reply. |
+| `riya connect mcp add files npx -y @modelcontextprotocol/server-filesystem C:\\Users\\me` | Every tool of that MCP server becomes a RIYA tool. |
+| `riya daemon` + `riya schedule add tidy --every 60 "clean up Downloads"` | Runs in the background and works on a schedule. |
+| `riya autostart on` | Starts the daemon at login. |
+
+It can change the operating system for you: volume, brightness, Wi-Fi,
+Bluetooth, power (lock, sleep, hibernate, restart, shut down), dark/light
+theme, wallpaper, windows (list, focus, move, minimize, close), startup apps,
+services, environment variables, the Windows registry, GNOME settings,
+packages (winget, apt, dnf, brew), clipboard, notifications, screenshots,
+keyboard and mouse, scheduled tasks, network info, battery and processes.
+Anything not covered goes through `os.run` (PowerShell, cmd or bash), which is
+always shown to you and confirmed first.
+
+### Install
+
+```bash
+pip install riya            # core
+pip install "riya[voice]"   # + hands-free voice (offline speech recognition, TTS)
+pip install "riya[connect]" # + MQTT, serial devices, OS keyring
+pip install "riya[all]"
+```
+
+### Windows quick start
+
+```powershell
+py -m venv .venv
+.venv\Scripts\pip install "riya[voice]"
+$env:ANTHROPIC_API_KEY = "sk-ant-..."      # or OPENAI_API_KEY, GROQ_API_KEY, GEMINI_API_KEY ...
+.venv\Scripts\riya brain                  # shows which model RIYA will use
+.venv\Scripts\riya do "what is my battery and volume"
+.venv\Scripts\riya speak "Hello, I am Riya"
+.venv\Scripts\riya voice
+.venv\Scripts\riya autostart on           # start the daemon whenever you log in
+```
+
+To keep a key out of your shell history use `riya brain key anthropic`; it
+asks with a hidden prompt and stores the key in the Windows Credential Manager
+(or a user-only file if `keyring` is not installed).
+
+### Choosing the brain
+
+RIYA picks the first that works: a cloud key it can find, then a running local
+[Ollama](https://ollama.com), then a local GGUF model (the offline fallback).
+
+| Provider | Key variable | Default model |
+| --- | --- | --- |
+| Anthropic | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` (fast tier `claude-haiku-5-5`) |
+| OpenAI | `OPENAI_API_KEY` | `gpt-4o-mini` |
+| Groq | `GROQ_API_KEY` | `llama-3.3-70b-versatile` |
+| OpenRouter | `OPENROUTER_API_KEY` | `openrouter/auto` |
+| Gemini | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | `gemini-2.5-flash` |
+| Ollama | none (`http://localhost:11434/v1`) | first installed chat model |
+| Any OpenAI-compatible server | `RIYA_AI_API_KEY` + `RIYA_AI_BASE_URL` | set `RIYA_AI_MODEL` |
+
+Force a choice with `RIYA_AI_PROVIDER` / `RIYA_AI_MODEL` or the `ai_provider`,
+`ai_model` and `ai_base_url` settings (`config ai_provider groq`). API keys are
+never stored in `config.json`.
+
+### Voice setup
+
+```bash
+pip install "riya[voice]"
+riya voice                       # say "Riya, ..."
+riya voice --wake jarvis         # a different wake word (or: config wake_word jarvis)
+riya voice --ptt ctrl+alt+space  # push-to-talk instead of a wake word
+```
+
+Speech recognition uses faster-whisper (offline) if installed, else Vosk
+(offline; set `RIYA_VOSK_MODEL` to a downloaded model folder), else the
+`speech_recognition` library (online). Speech output uses pyttsx3 (Windows
+SAPI, macOS NSSpeech, Linux espeak) and `edge-tts` if you set
+`config tts_engine edge`. Without the extras RIYA still starts and tells you
+what to install; `riya speak "..."` already works through the built-in voice
+of your OS.
+
+### Connecting things
+
+```bash
+riya connect mcp add files npx -y @modelcontextprotocol/server-filesystem .
+riya connect mcp add remote https://example.com/mcp --token-env REMOTE_MCP_TOKEN
+riya connect http add github https://api.github.com --auth-header Authorization --token "Bearer ghp_..."
+riya connect homeassistant add home http://homeassistant.local:8123 --token <long-lived-token>
+riya connect mqtt add bus broker.local --user me          # asks for the password
+riya connect serial add arduino COM3 --baud 115200
+riya connect list
+riya connect test files
+riya connect remove files
+```
+
+Tools appear as `mcp.<name>.<tool>`, `rest.<name>.get/request`,
+`ha.<name>.states/call_service`, `mqtt.<name>.publish/read`,
+`serial.<name>.send/read`. Tokens and passwords go to the OS keyring (or a
+0600 file) and never into `connections.json`. The REST connector refuses paths
+that leave its base URL. Home Assistant locks, alarms, covers and scripts use a
+separate tool that always asks first.
+
+### The daemon
+
+`riya daemon` keeps RIYA running with a local API on `127.0.0.1` (random port,
+random token in `~/.riya/daemon.json`; other machines and web pages cannot
+reach it). `riya do` and `riya voice` use it automatically when it is running.
+`riya schedule add NAME --every MINUTES GOAL` or `--cron "m h d M w"` runs goals
+on a timer; unattended runs cannot confirm dangerous actions, so they decline
+them unless you add `--autonomous`. `riya autostart on|off` registers it at
+login (Windows Startup folder, systemd `--user`, LaunchAgent).
+
+### Safety
+
+- Reading and small reversible changes (volume, theme, ...) just run.
+- Dangerous actions (power, `os.run`, registry writes, package installs and
+  removals, services, closing windows, keyboard and mouse control, scheduled
+  tasks, MCP tools that are not read-only) are shown and need a yes first,
+  by keyboard or by voice.
+- Autonomous mode (`riya do --autonomous`, `config autonomous true` or
+  `RIYA_AUTONOMOUS=1`) skips those questions. Even then a never-allowed list
+  is refused: wiping or formatting disks, `rm -rf /`, `mkfs`, `diskpart clean`,
+  `diskutil erase`, and similar.
+- Every step is written to `~/.riya/audit.jsonl` (`riya audit`), with
+  passwords and keys redacted.
 
 ## Download a prebuilt binary
 
@@ -61,6 +189,8 @@ Pass `--build` (`-Build` on PowerShell) to also produce the standalone binary in
 
 `requirements.txt` holds the runtime dependencies and is the single source of
 truth — `pyproject.toml` reads it, so adding a dependency in one place is enough.
+Optional features (voice, MQTT, serial, keyring) are extras in `pyproject.toml`:
+`riya[voice]`, `riya[connect]`, `riya[all]`.
 `requirements-dev.txt` adds the build and test tooling.
 
 ## Workspaces

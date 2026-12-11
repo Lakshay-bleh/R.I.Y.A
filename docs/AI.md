@@ -450,3 +450,27 @@ clear`, implemented in `riya/commands/memory.py`). It operates on the same
 `riya.memory.manager.MemoryManager` type that `MemoryIntegration` wraps, but
 through its own separate lazily-built singleton in `riya/commands/memory.py`
 (`get_manager()`/`reset_manager()`) — not through `riya.ai.api`.
+
+
+---
+
+## Cloud backends, tool calling and the agent (v1.0)
+
+`riya.ai.backends.cloud` adds `AnthropicBackend`, `OpenAICompatBackend` (OpenAI,
+Groq, OpenRouter, Ollama) and `GeminiBackend`. They implement `ModelBackend`
+and add `chat_with_tools(messages, tools, config) -> ToolTurn`, using each
+provider's native function calling over plain HTTP (`requests`). Messages use
+one neutral format (see `riya/ai/toolturn.py`); each backend converts it.
+
+`riya.ai.providers.resolve_backend()` chooses the backend: explicit setting,
+else a cloud key, else running Ollama, else the local GGUF model. The local
+backend has no native tool calling, so `riya.agent.adapter.JsonToolBackend`
+asks it for one JSON object per turn instead.
+
+`riya.agent.loop.AgentLoop` runs `plan -> call tools -> observe -> verify ->
+retry` up to a step budget. Every call goes through `SafetyPolicy`; the loop
+supplies the confirmation callback (keyboard, voice or daemon client) or, in
+autonomous mode, approves automatically after the never-allowed list
+(`riya.tools.never_allowed`) has been checked. Results and decisions go to the
+audit log (`riya.agent.audit`). Memory is recalled into the prompt and the
+outcome is saved afterwards.
