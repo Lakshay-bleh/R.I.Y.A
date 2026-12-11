@@ -474,3 +474,31 @@ autonomous mode, approves automatically after the never-allowed list
 (`riya.tools.never_allowed`) has been checked. Results and decisions go to the
 audit log (`riya.agent.audit`). Memory is recalled into the prompt and the
 outcome is saved afterwards.
+
+
+---
+
+## Local-first (v1.1)
+
+`riya.ai.providers.resolve_backend()` now chooses: explicit local setting, then
+cloud only if `riya.local.policy.cloud_enabled()` (never when offline), then a
+running Ollama (`OllamaBrain`, optionally wrapped in `TieredBrain`), then the
+GGUF fallback.
+
+`riya.local.policy` holds the offline guard. `install_guard()` replaces
+`socket.connect`, `connect_ex` and `getaddrinfo` with versions that raise
+`OfflineError` for anything but loopback; `allow_network()` lifts it inside a
+tool the user asked for that declares the `network` capability.
+
+`riya.local.brain.OllamaBrain` calls `/api/chat` with `format=<schema>` where
+the schema is an `anyOf` of one object per shortlisted tool
+(`{"tool": <name>, "arguments": <that tool's parameters>}`) plus
+`{"final": text}`. Replies are validated; an invalid one is sent back with the
+reason up to twice. `TieredBrain` picks the planner for the first turn,
+verification turns and the final summary, and the fast model otherwise.
+`make_judge()` is the local self-check used by `AgentLoop(judge=...)`.
+
+`riya.local.shortlist.shortlist()` ranks tools against the goal (dense
+embeddings when available, TF-IDF otherwise, plus a keyword bonus) and keeps
+always-on memory tools. `riya.local.index.FileIndex` backs `riya index` and
+`riya ask`. `riya.agent.skills` stores and replays skills.

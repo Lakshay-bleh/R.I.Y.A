@@ -24,7 +24,7 @@ class ToolService:
             replace=replace,
         )
 
-    def execute_tool(self, name: str, *args, **kwargs):
+    def execute_tool(self, name: str, /, *args, **kwargs):
         result = self.api.execute(name, *args, **kwargs)
         return result
 

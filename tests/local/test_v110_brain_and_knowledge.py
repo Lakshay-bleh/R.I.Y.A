@@ -543,3 +543,29 @@ def test_screen_tools_screenshot_then_ask_then_click(tmp_path):
     assert "250,125" in tools["os.click_on_screen"].execute(description="Save")
     assert pointer.clicks[-1]["x"] == 250 and "input:control" in tools["os.click_on_screen"].metadata.capabilities
     assert tools["os.click_on_screen"].metadata.risk == "dangerous"
+
+
+def test_a_tool_argument_called_name_does_not_collide_with_the_tool_name():
+    # Regression: execute_tool(name, **kwargs) raised "multiple values for argument 'name'"
+    # for os.task_delete, os.startup_add, os.registry_write and any tool with a `name` input.
+    got = []
+    registry = ToolRegistry()
+    registry.register(Tool(name="t.named", description="d", handler=lambda name: got.append(name) or name,
+                           metadata={"risk": "safe"}))
+    service = ToolService(api=ToolAPI(registry=registry, safety=SafetyPolicy()))
+
+    assert service.execute_tool("t.named", name="x").value == "x"
+    assert service.api.execute("t.named", name="y").value == "y"
+    assert service.api.executor.execute("t.named", name="z").value == "z" and got == ["x", "y", "z"]
+
+
+def test_shortlist_always_offers_the_os_run_escape_hatch():
+    tools = fake_tools() + [Tool(name="os.run", description="Run any command", handler=lambda: 1)]
+
+    assert "os.run" in {t.name for t in shortlist("make a folder and write a note", tools, 6)}
+
+
+def test_agent_toolset_includes_filesystem_tools():
+    from riya.agent.toolset import build_tool_service
+
+    assert {"filesystem.mkdir", "filesystem.write", "filesystem.list"} <= {t.name for t in build_tool_service().list_tools()}

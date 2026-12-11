@@ -210,7 +210,11 @@ def cmd_voice(args: list[str]) -> int:
 
     options, _ = _flags(args, {"--wake", "--ptt", "--stt"}, {"--no-wake", "--autonomous", "--cloud", "--offline"})
     _init_config()
+    from riya.voice.stt import WAKE_ALIASES
+
     wake = options.get("wake", [setting("wake_word", "riya")])
+    # Small speech models mishear "Riya" (often as "Rhea"): accept the known variants.
+    wake = [alias for word in wake for alias in WAKE_ALIASES.get(word.lower(), [word])]
 
     try:
         stt = select_stt(options.get("stt", [None])[0])
