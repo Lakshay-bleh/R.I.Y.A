@@ -43,9 +43,60 @@ help_data = {
     },
 
     "speak": {
-        "description": "Convert text to speech.",
+        "description": "Say text out loud with offline text-to-speech.",
         "usage": "speak <text>",
         "example": "speak Hello World",
+        "notes": "Uses pyttsx3 when installed, otherwise the OS voice (SAPI, say, espeak).",
+    },
+
+    "do": {
+        "description": "Give RIYA a goal and let it work it out: plan, act, check, summarise.",
+        "usage": "do [--autonomous] [--steps N] <goal>",
+        "example": "do what is my battery and volume",
+        "notes": "Dangerous steps ask first. --autonomous skips the questions but never allows wiping disks.",
+    },
+
+    "voice": {
+        "description": "Hands-free mode: say the wake word, then what you need.",
+        "usage": "voice [--wake WORD] [--ptt ctrl+alt+space] [--no-wake]",
+        "example": "voice --wake riya",
+        "notes": "Needs `pip install riya[voice]`.",
+    },
+
+    "connect": {
+        "description": "Connect RIYA to MCP servers, REST APIs, Home Assistant, MQTT or serial devices.",
+        "usage": "connect list | remove <name> | test <name> | <kind> add <name> <target>",
+        "example": "connect mcp add files npx -y @modelcontextprotocol/server-filesystem /tmp",
+    },
+
+    "daemon": {
+        "description": "Run RIYA in the background with a local-only API and a scheduler.",
+        "usage": "daemon [run|status|stop]",
+        "example": "daemon status",
+    },
+
+    "autostart": {
+        "description": "Start the RIYA daemon automatically at login.",
+        "usage": "autostart on|off|status",
+        "example": "autostart on",
+    },
+
+    "schedule": {
+        "description": "Run an agent goal on a schedule (needs the daemon).",
+        "usage": "schedule list | add <name> (--every MIN | --cron \"m h d M w\") <goal> | remove <name>",
+        "example": "schedule add tidy --every 60 clean up my downloads folder",
+    },
+
+    "brain": {
+        "description": "Show which AI model RIYA is using, or store an API key.",
+        "usage": "brain [key <provider>]",
+        "example": "brain",
+    },
+
+    "audit": {
+        "description": "Show the most recent actions the agent took.",
+        "usage": "audit [count]",
+        "example": "audit 10",
     },
 
     "pwd": {

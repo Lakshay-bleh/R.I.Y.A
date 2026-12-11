@@ -38,7 +38,15 @@ from riya.tools.builtin.package import (
     create_package_tools,
 )
 
+from riya.tools.builtin.oscontrol import (
+    OSControlTool,
+    create_oscontrol_tools,
+)
+
 __all__ = [
+    "OSControlTool",
+    "create_oscontrol_tools",
+
     "FilesystemTool",
     "create_filesystem_tools",
 

@@ -1,0 +1,180 @@
+"""Speech to text and microphone capture.
+
+STT engines, best first: faster-whisper (offline), Vosk (offline, small),
+the `speech_recognition` library (Google web API unless pocketsphinx is set
+up). Audio is 16 kHz mono 16-bit PCM bytes everywhere.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+
+from riya.voice.errors import VoiceUnavailable
+
+SAMPLE_RATE = 16000
+
+
+class SpeechToText:
+    name = "stt"
+
+    def transcribe(self, pcm: bytes) -> str:  # pragma: no cover - interface
+        raise NotImplementedError
+
+
+class FasterWhisperSTT(SpeechToText):
+    name = "faster-whisper"
+
+    def __init__(self, model_size: str | None = None, model=None):
+        if model is None:
+            from faster_whisper import WhisperModel
+
+            size = model_size or os.environ.get("RIYA_WHISPER_MODEL", "base.en")
+            model = WhisperModel(size, device="auto", compute_type="int8")
+
+        self.model = model
+
+    def transcribe(self, pcm: bytes) -> str:
+        import numpy as np
+
+        audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        segments, _ = self.model.transcribe(audio, language="en", vad_filter=True)
+
+        return " ".join(segment.text.strip() for segment in segments).strip()
+
+
+class VoskSTT(SpeechToText):
+    name = "vosk"
+
+    def __init__(self, model_path: str | None = None, recognizer=None):
+        if recognizer is None:
+            from vosk import KaldiRecognizer, Model
+
+            path = model_path or os.environ.get("RIYA_VOSK_MODEL")
+            model = Model(path) if path else Model(lang="en-us")
+            recognizer = KaldiRecognizer(model, SAMPLE_RATE)
+
+        self.recognizer = recognizer
+
+    def transcribe(self, pcm: bytes) -> str:
+        self.recognizer.AcceptWaveform(pcm)
+
+        return json.loads(self.recognizer.FinalResult()).get("text", "").strip()
+
+
+class SpeechRecognitionSTT(SpeechToText):
+    name = "speech_recognition"
+
+    def __init__(self, module=None):
+        if module is None:
+            import speech_recognition as module
+
+        self.sr = module
+        self.recognizer = module.Recognizer()
+
+    def transcribe(self, pcm: bytes) -> str:
+        audio = self.sr.AudioData(pcm, SAMPLE_RATE, 2)
+
+        try:
+            return self.recognizer.recognize_google(audio).strip()
+
+        except self.sr.UnknownValueError:
+            return ""
+
+        except self.sr.RequestError as error:
+            raise VoiceUnavailable(f"Online speech recognition failed: {error}") from error
+
+
+def select_stt(prefer: str | None = None, factories=None) -> SpeechToText:
+    """First engine that is installed and starts. `factories` is for tests."""
+
+    factories = factories or {
+        "faster-whisper": FasterWhisperSTT,
+        "vosk": VoskSTT,
+        "speech_recognition": SpeechRecognitionSTT,
+    }
+    order = list(factories)
+
+    if prefer and prefer in factories:
+        order.remove(prefer)
+        order.insert(0, prefer)
+
+    problems = []
+
+    for name in order:
+        try:
+            return factories[name]()
+
+        except ImportError:
+            problems.append(f"{name}: not installed")
+
+        except Exception as error:
+            problems.append(f"{name}: {error}")
+
+    raise VoiceUnavailable("No speech recognition engine is available (" + "; ".join(problems) + ").")
+
+
+class Microphone:
+    """Records one spoken phrase: waits for speech, stops after silence."""
+
+    def __init__(self, stream_factory=None, threshold: int = 500, silence_seconds: float = 0.9,
+                 max_seconds: float = 15.0, wait_seconds: float = 30.0):
+        self._factory = stream_factory
+        self.threshold = threshold
+        self.silence_seconds = silence_seconds
+        self.max_seconds = max_seconds
+        self.wait_seconds = wait_seconds
+
+    def _open(self):
+        if self._factory is not None:
+            return self._factory()
+
+        try:
+            import sounddevice
+        except (ImportError, OSError) as error:
+            raise VoiceUnavailable(f"No microphone driver (sounddevice): {error}") from error
+
+        return sounddevice.RawInputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16", blocksize=1600)
+
+    @staticmethod
+    def level(chunk: bytes) -> float:
+        samples = memoryview(chunk).cast("h")
+
+        if not len(samples):
+            return 0.0
+
+        return (sum(s * s for s in samples) / len(samples)) ** 0.5
+
+    def record(self) -> bytes:
+        """Return PCM of one phrase, or b'' if nobody spoke."""
+
+        block = 0.1  # seconds per 1600-sample read
+        frames: list[bytes] = []
+        speaking = False
+        quiet = 0.0
+        waited = 0.0
+        stream = self._open()
+
+        with stream:
+            while True:
+                data, _overflow = stream.read(1600)
+                chunk = bytes(data)
+                loud = self.level(chunk) >= self.threshold
+
+                if not speaking:
+                    waited += block
+
+                    if loud:
+                        speaking = True
+                        frames.append(chunk)
+
+                    elif waited >= self.wait_seconds:
+                        return b""
+
+                    continue
+
+                frames.append(chunk)
+                quiet = 0.0 if loud else quiet + block
+
+                if quiet >= self.silence_seconds or len(frames) * block >= self.max_seconds:
+                    return b"".join(frames)

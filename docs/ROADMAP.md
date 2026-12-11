@@ -8,7 +8,29 @@ because the next one is unsafe or impossible without it.
 
 ---
 
-## Where we are now (v0.4.1)
+## Status at v1.0.0
+
+The roadmap below was written at v0.4.1 and is kept as the plan of record.
+v1.0.0 delivers the core of Phases 2, 3, 4, 5 and 9 as one release:
+
+| Phase | Status |
+| --- | --- |
+| 2 AI layer | Done: cloud and local backends, native tool calling, auto-pick |
+| 3 Permissions and audit | Done for agent actions: SafetyPolicy approvals, never-allowed list, audit log |
+| 4 Laptop control | Done: `os.*` tools for Windows, Linux, macOS, keyboard/mouse gated |
+| 5 Always-on | Done: `riya daemon`, local API, scheduler, autostart |
+| 9 Autonomy | First version: `riya do`, plan/act/verify loop, voice, memory of outcomes |
+| 6 Plugin ecosystem | MCP client, REST, Home Assistant, MQTT, serial connectors added; plugin marketplace still open |
+| 1 Shell core | Pipes and job control still open |
+| 7 Hardware, 8 Own OS | Not started (serial devices are the first step for 7) |
+
+Not done in 1.0: Bluetooth connect on Windows (the OS has no command; pair once
+in Settings), macOS Wi-Fi scan on recent macOS (falls back to known networks),
+wake-word detection uses speech recognition on each phrase rather than a
+dedicated keyword engine, and the Windows backends were written to the
+documented APIs and covered by mocked tests; they need more time on real PCs.
+
+## Where we were at v0.4.1
 
 About 11,000 lines of Python, 71 tests, Windows/Linux/macOS binaries.
 
