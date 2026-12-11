@@ -41,8 +41,12 @@ def cli_confirm(tool, arguments) -> bool:
     return answer.strip().lower() in ("y", "yes")
 
 
-def _flags(args: list[str], valued: set[str], boolean: set[str]):
-    """Tiny argument parser: returns (options, positionals)."""
+def _flags(args: list[str], valued: set[str], boolean: set[str], stop_after: int | None = None):
+    """Tiny argument parser: returns (options, positionals).
+
+    With stop_after=N, everything after the Nth positional is kept verbatim
+    as positionals (so a server's own --flags are not mistaken for ours).
+    """
 
     options: dict = {}
     rest: list[str] = []
@@ -50,6 +54,10 @@ def _flags(args: list[str], valued: set[str], boolean: set[str]):
 
     while index < len(args):
         arg = args[index]
+
+        if stop_after is not None and len(rest) >= stop_after:
+            rest.extend(args[index:])
+            break
 
         if arg in boolean:
             options[arg.lstrip("-")] = True
@@ -318,7 +326,8 @@ def cmd_connect(args: list[str]) -> int:
 
     print(
         "Usage: riya connect list | remove <name> | test <name>\n"
-        "       riya connect mcp add <name> <command-or-url> [--env K=V] [--header K=V] [--token T]\n"
+        "       riya connect mcp add [--env K=V] <name> <command args...>\n"
+        "       riya connect mcp add <name> <url> [--header K=V] [--token T | --token-env VAR]\n"
         "       riya connect http add <name> <base-url> [--auth-header NAME] [--token T | --token-env VAR]\n"
         "       riya connect homeassistant add <name> <base-url> [--token T | --token-env VAR]\n"
         "       riya connect mqtt add <name> <host> [--port N] [--user U] [--token PASSWORD]\n"
@@ -329,9 +338,14 @@ def cmd_connect(args: list[str]) -> int:
 
 
 def _connect_add(store, kind: str, args: list[str], split_command) -> int:
-    options, rest = _flags(
-        args, {"--env", "--header", "--token", "--token-env", "--auth-header", "--port", "--user", "--baud"}, set()
-    )
+    valued = {"--env", "--header", "--token", "--token-env", "--auth-header", "--port", "--user", "--baud"}
+
+    # A local MCP command carries its own --flags, so for it our options
+    # must come before the command; everything else may put them anywhere.
+    options, rest = _flags(args, valued, set(), stop_after=2 if kind == "mcp" else None)
+
+    if kind == "mcp" and len(rest) >= 2 and rest[1].startswith(("http://", "https://")):
+        options, rest = _flags(args, valued, set())
 
     if len(rest) < 2:
         print(f"Usage: riya connect {kind} add <name> <target>")
@@ -355,7 +369,8 @@ def _connect_add(store, kind: str, args: list[str], split_command) -> int:
                     options.get("token") or options.get("token-env")) else None
 
             else:
-                settings["command"] = split_command(target)
+                # Already-split argv wins; a single quoted string is split here.
+                settings["command"] = rest[1:] if len(rest) > 2 else split_command(target)
                 settings["env"] = _env_pairs(options.get("env"))
 
         elif kind in ("http", "homeassistant"):

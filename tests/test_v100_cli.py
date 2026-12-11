@@ -82,7 +82,7 @@ def test_connect_add_list_remove_flow(capsys, monkeypatch):
     assert cli_ext.dispatch(["riya", "connect", "list"]) == 0
     assert "No connections" in capsys.readouterr().out
 
-    assert cli_ext.dispatch(["riya", "connect", "mcp", "add", "demo", sys.executable, "-m", "x", "--env", "A=1"]) == 0
+    assert cli_ext.dispatch(["riya", "connect", "mcp", "add", "--env", "A=1", "demo", sys.executable, "-m", "x", "--port", "9"]) == 0
     assert cli_ext.dispatch(["riya", "connect", "http", "add", "api", "https://api.test", "--token", "s3cr3t",
                              "--auth-header", "X-Key"]) == 0
     assert cli_ext.dispatch(["riya", "connect", "homeassistant", "add", "ha", "http://ha:8123", "--token", "t"]) == 0
@@ -94,7 +94,9 @@ def test_connect_add_list_remove_flow(capsys, monkeypatch):
     from riya.connect.store import ConnectionStore
 
     stored = ConnectionStore().load()
-    assert stored["demo"]["command"][0] == sys.executable and stored["demo"]["env"] == {"A": "1"}
+    # the server's own --port flag stays part of its command line
+    assert stored["demo"]["command"] == [sys.executable, "-m", "x", "--port", "9"]
+    assert stored["demo"]["env"] == {"A": "1"}
     assert stored["api"]["auth_header"] == "X-Key" and "s3cr3t" not in json.dumps(stored)
     assert stored["bus"]["port"] == 1884 and stored["dev"]["baud"] == 115200
 
@@ -120,7 +122,7 @@ def test_connect_mcp_url_and_bad_input(capsys, monkeypatch):
     assert cli_ext.dispatch(["riya", "connect", "mcp", "add", "x"]) == 2
     assert cli_ext.dispatch(["riya", "connect", "mcp", "add", "bad name", "cmd"]) == 2
     assert cli_ext.dispatch(["riya", "connect", "bogus"]) == 2
-    assert cli_ext.dispatch(["riya", "connect", "mcp", "add", "x", "y", "--env", "NOEQUALS"]) == 2
+    assert cli_ext.dispatch(["riya", "connect", "mcp", "add", "--env", "NOEQUALS", "x", "y"]) == 2
 
 
 def test_connect_test_real_stdio_server(capsys, tmp_path):

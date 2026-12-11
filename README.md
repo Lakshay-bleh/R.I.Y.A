@@ -12,7 +12,7 @@ Where this is going: [ROADMAP.md](ROADMAP.md).
 | --- | --- |
 | `riya do "turn the volume to 30 and switch to dark mode"` | The agent plans, calls tools, verifies, summarises. |
 | `riya voice` then "Riya, what's my battery?" | Hands-free: wake word, speech to text, agent, spoken reply. |
-| `riya connect mcp add files npx -y @modelcontextprotocol/server-filesystem C:\\Users\\me` | Every tool of that MCP server becomes a RIYA tool. |
+| `riya connect mcp add files npx -y @modelcontextprotocol/server-filesystem .   # options like --env K=V go before the name:\\Users\\me` | Every tool of that MCP server becomes a RIYA tool. |
 | `riya daemon` + `riya schedule add tidy --every 60 "clean up Downloads"` | Runs in the background and works on a schedule. |
 | `riya autostart on` | Starts the daemon at login. |
 
@@ -90,7 +90,7 @@ of your OS.
 ### Connecting things
 
 ```bash
-riya connect mcp add files npx -y @modelcontextprotocol/server-filesystem .
+riya connect mcp add files npx -y @modelcontextprotocol/server-filesystem .   # options like --env K=V go before the name
 riya connect mcp add remote https://example.com/mcp --token-env REMOTE_MCP_TOKEN
 riya connect http add github https://api.github.com --auth-header Authorization --token "Bearer ghp_..."
 riya connect homeassistant add home http://homeassistant.local:8123 --token <long-lived-token>

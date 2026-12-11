@@ -151,20 +151,23 @@ def test_missing_pyautogui_gives_an_install_hint(monkeypatch):
         OSControlTool(Backend()).type_text("x")
 
 
+WINDOWS = sys.platform == "win32"
+
+
 def test_os_run_executes_and_captures_output():
-    tool = OSControlTool(Backend())
-    result = tool.run(f'"{sys.executable}" -c "print(6*7)"', shell="powershell" if sys.platform == "win32" else "sh")
+    result = OSControlTool(Backend()).run("echo 42", shell="cmd" if WINDOWS else "sh")
 
     assert result["exit_code"] == 0 and result["stdout"].strip() == "42"
 
 
 def test_os_run_reports_nonzero_exit_and_timeout():
     tool = OSControlTool(Backend())
-    shell = "cmd" if sys.platform == "win32" else "sh"
+    shell = "cmd" if WINDOWS else "sh"
+    slow = "ping -n 6 127.0.0.1" if WINDOWS else "sleep 5"
 
     assert tool.run("exit 3", shell=shell)["exit_code"] == 3
     with pytest.raises(OSControlError, match="timed out"):
-        tool.run(f'"{sys.executable}" -c "import time; time.sleep(5)"', shell=shell, timeout=1)
+        tool.run(slow, shell=shell, timeout=1)
 
 
 def test_os_run_rejects_unknown_shell_and_never_allowed():
