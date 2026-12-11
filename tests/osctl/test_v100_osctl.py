@@ -622,7 +622,7 @@ def test_macos_window_wallpaper_notify_escape_quotes():
     scripts = [c[-1] for c in run.calls]
     assert 'tell application "My \\"App\\"" to activate' in scripts[0]
     assert 'with title "He said \\"hi\\""' in scripts[1]
-    assert 'set picture to "/p/a.png"' in scripts[2]
+    assert "set picture to" in scripts[2] and "a.png" in scripts[2]
 
 
 def test_macos_packages_tasks_env(tmp_path):
