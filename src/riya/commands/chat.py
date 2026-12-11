@@ -22,6 +22,15 @@ class ChatCommand:
 
         return answer.strip().lower() in ("y", "yes")
 
+    def _do(self, goal: str) -> None:
+        """Hand a goal to the autonomous agent from inside the chat."""
+
+        from riya.cli_ext import cmd_do
+
+        print()
+        cmd_do([goal])
+        print()
+
     def run(self) -> None:
         if self.chat is None:
             self.chat = get_chat_service()
@@ -36,7 +45,7 @@ class ChatCommand:
 
         try:
             print("RIYA Chat")
-            print("Type /exit to leave, /clear to reset.")
+            print("Type /exit to leave, /clear to reset, /do <goal> to let RIYA act on your computer.")
             print()
 
             while True:
@@ -53,6 +62,10 @@ class ChatCommand:
 
                 if message == "/exit":
                     return
+
+                if message.startswith("/do "):
+                    self._do(message[4:].strip())
+                    continue
 
                 if message == "/clear":
                     self.chat.clear()

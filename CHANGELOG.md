@@ -1,3 +1,70 @@
+# v1.0.0 RIYA becomes a Jarvis: it thinks, acts on your computer, listens and connects
+
+Added
+- Brain: cloud model backends behind the existing ModelBackend interface,
+  over plain HTTP with native tool calling. Anthropic Messages API
+  (default claude-sonnet-5-5, fast tier claude-haiku-5-5), any
+  OpenAI-compatible endpoint (OpenAI, Groq, OpenRouter, Ollama at
+  http://localhost:11434/v1) and Google Gemini. Keys come from env vars
+  (ANTHROPIC_API_KEY, OPENAI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY,
+  GEMINI_API_KEY) or the keyring/0600 secret store (`riya brain key
+  <provider>`); never from config.json. Auto-pick: a configured cloud key,
+  else a running local Ollama, else the local GGUF model. The local backend
+  gets a JSON-in-text tool protocol so it can still drive tools offline.
+  New config keys: ai_provider, ai_model, ai_base_url.
+- `riya do "<goal>"` (also `do ...` in the shell and `/do ...` in chat): an
+  autonomous agent loop that plans, calls tools, observes, verifies
+  changes with a read-only check, retries failures, and stops at a step
+  budget with an honest summary. Live step log, append-only audit log
+  (~/.riya/audit.jsonl, secrets redacted, `riya audit`), and the memory
+  subsystem for recalling facts and saving outcomes.
+- Safety: every side-effecting tool still goes through SafetyPolicy.
+  Dangerous tools are confirmed first. An explicit `autonomous` setting
+  (config, RIYA_AUTONOMOUS=1 or --autonomous) approves them automatically
+  but a never-allowed list (wiping disks, mkfs, format, rm -rf /, ...) is
+  enforced before anything runs and inside os.run itself.
+- Voice: `riya voice` is a hands-free loop (wake word "Riya", configurable
+  with the wake_word setting or --wake; optional push-to-talk hotkey with
+  --ptt). Speech to text: faster-whisper, else Vosk, else
+  speech_recognition. Text to speech: pyttsx3 (SAPI / NSSpeech / espeak),
+  optional edge-tts, with a no-install fallback to PowerShell speech, say,
+  spd-say or espeak. The placeholder `speak` command now really speaks.
+  Spoken confirmations for dangerous actions. Install with
+  `pip install "riya[voice]"`; without it RIYA starts and explains how to
+  enable voice.
+- OS control tools (os.*) with Windows (PowerShell, ctypes, winreg, WMI,
+  netsh, winget), Linux (gsettings, nmcli, bluetoothctl, pactl,
+  brightnessctl, xdotool, wmctrl, systemctl, cron) and macOS (osascript,
+  networksetup, pmset, launchctl, brew) backends: volume, mute, brightness,
+  Wi-Fi, Bluetooth, power, theme, wallpaper, displays, windows, startup
+  apps, services, environment variables, registry, gsettings, packages,
+  clipboard, notifications, screenshots, keyboard and mouse (pyautogui,
+  input:control, confirmed), scheduled tasks, network info, battery, plus
+  the always-confirmed os.run escape hatch.
+- Connect anything: an MCP client (stdio and streamable HTTP, tools/list
+  and tools/call) whose tools become RIYA tools; a REST connector that
+  cannot leave its base URL; Home Assistant (states and services, with
+  locks/alarms/covers/scripts on a separate confirmed tool); MQTT and
+  serial devices (optional paho-mqtt / pyserial). `riya connect
+  mcp|http|homeassistant|mqtt|serial add`, `list`, `remove`, `test`.
+  Auth values live in the OS keyring when available, else a 0600 file.
+- `riya daemon`: runs in the background with a local-only HTTP API
+  (127.0.0.1, random port, random bearer token in ~/.riya/daemon.json,
+  Host header checked), used by the CLI and the voice loop, with a
+  scheduler (`riya schedule add NAME --every MIN | --cron "..." GOAL`).
+  Unattended scheduled goals can not confirm dangerous actions, so they
+  decline them unless the schedule is marked autonomous.
+- `riya autostart on|off|status`: Windows Startup-folder launcher, Linux
+  systemd --user unit, macOS LaunchAgent.
+- Optional dependency groups: riya[voice], riya[connect], riya[all].
+  requests joins requirements.txt as a core dependency.
+
+Changed
+- Version bumped to 1.0.0.
+- `speak` speaks instead of printing.
+- Built-in tools without an input schema now expose their handler's
+  signature to the model, so it can fill in the arguments.
+
 # v0.9.13 Fix leaked approval from a failed app.close preview
 
 Fixed

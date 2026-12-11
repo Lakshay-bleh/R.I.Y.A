@@ -10,6 +10,26 @@ requires-python = ">=3.11"
 
 dynamic = ["version", "dependencies"]
 
+[project.optional-dependencies]
+# Hands-free voice: offline speech recognition, microphone, text-to-speech.
+voice = [
+    "faster-whisper",
+    "vosk",
+    "SpeechRecognition",
+    "pyttsx3",
+    "sounddevice",
+    "numpy",
+    "edge-tts",
+    "pynput",
+]
+# Optional connectors: MQTT, serial devices, OS keyring for secrets.
+connect = [
+    "paho-mqtt",
+    "pyserial",
+    "keyring",
+]
+all = ["riya[voice,connect]"]
+
 [tool.setuptools.dynamic]
 version = { attr = "riya.__version__" }
 dependencies = { file = ["requirements.txt"] }

@@ -287,9 +287,9 @@ class LinuxBackend(OSBackend):
         windows = []
 
         for line in out.splitlines():
-            parts = line.split(None, 8)
+            parts = line.split(None, 7)
 
-            if len(parts) >= 8:
+            if len(parts) >= 7:
                 windows.append(
                     {
                         "id": parts[0],
@@ -297,7 +297,7 @@ class LinuxBackend(OSBackend):
                         "y": int(parts[3]),
                         "width": int(parts[4]),
                         "height": int(parts[5]),
-                        "title": parts[8] if len(parts) > 8 else parts[7],
+                        "title": parts[7] if len(parts) > 7 else "",
                     }
                 )
 
