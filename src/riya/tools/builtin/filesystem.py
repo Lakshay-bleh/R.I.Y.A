@@ -1,7 +1,15 @@
+import os
 from pathlib import Path
 from typing import Any
 
 from riya.tools.definition import Tool
+
+
+def resolve(path) -> Path:
+    """Paths come from users and models: honour ~ and $VARS instead of
+    silently creating a folder literally named '~' in the working directory."""
+
+    return Path(os.path.expandvars(str(path))).expanduser()
 
 
 class FilesystemTool:
@@ -13,10 +21,10 @@ class FilesystemTool:
     """
 
     def exists(self, path: str) -> bool:
-        return Path(path).exists()
+        return resolve(path).exists()
 
     def list(self, path: str = ".") -> list[str]:
-        directory = Path(path)
+        directory = resolve(path)
 
         if not directory.exists():
             raise FileNotFoundError(
@@ -34,7 +42,7 @@ class FilesystemTool:
         )
 
     def read(self, path: str) -> str:
-        file = Path(path)
+        file = resolve(path)
 
         if not file.exists():
             raise FileNotFoundError(
@@ -55,7 +63,7 @@ class FilesystemTool:
         path: str,
         content: str,
     ) -> bool:
-        file = Path(path)
+        file = resolve(path)
 
         file.write_text(
             content,
@@ -65,7 +73,7 @@ class FilesystemTool:
         return True
 
     def mkdir(self, path: str) -> bool:
-        directory = Path(path)
+        directory = resolve(path)
 
         directory.mkdir(
             parents=True,
@@ -75,7 +83,7 @@ class FilesystemTool:
         return True
 
     def delete(self, path: str) -> bool:
-        target = Path(path)
+        target = resolve(path)
 
         if not target.exists():
             return False

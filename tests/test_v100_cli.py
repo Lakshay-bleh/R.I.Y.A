@@ -1,5 +1,6 @@
 import json
 import sys
+import types
 
 import pytest
 
@@ -9,8 +10,8 @@ from riya.ai.providers import BackendChoice
 from riya.ai.toolturn import ToolCall, ToolTurn
 
 
-def test_version_is_1_0_0_and_matches_changelog():
-    assert __version__ == "1.0.0"
+def test_version_is_1_1_0_and_matches_changelog():
+    assert __version__ == "1.1.0"
 
 
 def test_dispatch_ignores_non_subcommands():
@@ -255,3 +256,103 @@ def test_chat_slash_do_hands_goal_to_the_agent(monkeypatch, capsys):
     ChatCommand(chat=Chat()).run()
 
     assert goals == [["tidy my desktop"]]
+
+
+# -- v1.1: local-first commands ---------------------------------------------------------
+
+
+def test_new_subcommands_are_registered_with_help():
+    from riya.core.help_data import help_data
+    from riya.core.registry import commands
+
+    for name in ("setup", "models", "index", "ask", "skill"):
+        assert name in cli_ext.SUBCOMMANDS and name in commands and name in help_data
+
+
+def test_do_offline_flag_turns_on_the_socket_guard(monkeypatch, capsys):
+    import socket
+
+    from riya.local import policy
+
+    monkeypatch.setattr("riya.local.setup.maybe_first_run", lambda: True)
+    backend = Scripted(ToolTurn(text="hi"))
+    monkeypatch.setattr("riya.ai.providers.resolve_backend", lambda *a, **k: BackendChoice(backend, "ollama", "m", "mock"))
+    monkeypatch.setattr("riya.agent.runtime.get_memory", lambda: None)
+
+    try:
+        cli_ext.dispatch(["riya", "do", "--local", "--offline", "say hi"])
+
+        assert policy.guard_active()
+        with pytest.raises(policy.OfflineError):
+            socket.create_connection(("example.com", 80), timeout=1)
+    finally:
+        policy.remove_guard()
+
+
+def test_index_then_ask_end_to_end(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    (folder / "plan.md").write_text("The launch date is the 14th of March. Owner: Sam.")
+    monkeypatch.setattr("riya.local.embeddings.default_embedder", lambda: None)
+    monkeypatch.setattr("riya.cli_ext._local_chat", lambda cloud=None: lambda messages: "March 14th (plan.md).")
+
+    assert cli_ext.dispatch(["riya", "index", str(folder)]) == 0
+    assert "tfidf" in capsys.readouterr().out
+    assert cli_ext.dispatch(["riya", "ask", "when", "is", "the", "launch?"]) == 0
+    out = capsys.readouterr().out
+    assert "March 14th" in out and "plan.md" in out
+    assert cli_ext.dispatch(["riya", "index", str(tmp_path / "nope")]) == 1
+    assert cli_ext.dispatch(["riya", "ask"]) == 2
+
+
+def test_ask_before_indexing_explains(capsys, monkeypatch):
+    monkeypatch.setattr("riya.local.embeddings.default_embedder", lambda: None)
+
+    assert cli_ext.dispatch(["riya", "ask", "anything"]) == 1
+    assert "riya index" in capsys.readouterr().out
+
+
+def test_skill_commands_roundtrip(capsys, monkeypatch):
+    from riya.agent.skills import SkillStore
+
+    assert cli_ext.dispatch(["riya", "skill", "list"]) == 0
+    assert "No skills" in capsys.readouterr().out
+    assert cli_ext.dispatch(["riya", "skill", "save", "x"]) == 1
+    SkillStore().remember_run("tidy", [types.SimpleNamespace(tool="t.a", arguments={"p": 1}, ok=True)], True)
+    assert cli_ext.dispatch(["riya", "skill", "save", "tidy-up"]) == 0
+    assert cli_ext.dispatch(["riya", "skill", "show", "tidy-up"]) == 0
+    assert "t.a" in capsys.readouterr().out
+    monkeypatch.setattr("riya.agent.runtime.run_skill", lambda *a, **k: {"ok": True, "repaired": True, "summary": "ran"})
+    assert cli_ext.dispatch(["riya", "skill", "run", "tidy-up", "folder=/tmp"]) == 0
+    assert "repaired" in capsys.readouterr().out
+    assert cli_ext.dispatch(["riya", "skill", "delete", "tidy-up"]) == 0
+    assert cli_ext.dispatch(["riya", "skill", "bogus"]) == 2
+
+
+def test_setup_and_models_commands(monkeypatch, capsys):
+    monkeypatch.setattr("riya.local.setup.setup_local", lambda **k: 0 if k.get("plan_only") else 5)
+    monkeypatch.setattr("riya.local.voice_setup.setup_voice", lambda **k: 7)
+    monkeypatch.setattr("riya.local.setup.models_report", lambda: 0)
+
+    assert cli_ext.dispatch(["riya", "setup", "local", "--plan"]) == 0
+    assert cli_ext.dispatch(["riya", "setup", "voice"]) == 7
+    assert cli_ext.dispatch(["riya", "setup", "nope"]) == 2
+    assert cli_ext.dispatch(["riya", "models"]) == 0
+
+
+def test_speak_out_writes_a_wav_with_piper(monkeypatch, capsys, tmp_path):
+    seen = []
+
+    class Fake:
+        def __init__(self, engine="auto"):
+            pass
+
+        def synthesize_to_file(self, text, path):
+            seen.append((text, path))
+
+            return True
+
+    monkeypatch.setattr("riya.voice.tts.TextToSpeech", Fake)
+
+    assert cli_ext.dispatch(["riya", "speak", "--out", str(tmp_path / "x.wav"), "hello", "world"]) == 0
+    assert seen == [("hello world", str(tmp_path / "x.wav"))]

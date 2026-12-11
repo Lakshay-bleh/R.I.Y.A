@@ -6,6 +6,49 @@ Windows 10/11 first, plus Linux and macOS.
 
 Where this is going: [ROADMAP.md](ROADMAP.md).
 
+## Runs fully offline
+
+RIYA needs no cloud and no API key. Everything below works with the network
+cable pulled once the models are downloaded.
+
+```bash
+riya setup local          # finds/installs Ollama, shows sizes, asks, pulls models that fit your PC
+riya setup voice          # tiny speech recogniser, wake-word model and a Piper voice (after: pip install "riya[voice]")
+riya models               # what is installed, what is missing
+RIYA_OFFLINE=1 riya do "what is my battery and volume"
+```
+
+- **Local first.** RIYA uses a running Ollama model, then a local GGUF through
+  llama.cpp. Cloud models are off unless you run `config ai.cloud on` (or pass
+  `--cloud`). Having an API key in your environment does not switch them on.
+- **Offline mode.** `RIYA_OFFLINE=1`, `config offline on` or `--offline`
+  blocks every outbound connection from RIYA (models, downloads, libraries).
+  Tools you explicitly ask to use the network (for example `network.get`) are
+  the only exception.
+- **Hardware-matched models.** About 4 GB of VRAM gets `qwen3.5:4b`; small
+  machines get `2b`; machines with 8 GB of VRAM or 24 GB of RAM also get an `8b`
+  planner that handles planning and checking while the small model does the
+  routine steps. Plus `moondream` (vision) and `nomic-embed-text`.
+- **Small models, reliable tools.** Replies are generated under a JSON schema
+  so a 2B-4B model can only produce valid tool calls; only the dozen most
+  relevant tools are shown for each goal; a repair step fixes the odd bad reply;
+  and a self-check by the local model catches "I said done but it is not".
+- **Your files.** `riya index ~/Documents` then `riya ask "when is the launch?"`
+  answers from your own files and names the file. Uses local embeddings, or
+  TF-IDF if Ollama is not running.
+- **Eyes.** `os.screen_describe`, `os.find_on_screen` and `os.click_on_screen`
+  use the local vision model on a screenshot (the click asks first).
+- **Skills.** After a good run: `riya skill save tidy`. Later: `riya skill run tidy`.
+  If something changed and a step fails, the agent repairs the routine and keeps
+  the fix.
+- **Voice offline.** Wake word, speech recognition and speech output all run
+  locally (`riya voice`, `riya speak --out hello.wav "hello"`).
+
+Honest limits: small local models are slower and less clever than cloud models
+(expect tens of seconds per step on a laptop GPU), they can misjudge a screen,
+moondream finds buttons only roughly, and the wake word is a keyword spotter
+that may hear "Riya" as "Rhea" or miss it in a noisy room (RIYA accepts both).
+
 ## What RIYA can do now (v1.0)
 
 | You say | What happens |
@@ -53,8 +96,9 @@ asks with a hidden prompt and stores the key in the Windows Credential Manager
 
 ### Choosing the brain
 
-RIYA picks the first that works: a cloud key it can find, then a running local
-[Ollama](https://ollama.com), then a local GGUF model (the offline fallback).
+RIYA runs locally by default: a running [Ollama](https://ollama.com) model, then a
+local GGUF model. Cloud models are optional and only used after `config ai.cloud on`
+(or `--cloud`); then RIYA picks the first provider with a key it can find.
 
 | Provider | Key variable | Default model |
 | --- | --- | --- |

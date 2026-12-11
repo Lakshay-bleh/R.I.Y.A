@@ -13,7 +13,8 @@ import sys
 
 from riya import __version__
 
-SUBCOMMANDS = {"do", "voice", "speak", "connect", "daemon", "autostart", "schedule", "brain", "audit"}
+SUBCOMMANDS = {"do", "voice", "speak", "connect", "daemon", "autostart", "schedule", "brain", "audit",
+               "setup", "models", "index", "ask", "skill"}
 
 
 def _init_config() -> None:
@@ -80,11 +81,22 @@ def _flags(args: list[str], valued: set[str], boolean: set[str], stop_after: int
 # ---------------------------------------------------------------- do
 
 
+def _apply_network_flags(options: dict) -> None:
+    """--offline turns on the socket guard for this run."""
+
+    from riya.local import policy
+
+    if options.get("offline"):
+        os.environ["RIYA_OFFLINE"] = "1"
+
+    policy.enforce()
+
+
 def cmd_do(args: list[str]) -> int:
     from riya.agent.runtime import run_agent
     from riya.ai.providers import NoBackendError, resolve_backend
 
-    options, rest = _flags(args, {"--steps"}, {"--autonomous", "--local"})
+    options, rest = _flags(args, {"--steps"}, {"--autonomous", "--local", "--cloud", "--offline"})
     goal = " ".join(rest).strip()
 
     if not goal:
@@ -93,8 +105,10 @@ def cmd_do(args: list[str]) -> int:
         return 2
 
     _init_config()
+    _apply_network_flags(options)
     steps = int(options.get("steps", [12])[0])
     autonomous = True if options.get("autonomous") else None
+    cloud = True if options.get("cloud") else None
 
     # Prefer the daemon when it is running (shared memory, one brain).
     if not options.get("local"):
@@ -119,8 +133,12 @@ def cmd_do(args: list[str]) -> int:
 
             return 0 if result.success else 1
 
+    from riya.local.setup import maybe_first_run
+
+    maybe_first_run()
+
     try:
-        choice = resolve_backend()
+        choice = resolve_backend(cloud=cloud)
 
     except NoBackendError as error:
         print(error)
@@ -130,7 +148,7 @@ def cmd_do(args: list[str]) -> int:
     print(f"Brain: {choice}")
 
     try:
-        result = run_agent(goal, cli_confirm, autonomous, max_steps=steps, choice=choice)
+        result = run_agent(goal, cli_confirm, autonomous, max_steps=steps, choice=choice, cloud=cloud)
 
     except KeyboardInterrupt:
         print("\nStopped.")
@@ -151,14 +169,21 @@ def cmd_speak(args: list[str]) -> int:
     from riya.voice import VoiceUnavailable
     from riya.voice.tts import TextToSpeech
 
-    text = " ".join(args).strip()
+    options, rest = _flags(args, {"--out"}, set())
+    text = " ".join(rest).strip()
 
     if not text:
-        print("Usage: speak <text>")
+        print("Usage: speak [--out file.wav] <text>")
 
         return 2
 
     _init_config()
+
+    if options.get("out"):
+        ok = TextToSpeech(setting("tts_engine", "auto")).synthesize_to_file(text, options["out"][0])
+        print(f"Wrote {options['out'][0]}" if ok else "Could not write audio: run `riya setup voice` (Piper) first.")
+
+        return 0 if ok else 1
 
     try:
         engine = TextToSpeech(setting("tts_engine", "auto")).speak(text)
@@ -183,9 +208,13 @@ def cmd_voice(args: list[str]) -> int:
     from riya.voice.stt import Microphone, select_stt
     from riya.voice.tts import TextToSpeech
 
-    options, _ = _flags(args, {"--wake", "--ptt", "--stt"}, {"--no-wake", "--autonomous"})
+    options, _ = _flags(args, {"--wake", "--ptt", "--stt"}, {"--no-wake", "--autonomous", "--cloud", "--offline"})
     _init_config()
+    from riya.voice.stt import WAKE_ALIASES
+
     wake = options.get("wake", [setting("wake_word", "riya")])
+    # Small speech models mishear "Riya" (often as "Rhea"): accept the known variants.
+    wake = [alias for word in wake for alias in WAKE_ALIASES.get(word.lower(), [word])]
 
     try:
         stt = select_stt(options.get("stt", [None])[0])
@@ -203,8 +232,15 @@ def cmd_voice(args: list[str]) -> int:
 
         return 1
 
+    _apply_network_flags(options)
     tts = TextToSpeech(setting("tts_engine", "auto"))
     autonomous = True if options.get("autonomous") else None
+    cloud = True if options.get("cloud") else None
+    detector = None
+
+    from riya.voice.setup_check import make_wake_detector
+
+    detector = make_wake_detector(wake)
 
     from riya.daemon.client import DaemonClient
 
@@ -217,12 +253,13 @@ def cmd_voice(args: list[str]) -> int:
         if use_daemon:
             return client.run_goal(goal, confirm, bool(autonomous), quiet)
 
-        return run_agent(goal, confirm, autonomous, on_event=quiet)
+        return run_agent(goal, confirm, autonomous, on_event=quiet, cloud=cloud)
 
     assistant = VoiceAssistant(
         stt, tts, mic, run_goal, wake_words=wake, hotkey_wait=hotkey, wake_required=not options.get("no-wake"),
+        wake_detector=detector,
     )
-    print(f"Speech recognition: {stt.name}")
+    print(f"Speech recognition: {stt.name}; wake word: {'offline keyword spotter' if detector else 'speech recogniser'}")
 
     try:
         assistant.run()
@@ -571,15 +608,22 @@ def cmd_brain(args: list[str]) -> int:
 
         return 0
 
+    options, _ = _flags(args, set(), {"--cloud", "--offline"})
+    _apply_network_flags(options)
+
     try:
-        choice = resolve_backend()
+        choice = resolve_backend(cloud=True if options.get("cloud") else None)
 
     except NoBackendError as error:
         print(error)
 
         return 1
 
+    from riya.local.policy import cloud_enabled, is_offline
+
     print(f"Brain: {choice}")
+    print(f"Cloud models: {'on' if cloud_enabled(True if options.get('cloud') else None) else 'off'}; "
+          f"offline mode: {'on' if is_offline() else 'off'}")
     print(f"Native tool calling: {'yes' if choice.native_tools else 'no (JSON fallback)'}")
 
     return 0
@@ -598,7 +642,188 @@ def cmd_audit(args: list[str]) -> int:
     return 0
 
 
+def cmd_setup(args: list[str]) -> int:
+    from riya.local import setup as local_setup
+
+    target = args[0] if args else "local"
+    options, _ = _flags(args[1:], set(), {"--yes", "--plan", "--gguf"})
+    _init_config()
+
+    if target == "local":
+        if options.get("gguf"):
+            return local_setup.setup_gguf(assume_yes=bool(options.get("yes")))
+
+        return local_setup.setup_local(plan_only=bool(options.get("plan")), assume_yes=bool(options.get("yes")))
+
+    if target == "voice":
+        from riya.local.voice_setup import setup_voice
+
+        return setup_voice(assume_yes=bool(options.get("yes")))
+
+    print("Usage: riya setup local [--plan] [--yes] [--gguf]  |  riya setup voice [--yes]")
+
+    return 2
+
+
+def cmd_models(args: list[str]) -> int:
+    from riya.local.setup import models_report
+
+    _init_config()
+
+    return models_report()
+
+
+def _local_chat(cloud=None):
+    """A `chat(messages) -> str` over the chosen (local by default) brain."""
+
+    from riya.ai.generation import GenerationConfig
+    from riya.ai.providers import resolve_backend
+
+    choice = resolve_backend(cloud=cloud)
+
+    def chat(messages):
+        return choice.backend.chat(messages, GenerationConfig(temperature=0.1, max_tokens=500)).text
+
+    return chat
+
+
+def cmd_index(args: list[str]) -> int:
+    from riya.local import policy
+    from riya.local.embeddings import default_embedder
+    from riya.local.index import FileIndex
+
+    options, rest = _flags(args, {"--name"}, set())
+    _init_config()
+    policy.enforce()
+
+    if not rest:
+        print("Usage: riya index <folder> [--name NAME]")
+
+        return 2
+
+    index = FileIndex(options.get("name", ["default"])[0], default_embedder())
+
+    try:
+        info = index.add_folder(rest[0])
+
+    except FileNotFoundError as error:
+        print(error)
+
+        return 1
+
+    print(f"Indexed {info['files']} new/changed file(s) ({info['unchanged']} unchanged); "
+          f"{info['chunks']} chunks; search mode: {info['mode']}")
+
+    return 0
+
+
+def cmd_ask(args: list[str]) -> int:
+    from riya.local import policy
+    from riya.local.embeddings import default_embedder
+    from riya.local.index import FileIndex
+
+    options, rest = _flags(args, {"--name"}, {"--cloud", "--offline"})
+    _init_config()
+    _apply_network_flags(options)
+    question = " ".join(rest).strip()
+
+    if not question:
+        print('Usage: riya ask "<question about your files>" [--name NAME]')
+
+        return 2
+
+    index = FileIndex(options.get("name", ["default"])[0], default_embedder())
+
+    if not index.data["chunks"]:
+        print("Nothing is indexed yet. Run: riya index <folder>")
+
+        return 1
+
+    from riya.ai.providers import NoBackendError
+
+    try:
+        result = index.ask(question, _local_chat(True if options.get("cloud") else None))
+
+    except NoBackendError as error:
+        print(error)
+
+        return 1
+
+    print(result["answer"])
+
+    if result["sources"]:
+        print("\nSources:\n  " + "\n  ".join(result["sources"]))
+
+    return 0
+
+
+def cmd_skill(args: list[str]) -> int:
+    from riya.agent.runtime import run_skill
+    from riya.agent.skills import SkillError, SkillStore
+
+    store = SkillStore()
+    action = args[0] if args else "list"
+    options, rest = _flags(args[1:], set(), {"--autonomous", "--cloud", "--offline"})
+    _init_config()
+    _apply_network_flags(options)
+
+    try:
+        if action == "list":
+            skills = store.all()
+
+            for name, skill in skills.items():
+                print(f"{name:<20} v{skill['version']}  {len(skill['steps'])} steps  runs {skill['runs']} "
+                      f"(failed {skill['failures']})  {skill['goal']}")
+
+            if not skills:
+                print("No skills yet. After a successful `riya do ...`, run: riya skill save <name>")
+
+            return 0
+
+        if action == "save" and rest:
+            skill = store.save_last(rest[0])
+            print(f"Saved skill '{rest[0]}' ({len(skill['steps'])} steps). Rerun it with: riya skill run {rest[0]}")
+
+            return 0
+
+        if action == "show" and rest:
+            skill = store.get(rest[0])
+            print(f"{rest[0]}: {skill['goal']}")
+
+            for i, step in enumerate(skill["steps"], 1):
+                print(f"  {i}. {step['tool']}({json.dumps(step['arguments'])})")
+
+            return 0
+
+        if action == "delete" and rest:
+            print("Deleted." if store.delete(rest[0]) else "No such skill.")
+
+            return 0
+
+        if action == "run" and rest:
+            params = _env_pairs(rest[1:])
+            outcome = run_skill(rest[0], params, cli_confirm, True if options.get("autonomous") else None,
+                                cloud=True if options.get("cloud") else None)
+            print(outcome["summary"] + (" (the routine was repaired and updated)" if outcome["repaired"] else ""))
+
+            return 0 if outcome["ok"] else 1
+
+    except SkillError as error:
+        print(error)
+
+        return 1
+
+    print("Usage: riya skill list | save <name> | run <name> [key=value ...] | show <name> | delete <name>")
+
+    return 2
+
+
 HANDLERS = {
+    "setup": cmd_setup,
+    "models": cmd_models,
+    "index": cmd_index,
+    "ask": cmd_ask,
+    "skill": cmd_skill,
     "do": cmd_do,
     "voice": cmd_voice,
     "speak": cmd_speak,

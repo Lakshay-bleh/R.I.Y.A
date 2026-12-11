@@ -312,6 +312,7 @@ class ToolAPI:
     def execute(
         self,
         name: str,
+        /,
         *args,
         **kwargs,
     ) -> ToolResult:

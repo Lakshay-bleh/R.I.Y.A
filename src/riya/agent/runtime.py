@@ -3,6 +3,7 @@ daemon and the voice loop."""
 
 from __future__ import annotations
 
+import json
 import os
 
 from riya.agent.loop import AgentLoop, print_event
@@ -10,7 +11,7 @@ from riya.ai.providers import resolve_backend
 from riya.connect.manager import ConnectionManager
 
 TRUTHY = {"1", "true", "yes", "on"}
-LOCAL_TOOL_LIMIT = 24
+LOCAL_TOOL_LIMIT = 12
 CORE_PREFIXES = ("riya.",)
 
 
@@ -47,33 +48,108 @@ def get_memory():
         return None
 
 
+def is_local(choice) -> bool:
+    return choice.provider in ("ollama", "local")
+
+
 def run_agent(goal, confirm=None, autonomous=None, on_event=print_event, max_steps=12, choice=None,
-              memory=None, connections=None):
+              memory=None, connections=None, cloud=None, self_check=None):
     """Build everything and run one goal in this process."""
 
+    from riya.agent.skills import SkillStore
     from riya.agent.toolset import build_tool_service
+    from riya.local import policy
+    from riya.local.brain import make_judge
+    from riya.local.embeddings import default_embedder, install_memory_embedder
+    from riya.local.shortlist import shortlist
 
-    choice = choice or resolve_backend()
+    policy.enforce()
+    choice = choice or resolve_backend(cloud=cloud)
+    local = is_local(choice)
     memory = memory if memory is not None else get_memory()
     owns_connections = connections is None
     connections = connections or ConnectionManager()
+    embedder = default_embedder() if local else None
+
+    if embedder is not None:
+        install_memory_embedder(embedder)
 
     try:
         tools = build_tool_service(memory=memory, connections=connections)
 
-        if not choice.native_tools or choice.provider in ("ollama", "local"):
-            limit_tools(tools, goal, LOCAL_TOOL_LIMIT)
+        if local:
+            # Small models do best with a short, relevant tool list.
+            enabled = tools.list_tools(enabled_only=True)
+            keep = {t.name for t in shortlist(goal, enabled, LOCAL_TOOL_LIMIT, embedder)}
 
+            for tool in enabled:
+                if tool.name not in keep:
+                    tool.disable()
+
+        judge = make_judge(choice.backend) if (local if self_check is None else self_check) else None
         loop = AgentLoop(
             choice.backend, tools, memory=memory, confirm=confirm,
-            autonomous=is_autonomous(autonomous), max_steps=max_steps, on_event=on_event,
+            autonomous=is_autonomous(autonomous), max_steps=max_steps, on_event=on_event, judge=judge,
         )
+        result = loop.run(goal)
+        SkillStore().remember_run(goal, result.steps, result.success)
 
-        return loop.run(goal)
+        return result
 
     finally:
         if owns_connections:
             connections.close()
+
+
+def run_skill(name, params=None, confirm=None, autonomous=None, on_event=print_event, choice=None, cloud=None):
+    """Replay a saved skill; if a step fails, let the agent repair it and keep the fix."""
+
+    from riya.agent.skills import SkillStore, replay
+    from riya.agent.toolset import build_tool_service
+    from riya.local import policy
+
+    policy.enforce()
+    store = SkillStore()
+    skill = store.get(name)
+    memory = get_memory()
+    connections = ConnectionManager()
+
+    try:
+        tools = build_tool_service(memory=memory, connections=connections)
+        # Reuse the loop's confirmation plumbing so saved steps obey the same safety rules.
+        gate = AgentLoop(None, tools, confirm=confirm, autonomous=is_autonomous(autonomous))
+        previous = gate._install_safety()
+
+        def step(kind, **data):
+            if kind == "call":
+                gate._current = (data["tool"], data["arguments"])
+
+            on_event(kind, **data)
+
+        try:
+            ok, results = replay(skill, tools, params, step)
+
+        finally:
+            tools.api.safety.confirm = previous
+
+        store.record(name, ok)
+
+        if ok:
+            return {"ok": True, "repaired": False, "summary": f"Skill '{name}' ran: {len(results)} step(s) succeeded."}
+
+        failed = results[-1]
+        hint = (f"{skill['goal']}\n(A saved routine for this failed at step '{failed[0]}': {failed[2][:200]}. "
+                f"Its steps were: {json.dumps(skill['steps'])[:1200]}. Work out how to do it now.)")
+        result = run_agent(hint, confirm, autonomous, on_event, choice=choice, memory=memory,
+                           connections=connections, cloud=cloud)
+
+        if result.success and result.steps:
+            store.save(name, skill["goal"], [{"tool": s.tool, "arguments": s.arguments} for s in result.steps if s.ok])
+
+        return {"ok": result.success, "repaired": result.success, "summary": result.summary}
+
+    finally:
+        connections.close()
 
 
 def limit_tools(service, goal: str, limit: int) -> None:

@@ -151,6 +151,7 @@ class ToolExecutor:
     def execute(
         self,
         name: str,
+        /,
         *args,
         **kwargs,
     ) -> ToolResult:

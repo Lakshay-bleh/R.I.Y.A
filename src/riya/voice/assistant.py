@@ -49,7 +49,7 @@ def describe_action(tool, arguments: dict) -> str:
 
 class VoiceAssistant:
     def __init__(self, stt, tts, mic, run_goal, wake_words=None, emit=print, hotkey_wait=None,
-                 wake_required: bool = True):
+                 wake_required: bool = True, wake_detector=None):
         """run_goal(goal, confirm) -> object with .summary (an AgentResult)."""
 
         self.stt = stt
@@ -60,6 +60,7 @@ class VoiceAssistant:
         self.emit = emit
         self.hotkey_wait = hotkey_wait
         self.wake_required = wake_required
+        self.wake_detector = wake_detector
         self.running = True
 
     def say(self, text: str) -> None:
@@ -122,6 +123,19 @@ class VoiceAssistant:
         if self.hotkey_wait is not None:
             self.hotkey_wait()
             self.say("Listening.")
+            command = self.listen()
+
+            if command:
+                self.handle(command)
+
+            return
+
+        if self.wake_detector is not None and self.wake_required:
+            # Cheap always-on keyword spotting; the big recogniser only runs after it fires.
+            if not self.mic.wait_for(self.wake_detector, timeout=30):
+                return
+
+            self.say("Yes?")
             command = self.listen()
 
             if command:

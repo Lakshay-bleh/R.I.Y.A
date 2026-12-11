@@ -39,9 +39,10 @@ def _bool(description: str) -> dict:
 class OSControlTool:
     """Thin, validated layer between tool calls and the OS backend."""
 
-    def __init__(self, backend=None, input_driver=None):
+    def __init__(self, backend=None, input_driver=None, vision=None):
         self._backend = backend
         self._input_driver = input_driver
+        self._vision = vision
 
     @property
     def backend(self):
@@ -151,6 +152,66 @@ class OSControlTool:
         self.input.click(**kwargs)
 
         return "Clicked"
+
+    # -- screen understanding (local vision model) ---------------------------
+
+    @property
+    def vision(self):
+        if self._vision is None:
+            from riya.local.vision import VisionModel
+
+            self._vision = VisionModel()
+
+        return self._vision
+
+    def _snap(self) -> bytes:
+        import tempfile
+
+        handle, path = tempfile.mkstemp(suffix=".png")
+        os.close(handle)
+
+        try:
+            self.backend.screenshot(path)
+
+            with open(path, "rb") as file:
+                return file.read()
+
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    def screen_describe(self, question: str | None = None) -> str:
+        return self.vision.describe(self._snap(), question)
+
+    def find_on_screen(self, description: str) -> dict:
+        from riya.local.vision import png_size
+
+        png = self._snap()
+        point = self.vision.locate(png, description)
+
+        if point is None:
+            return {"found": False}
+
+        width, height = png_size(png)
+
+        return {"found": True, "x": round(point[0] * width), "y": round(point[1] * height),
+                "screen": [width, height]}
+
+    def click_on_screen(self, description: str, button: str = "left") -> str:
+        spot = self.find_on_screen(description)
+
+        if not spot["found"]:
+            raise OSControlError(f"Could not find '{description}' on the screen.")
+
+        # Screenshots can be larger than the pointer space (HiDPI): scale.
+        size = getattr(self.input, "size", lambda: tuple(spot["screen"]))()
+        x = round(spot["x"] * size[0] / spot["screen"][0])
+        y = round(spot["y"] * size[1] / spot["screen"][1])
+        self.mouse_click(x, y, button)
+
+        return f"Clicked '{description}' at {x},{y}"
 
     def screenshot(self, path: str | None = None) -> str:
         if not path:
@@ -296,6 +357,15 @@ def create_oscontrol_tools(os_tool: OSControlTool | None = None) -> list[Tool]:
               t.mouse_click, {"x": _int("x"), "y": _int("y"),
                               "button": {"type": "string", "enum": ["left", "right", "middle"]}, "clicks": _int("1-3")},
               [], "dangerous", ["input:control"]),
+        # local vision
+        _tool("os.screen_describe", "Look at the screen with the local vision model and describe it, or answer a question about it.",
+              t.screen_describe, {"question": _str("What to look for (optional)")}, [], "low", ["read"]),
+        _tool("os.find_on_screen", "Find a button, icon or text on the screen by description; returns pixel coordinates.",
+              t.find_on_screen, {"description": _str("What to find, e.g. 'the Save button'")}, ["description"], "low", ["read"]),
+        _tool("os.click_on_screen", "Find something on the screen by description and click it.",
+              t.click_on_screen, {"description": _str("What to click"),
+                                  "button": {"type": "string", "enum": ["left", "right", "middle"]}},
+              ["description"], "dangerous", ["input:control"]),
         # tasks / info
         _tool("os.tasks_list", "List scheduled tasks.", lambda: b().task_list()),
         _tool("os.task_create", "Create a scheduled task. Schedule: 'every 15 minutes', 'daily at 09:30', 'at logon'.",

@@ -1,3 +1,57 @@
+# v1.1.0 Local first: RIYA is fully capable with no cloud and no API key
+
+Added
+- Local-first brain. Model choice is now a running Ollama model, then the
+  bundled llama.cpp GGUF model. Cloud models (Anthropic, OpenAI, Groq,
+  OpenRouter, Gemini) are used only when you switch them on
+  (`config ai.cloud on`, RIYA_CLOUD=1 or `--cloud`), never silently, and a
+  cloud key lying around changes nothing by itself.
+- Offline mode (RIYA_OFFLINE=1, `config offline on` or `--offline`): a socket
+  guard refuses every non-local connection, so no AI call, model download or
+  stray library can reach the internet. Tools you explicitly ask for that
+  declare the network capability (for example network.get) are the only
+  exception. Tests prove connections, DNS lookups and `requests` all fail.
+- `riya setup local` (offered on first start when no model exists): detects
+  RAM, VRAM, CPU and OS; finds or installs Ollama (winget on Windows, the
+  official script on Linux after a yes, brew on macOS); shows sizes and asks;
+  then pulls a hardware-matched chat/tool model (qwen3.5 2b/4b, plus 8b as a
+  planner on big machines), the small vision model moondream and the
+  nomic-embed-text embedding model. `--plan` only shows the plan, `--gguf`
+  downloads a GGUF through huggingface_hub for llama.cpp when Ollama cannot
+  be used. `riya models` shows what is installed and what is missing.
+- Reliable tool use with 2B-4B models: every turn is generated under a JSON
+  schema (Ollama `format`), so the model can only answer "call this listed
+  tool with valid arguments" or "final answer". Few-shot examples, a repair
+  step for the rare bad reply, and tool shortlisting (the goal is embedded
+  and only the top 12 tools are shown). A two-tier brain sends planning,
+  checking and the summary to a bigger local model when one is installed
+  (`planner_model` setting or RIYA_PLANNER_MODEL).
+- Self-check: after changing things, the local model judges from the tool
+  results whether the goal was really met and sends the agent back if not.
+- Local senses. `riya setup voice` downloads faster-whisper tiny.en, a Vosk
+  small model and one Piper voice. Offline speech recognition (faster-whisper
+  or Vosk), an offline wake-word spotter for "Riya" (Vosk keyword grammar,
+  runs continuously and only wakes the full recogniser when it fires), offline
+  neural speech with Piper (`riya speak --out file.wav` writes a WAV),
+  pyttsx3 and the OS voice as fallbacks. New tools os.screen_describe,
+  os.find_on_screen and os.click_on_screen use the local vision model on a
+  screenshot (clicking is gated as input:control and confirmed).
+- Local knowledge: memory recall uses local embeddings when Ollama has
+  nomic-embed-text (pure-Python TF-IDF otherwise). `riya index <folder>` and
+  `riya ask "<question>"` search and answer over your own files with the
+  local model, citing the files; nothing leaves the machine.
+- Skills: `riya skill save <name>` stores the successful steps of the last
+  run; `riya skill run <name> [key=value]` replays them through the normal
+  safety checks, and if a step fails the agent repairs the routine and the
+  fix is saved as the next version.
+- New config keys: ai.cloud, offline, planner_model.
+
+Changed
+- Version bumped to 1.1.0.
+- Cloud providers need ai.cloud on; naming one explicitly without it is an
+  error that says how to turn it on. Offline mode overrides everything.
+- With no model installed the error now points to `riya setup local`.
+
 # v1.0.0 RIYA becomes a Jarvis: it thinks, acts on your computer, listens and connects
 
 Added

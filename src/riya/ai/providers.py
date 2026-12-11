@@ -162,6 +162,36 @@ def _setting(name: str, env, config):
     return env.get(f"RIYA_{name.upper()}") or (config or {}).get(name.lower()) or None
 
 
+NOT_CHAT = ("embed", "moondream", "llava", "-vl", "vision", "bge", "minilm")
+
+
+def _chat_models(names: list[str]) -> list[str]:
+    return [n for n in names if not any(tag in n.lower() for tag in NOT_CHAT)]
+
+
+def pick_local_models(names: list[str], model=None, planner=None) -> tuple[str | None, str | None]:
+    """Choose (fast/chat, planner) from installed Ollama models."""
+
+    chat = _chat_models(names)
+
+    if model:
+        chosen = model
+    else:
+        # Prefer what the hardware-matched setup would install.
+        try:
+            from riya.local.catalog import plan_for
+            from riya.local.hardware import detect_machine
+
+            wanted = plan_for(detect_machine()).chat.ollama
+
+        except Exception:
+            wanted = ""
+
+        chosen = wanted if wanted in chat else _pick_ollama_model(chat)
+
+    return chosen, planner if planner in names else None
+
+
 def resolve_backend(
     env=None,
     config=None,
@@ -169,8 +199,16 @@ def resolve_backend(
     probe=probe_ollama,
     local_factory=None,
     fast: bool = False,
+    cloud: bool | None = None,
+    brain_factory=None,
 ) -> BackendChoice:
-    """Choose a backend. fast=True prefers the cheap/fast model tier."""
+    """Choose a backend: local first; cloud only when switched on.
+
+    Order: (explicit local/ollama) -> cloud if enabled and a key exists ->
+    running Ollama -> local GGUF. Offline mode never uses cloud.
+    """
+
+    from riya.local.policy import cloud_enabled, is_offline
 
     env = os.environ if env is None else env
 
@@ -186,59 +224,81 @@ def resolve_backend(
     provider = _setting("ai_provider", env, config)
     model = _setting("ai_model", env, config)
     base_url = _setting("ai_base_url", env, config)
+    planner = _setting("planner_model", env, config)
+    use_cloud = cloud_enabled(cloud, env)
+    offline = is_offline(env)
 
-    if provider and provider != "auto":
+    provider = (provider or "").lower() or None
+
+    if provider == "auto":
+        provider = None
+
+    if provider == "local":
+        return _local(local_factory, "chosen explicitly")
+
+    if provider and provider != "ollama":
         provider = provider.lower()
 
-        if provider == "local":
-            return _local(local_factory, "chosen explicitly")
+        if offline:
+            raise NoBackendError("RIYA is offline (RIYA_OFFLINE), so cloud provider '%s' is blocked." % provider)
+
+        if not use_cloud and provider != "custom" and provider != "openai-compatible":
+            raise NoBackendError(
+                f"Cloud provider '{provider}' is off. RIYA runs locally unless you opt in: "
+                "`config ai.cloud on` or `--cloud`."
+            )
 
         key = env.get("RIYA_AI_API_KEY") or find_key(provider, env)
 
-        if provider == "ollama" and not model:
-            names = probe(session) if probe else None
-            model = _pick_ollama_model(names or [])
-
-            if not model:
-                raise NoBackendError(
-                    "Ollama has no chat model installed. Try: ollama pull qwen3.5:4b"
-                )
-
-        if provider not in ("ollama", "openai-compatible", "custom") and not key:
+        if provider not in ("openai-compatible", "custom") and not key:
             raise NoBackendError(
-                f"No API key for {provider}. Set {KEY_ENV[provider][0]} or run "
-                f"`riya ai key {provider}`."
+                f"No API key for {provider}. Set {KEY_ENV[provider][0]} or run `riya brain key {provider}`."
             )
 
         backend = build_cloud(provider, key, model, base_url, session)
 
         return BackendChoice(backend, provider, backend.model_name or "", "chosen explicitly")
 
-    for name in CLOUD_ORDER:
-        key = find_key(name, env)
+    if use_cloud and provider != "ollama":
+        for name in CLOUD_ORDER:
+            key = find_key(name, env)
 
-        if not key:
-            continue
+            if not key:
+                continue
 
-        chosen = model
-        if fast and name == "anthropic" and not chosen:
-            chosen = ANTHROPIC_FAST_MODEL
+            chosen = model
+            if fast and name == "anthropic" and not chosen:
+                chosen = ANTHROPIC_FAST_MODEL
 
-        backend = build_cloud(name, key, chosen, base_url if name == "openai" else None, session)
+            backend = build_cloud(name, key, chosen, base_url if name == "openai" else None, session)
 
-        return BackendChoice(backend, name, backend.model_name or "", "API key found")
+            return BackendChoice(backend, name, backend.model_name or "", "cloud switched on")
 
     names = probe(session) if probe else None
 
     if names is not None:
-        chosen = model or _pick_ollama_model(names)
+        chosen, planner_name = pick_local_models(names, model, planner)
 
         if chosen:
-            backend = build_cloud("ollama", None, chosen, None, session)
+            make = brain_factory or _default_brain
+            brain = make(chosen)
+            label = chosen
 
-            return BackendChoice(backend, "ollama", chosen, "local Ollama is running")
+            if planner_name and planner_name != chosen:
+                from riya.local.brain import TieredBrain
 
-    return _local(local_factory, "no cloud key and no Ollama")
+                brain = TieredBrain(brain, make(planner_name))
+                label = f"{chosen} + {planner_name} (planner)"
+
+            return BackendChoice(brain, "ollama", label, "local Ollama is running")
+
+    return _local(local_factory, "no Ollama model found; using the local GGUF fallback")
+
+
+def _default_brain(model: str):
+    from riya.local.brain import OllamaBrain
+
+    return OllamaBrain(model)
 
 
 def _local(local_factory, why: str) -> BackendChoice:
@@ -266,11 +326,10 @@ def _default_local():
 
         if not models:
             raise NoBackendError(
-                "No AI brain is set up. Pick one:\n"
-                "  - set ANTHROPIC_API_KEY (or OPENAI_API_KEY, GROQ_API_KEY, "
-                "OPENROUTER_API_KEY, GEMINI_API_KEY)\n"
-                "  - start Ollama (https://ollama.com) and pull a model\n"
-                "  - install a local model with `model download`"
+                "No local AI model is set up yet. Run:  riya setup local\n"
+                "(it finds or installs Ollama and pulls a model that fits this machine; no account needed).\n"
+                "Optional: cloud models, only if you want them: `config ai.cloud on` and set ANTHROPIC_API_KEY "
+                "(or OPENAI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY)."
             )
 
         manager.load(models[0].name)
