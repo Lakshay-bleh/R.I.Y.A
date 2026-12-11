@@ -14,6 +14,7 @@ from riya.commands.files.mv import mv
 from riya.commands.files.find import find
 from riya.commands.files.tree import tree
 
+from riya.cli_ext import shell_command
 from riya.commands.speak import speak
 from riya.commands.date import show_date
 from riya.commands.hello import hello
@@ -79,6 +80,15 @@ commands = {
     "exit": exit_riya,
 
     "chat" : chat_command,
+
+    "do": shell_command("do"),
+    "voice": shell_command("voice"),
+    "connect": shell_command("connect"),
+    "daemon": shell_command("daemon"),
+    "autostart": shell_command("autostart"),
+    "schedule": shell_command("schedule"),
+    "brain": shell_command("brain"),
+    "audit": shell_command("audit"),
 }
 
 

@@ -23,3 +23,19 @@ def isolated_memory_store(tmp_path, monkeypatch):
         "DEFAULT_MEMORY_FILE",
         tmp_path / "memories.json",
     )
+
+
+@pytest.fixture(autouse=True)
+def isolated_riya_home(tmp_path, monkeypatch):
+    """Keep RIYA's per-user files (audit log, secrets, connections,
+    schedules, daemon token) out of the real ~/.riya during tests."""
+
+    monkeypatch.setenv("RIYA_HOME", str(tmp_path / "riya-home"))
+
+    # Never let a developer's real keys or Ollama change what auto-pick does.
+    for name in (
+        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY",
+        "GEMINI_API_KEY", "GOOGLE_API_KEY", "RIYA_AI_PROVIDER", "RIYA_AI_MODEL",
+        "RIYA_AI_BASE_URL", "RIYA_AI_API_KEY", "RIYA_AUTONOMOUS",
+    ):
+        monkeypatch.delenv(name, raising=False)

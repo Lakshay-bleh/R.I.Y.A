@@ -51,6 +51,11 @@ class TextToSpeech:
 
             engine = module.init()
 
+            # pyttsx3 silently falls back to a driver that makes no sound
+            # when the OS speech library is missing; treat that as failure.
+            if getattr(getattr(engine, "proxy", None), "_driverName", "") == "dummy":
+                return False
+
             if self.rate:
                 engine.setProperty("rate", self.rate)
 

@@ -31,6 +31,27 @@ def split_terse(line: str) -> list[str]:
     return [part.replace("\\:", ":") for part in parts]
 
 
+def ensure_session_env(environ=None, exists=os.path.exists, uid=None) -> None:
+    """Background jobs (cron, daemons, SSH) often lack the desktop session's
+    variables, so pactl/gsettings cannot find the audio and settings buses."""
+
+    environ = os.environ if environ is None else environ
+    uid = os.getuid() if uid is None and hasattr(os, "getuid") else uid
+
+    if uid is None:
+        return
+
+    runtime = f"/run/user/{uid}"
+
+    if "XDG_RUNTIME_DIR" not in environ and exists(runtime):
+        environ["XDG_RUNTIME_DIR"] = runtime
+
+    bus = f"{runtime}/bus"
+
+    if "DBUS_SESSION_BUS_ADDRESS" not in environ and exists(bus):
+        environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={bus}"
+
+
 class LinuxBackend(OSBackend):
     name = "linux"
 

@@ -97,6 +97,9 @@ def probe_ollama(session=None, timeout: float = 1.0) -> list[str] | None:
 def _pick_ollama_model(names: list[str]) -> str | None:
     usable = [name for name in names if "embed" not in name.lower()]
 
+    # A fast model keeps the agent loop snappy; code models are a poor fit.
+    usable.sort(key=lambda n: (0 if "fast" in n.lower() else 2 if "code" in n.lower() else 1))
+
     return usable[0] if usable else None
 
 

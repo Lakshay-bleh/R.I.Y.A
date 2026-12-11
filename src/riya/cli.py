@@ -21,7 +21,7 @@ def selftest():
 
     from riya.core.registry import commands
 
-    required = ["help", "exit", "plugin-list", "plugin-new"]
+    required = ["help", "exit", "plugin-list", "plugin-new", "do", "voice", "connect", "speak"]
     missing = [name for name in required if name not in commands]
 
     if missing:
@@ -43,6 +43,14 @@ def main():
 
     if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
         return selftest()
+
+    # `riya do "..."`, `riya voice`, `riya connect ...`, `riya daemon` ...
+    from riya.cli_ext import dispatch
+
+    code = dispatch(sys.argv)
+
+    if code is not None:
+        return code
 
     initialize()
 

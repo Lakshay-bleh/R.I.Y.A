@@ -19,7 +19,9 @@ def get_backend(system: str | None = None, **kwargs) -> OSBackend:
         return MacBackend(**kwargs)
 
     if system == "Linux":
-        from riya.osctl.linux import LinuxBackend
+        from riya.osctl.linux import LinuxBackend, ensure_session_env
+
+        ensure_session_env()
 
         return LinuxBackend(**kwargs)
 
