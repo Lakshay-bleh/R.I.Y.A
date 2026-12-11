@@ -9,7 +9,15 @@ DEFAULT_CONFIG = {
     "show_cwd": True,
     "startup_banner": True,
     "prompt_symbol": ">",
-    "show_timestamp": False
+    "show_timestamp": False,
+
+    # Jarvis features (v1.0). Empty / "auto" means "pick for me".
+    "ai_provider": "auto",
+    "ai_model": "",
+    "ai_base_url": "",
+    "wake_word": "riya",
+    "tts_engine": "auto",
+    "autonomous": False,
 }
 
 # Prompt values written by pre-rename versions. Anything here is replaced with
