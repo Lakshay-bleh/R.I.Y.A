@@ -1,0 +1,94 @@
+"""The tools the agent may use: built-ins, OS control, saved connections, memory."""
+
+from __future__ import annotations
+
+from riya.ai.tool_service import ToolService
+from riya.connect.manager import ConnectionManager
+from riya.tools.api import ToolAPI
+from riya.tools.builtin import (
+    create_application_tools,
+    create_network_tools,
+    create_oscontrol_tools,
+    create_process_tools,
+    create_system_info_tools,
+)
+from riya.tools.definition import Tool
+from riya.tools.registry import ToolRegistry
+from riya.tools.safety import SafetyPolicy
+
+
+def memory_tools(memory) -> list[Tool]:
+    def remember(text: str, importance: int = 1):
+        memory.remember(text, importance=int(importance), tags=["agent"])
+
+        return "Remembered."
+
+    def recall(query: str):
+        return memory.recall(query, 5)
+
+    def meta(risk, caps):
+        return {
+            "version": "1.0.0",
+            "author": "RIYA",
+            "category": "memory",
+            "tags": ["builtin", "memory"],
+            "capabilities": caps,
+            "input_description": "text or query",
+            "output_description": "Memory result.",
+            "risk": risk,
+        }
+
+    return [
+        Tool(
+            name="riya.remember",
+            description="Save a fact about the user or this computer for later.",
+            handler=remember,
+            input_schema={
+                "type": "object",
+                "properties": {"text": {"type": "string"}, "importance": {"type": "integer"}},
+                "required": ["text"],
+            },
+            metadata=meta("low", ["write"]),
+        ),
+        Tool(
+            name="riya.recall",
+            description="Search saved memories for facts relevant to a question.",
+            handler=recall,
+            input_schema={
+                "type": "object",
+                "properties": {"query": {"type": "string"}},
+                "required": ["query"],
+            },
+            metadata=meta("safe", ["read"]),
+        ),
+    ]
+
+
+def build_tool_service(memory=None, connections: ConnectionManager | None = None, extra=()) -> ToolService:
+    registry = ToolRegistry()
+
+    for tool in create_application_tools():
+        registry.register(tool)
+
+    # process.kill is reachable only through app.close, which resolves a
+    # friendly name server-side (see riya.ai.api).
+    for tool in create_process_tools():
+        if tool.name != "process.kill":
+            registry.register(tool)
+
+    for factory in (create_system_info_tools, create_network_tools, create_oscontrol_tools):
+        for tool in factory():
+            registry.register(tool)
+
+    if memory is not None:
+        for tool in memory_tools(memory):
+            registry.register(tool)
+
+    if connections is not None:
+        for tool in connections.tools():
+            registry.register(tool, replace=True)
+
+    for tool in extra:
+        registry.register(tool, replace=True)
+
+    return ToolService(api=ToolAPI(registry=registry, safety=SafetyPolicy()))

@@ -51,16 +51,58 @@ class ToolTurn:
         return message
 
 
+_JSON_TYPES = {str: "string", int: "integer", float: "number", bool: "boolean", list: "array", dict: "object"}
+
+
+def _schema_from_handler(handler) -> dict:
+    """Many built-in tools predate input schemas; read the handler's signature."""
+
+    import inspect
+
+    properties: dict = {}
+    required: list = []
+
+    try:
+        parameters = inspect.signature(handler).parameters.values()
+
+    except (TypeError, ValueError):
+        return {"type": "object", "properties": {}}
+
+    for param in parameters:
+        if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+            continue
+
+        annotation = param.annotation
+        kind = _JSON_TYPES.get(annotation)
+
+        if kind is None and isinstance(annotation, str):
+            kind = {"str": "string", "int": "integer", "float": "number", "bool": "boolean"}.get(
+                annotation.split("|")[0].strip()
+            )
+
+        properties[param.name] = {"type": kind or "string"}
+
+        if param.default is inspect.Parameter.empty:
+            required.append(param.name)
+
+    return {"type": "object", "properties": properties, "required": required}
+
+
 def tool_spec(tool) -> dict:
     """Turn a registry Tool into {name, description, parameters}."""
 
     schema = dict(tool.input_schema or {})
 
-    if "type" not in schema:
-        schema = {"type": "object", "properties": schema.get("properties", {})}
+    if not schema.get("properties"):
+        schema = _schema_from_handler(tool.handler)
 
-    return {
-        "name": tool.name,
-        "description": tool.description,
-        "parameters": schema,
-    }
+    schema.setdefault("type", "object")
+    schema.setdefault("properties", {})
+
+    description = tool.description
+    extra = getattr(tool.metadata, "input_description", "")
+
+    if extra and extra not in description and extra != "No arguments.":
+        description = f"{description} Input: {extra}"
+
+    return {"name": tool.name, "description": description, "parameters": schema}
