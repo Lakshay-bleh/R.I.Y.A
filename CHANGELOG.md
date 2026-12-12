@@ -1,3 +1,47 @@
+# v1.4.0 Say "Riya" and it opens
+
+Added
+- An always-on, fully offline wake word inside the daemon. A loudness gate keeps
+  the recogniser idle in silence (a Vosk keyword grammar with look-alike words, so
+  "Korea" or "area" are not mistaken for "Riya"); "Riya", "Hey Riya" and the
+  "Rhea" mishearing wake it. The microphone follows the system default through
+  PipeWire/PulseAudio/ALSA recorders on Linux and sounddevice on Windows and macOS,
+  is reopened after a device change or sleep, and `riya wake pause` closes it
+  completely. Audio is kept in memory for the length of one request and dropped;
+  nothing is ever written to disk. `riya wake status|pause|resume|sensitivity|test`.
+- The popup: a small rounded window at the bottom centre of the screen, always on top,
+  light or dark with the system theme, plain text: what it is hearing, the steps,
+  the answer, and Approve / Reject buttons for anything that needs a yes (or say
+  yes or no). A chime plays on wake; RIYA answers aloud (Piper). Follow-up requests
+  work for 8 seconds without saying "Riya" again; Esc or clicking elsewhere closes
+  it. You can always type, to ask or to correct what it heard. GTK 3 on Linux (through
+  XWayland so it can place itself and stay on top), Tk on Windows and macOS.
+- A hotkey (default Super+R) that opens the popup with a text box: `riya popup
+  --install-hotkey` registers it as a GNOME custom shortcut; on Windows and macOS
+  the daemon registers it itself.
+- Commands are recorded properly. Recording runs from the instant the wake word is
+  heard, with the last 1.5 seconds kept, so what you say in the same breath
+  ("Riya open YouTube and play lofi music") is never lost; it waits for you if you
+  pause after "Riya"; it ends after about 1.2 seconds of silence (WebRTC voice-activity
+  detection checked against the room's noise), never while you are still talking.
+- Recognition: faster-whisper base.en by default (`stt_model` setting), with the voice
+  filter on and a prompt of common commands. RIYA never acts on a guess: fewer than two
+  words, or low confidence, is answered with "Sorry, say that again?"; anything that
+  changes something is shown as "I heard: ..." for a moment first.
+- A fast path: volume, brightness, mute, battery, time and date, lock, screenshot,
+  Wi-Fi and Bluetooth on/off, media keys, opening websites and everyday apps,
+  YouTube and web searches, and the weather in any city run directly in well under a
+  second with no language model. Everything else goes to the agent, on the smallest
+  installed local model. New tool os.media_control.
+- ~/.riya/voice.log: one line per voice turn (confidence, which path ran, timings,
+  the transcript); never audio.
+- The phone app starts listening as soon as it is opened, once the browser has been
+  allowed the microphone. A browser tab cannot listen for "Riya" in the background;
+  always-on wake word on Android needs a native app, which is the next step.
+
+Changed
+- Version 1.4.0. webrtcvad-wheels joins the `voice` extra.
+
 # v1.3.1 RIYA stands on its own
 
 Changed

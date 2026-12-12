@@ -11,7 +11,7 @@ What the phone can and cannot do:
 - Dangerous actions still ask: a goal that needs approval shows Approve / Reject on the phone.
 - Voice: the clip is uploaded to your computer and understood there (faster-whisper or Vosk). Nothing goes to a cloud.
 - A self-signed certificate is why the first visit shows a warning. Chrome on Android still lets you use the microphone after you continue, but may decline to install the offline shell; Add to Home screen works either way. Over Tailscale (`riya phone --anywhere`) or a Cloudflare tunnel the certificate is a trusted one and the app installs fully.
-- A browser tab cannot listen for "Riya" in the background. Always-on wake word on Android needs a native app; that is the next step and is not built yet.
+- When you open the app it starts listening by itself (after you have allowed the microphone once for that address), and stops when you stop talking. A browser tab cannot listen for "Riya" in the background, so true always-on "Riya" on Android needs a native app. That is the next step and is not built yet.
 
 ## Running RIYA on the phone itself (Android, Termux)
 

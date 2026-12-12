@@ -6,6 +6,20 @@ Windows 10/11 first, plus Linux and macOS.
 
 Where this is going: [ROADMAP.md](ROADMAP.md).
 
+## Say "Riya" and it opens
+
+With the daemon running (`riya autostart on` starts it at login), RIYA listens for its name, entirely on this computer.
+
+- **Try it:** say "Riya", pause, then ask, or say it in one breath: "Riya, set the volume to 30", "Riya, open YouTube and play lofi music", "Riya, what's my battery", "Riya, what's the weather in Delhi". A chime plays, a small window appears at the bottom of the screen showing what it heard, the answer, and it speaks back. Say another request within about 8 seconds without "Riya". Esc, or clicking elsewhere, closes it.
+- **Type instead:** press **Super+R** (set it up once with `riya popup --install-hotkey`; change it with `--hotkey "<Control><Alt>r"`). The popup opens with a text box. You can type at any time to ask something or to correct what it heard.
+- **Quick things are instant.** Volume, brightness, mute, battery, time, lock, screenshot, Wi-Fi and Bluetooth, media keys, opening websites and everyday apps, searches, YouTube and weather answer straight away. Anything else goes to the AI agent (a small local model, so it stays quick).
+- **It never acts on a guess.** Short or uncertain speech gets "Sorry, say that again?". Anything that changes something is shown as "I heard: ..." for a moment before it runs; Esc or a typed correction stops it. Anything risky shows Approve and Reject buttons (or say yes or no).
+- **Privacy.** The wake word runs fully offline and nothing is saved: sound lives in memory for one request and is dropped. `riya wake pause` closes the microphone completely (`riya wake resume` reopens it). `riya wake status` shows what it is doing and `riya wake sensitivity 0.7` makes it quicker to wake (0 strict, 1 eager).
+- **Debugging a turn:** `~/.riya/voice.log` has one line per request (what it heard, how sure it was, which path ran, how long it took). Never audio.
+- **Set up once:** `riya setup voice` (downloads the small speech models) and `pip install "riya[voice]"`.
+
+Honest limits: the wake word is a small keyword spotter, so it can miss in a very noisy room or when you speak far from the microphone; raise the sensitivity if it does. On Linux the popup uses GTK 3 through XWayland (that is what lets it sit at the bottom and stay on top under Wayland); on Windows and macOS it uses Tk. On Android a browser tab cannot listen in the background, so "Riya" always-on there needs a native app, which is the next step; the phone app listens as soon as you open it.
+
 ## Use RIYA from your phone
 
 1. On the computer: `riya autostart on` (once), then `riya phone`. It shows a QR code, a web address and a 6-digit code.

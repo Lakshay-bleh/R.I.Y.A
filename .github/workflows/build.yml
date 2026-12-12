@@ -70,6 +70,25 @@ jobs:
           pip check
           python -c "import riya.cli, riya.core.registry; print('RIYA imports OK')"
 
+      # The wake-word tests run the real recogniser on recorded speech; fetch the small
+      # model (about 40 MB) so they run on every OS instead of being skipped.
+      - name: Fetch the wake-word model
+        shell: python
+        run: |
+          import os, urllib.request, zipfile, pathlib
+          target = pathlib.Path.home() / "vosk-model"
+          target.mkdir(exist_ok=True)
+          archive = target / "m.zip"
+          urllib.request.urlretrieve("https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip", archive)
+          zipfile.ZipFile(archive).extractall(target)
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"RIYA_VOSK_MODEL={target / 'vosk-model-small-en-us-0.15'}\n")
+        continue-on-error: true
+
+      - name: Install the speech recogniser
+        run: pip install vosk
+        continue-on-error: true
+
       - name: Run tests
         run: pytest tests -q
 
