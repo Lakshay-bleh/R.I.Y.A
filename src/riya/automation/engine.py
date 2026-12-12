@@ -88,11 +88,21 @@ class AutomationStore:
         return self.path or riya_home() / "automations.json"
 
     def all(self) -> dict:
-        try:
-            return json.loads(self._file().read_text(encoding="utf-8"))
+        for attempt in range(20):
+            try:
+                return json.loads(self._file().read_text(encoding="utf-8"))
 
-        except (OSError, ValueError):
-            return {}
+            except PermissionError:
+                # Windows refuses the read for a moment while save_all swaps the file in.
+                if attempt == 19:
+                    return {}
+
+                time.sleep(0.01)
+
+            except (OSError, ValueError):
+                return {}
+
+        return {}
 
     def save_all(self, data: dict) -> None:
         # Write then swap: a run saving its result must never let a webhook check read
