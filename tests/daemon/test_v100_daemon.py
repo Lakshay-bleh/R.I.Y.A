@@ -268,7 +268,9 @@ def test_scheduled_jobs_cannot_confirm_dangerous_actions(daemon):
     while time.time() < deadline and not seen:
         time.sleep(0.02)
 
-    assert seen == [False]
+    # Nobody can be asked, so the action is parked as a hold (a string id), not run.
+    assert len(seen) == 1 and isinstance(seen[0], str)
+    assert [h["tool"] for h in state.guard.holds("pending")] == ["os.power"]
 
 
 # -- autostart -----------------------------------------------------------------------

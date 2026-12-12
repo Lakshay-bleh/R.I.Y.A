@@ -124,6 +124,14 @@ help_data = {
         "example": "skill save tidy-downloads",
     },
 
+    "secrets": {"description": "Manage keys in the vault (never shown).", "usage": "secrets list | set <name> | rotate <name> | remove <name>", "example": "secrets list"},
+    "approvals": {"description": "Actions waiting for your yes, from the daemon, automations, MCP clients and other devices.", "usage": "approvals [list] | approve <id|all> | deny <id|all>", "example": "approvals"},
+    "changes": {"description": "Everything connectors changed, with undo where the service allows it.", "usage": "changes [list] | undo <id>", "example": "changes"},
+    "auto": {"description": "Automations: run a goal or tool chain on a schedule, file change, webhook, new item or site outage.", "usage": "auto add <name> --trigger <t> --goal <g> | list | run <name> | remove <name> | log", "example": "auto add tidy --trigger every:60 --goal clean my downloads"},
+    "devices": {"description": "Pair RIYA devices and run goals or tools on each other; list phones.", "usage": "devices list | code | add <host> --port N --code C | scan | run <name> <goal> | tool <name> <tool> | phone", "example": "devices list"},
+    "mcp": {"description": "Serve RIYA's tools to Claude Desktop/Code or any MCP client.", "usage": "mcp serve [--http [--port N]]", "example": "mcp serve"},
+    "ui": {"description": "Open the local web UI (connections, approvals, changes, automations, devices, chat).", "usage": "ui [--no-open]", "example": "ui"},
+
     "audit": {
         "description": "Show the most recent actions the agent took.",
         "usage": "audit [count]",

@@ -30,6 +30,14 @@ wake-word detection uses speech recognition on each phrase rather than a
 dedicated keyword engine, and the Windows backends were written to the
 documented APIs and covered by mocked tests; they need more time on real PCs.
 
+v1.1 made RIYA fully local (no cloud needed). v1.2 adds the connector layer: an MCP
+catalogue, 200+ provider specs with full CRUD, OpenAPI import, a vault, approvals
+with undo, automations, device pairing, RIYA as an MCP server and a local web UI.
+Not done: OAuth login (key/token only for now), AWS request signing (use the aws CLI
+or boto3), Tuya/OVH style signed APIs, device traffic is signed but not encrypted
+(keep it on a trusted LAN or a VPN), and most provider specs are unverified against
+the live API beyond a mocked CRUD round trip.
+
 ## Where we were at v0.4.1
 
 About 11,000 lines of Python, 71 tests, Windows/Linux/macOS binaries.

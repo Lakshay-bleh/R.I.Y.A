@@ -1,0 +1,160 @@
+"""Source control, CI/CD, hosting and developer platforms."""
+
+from riya.connectors.dsl import A, P, R, basic, bearer, cursor, header, link, noauth, offset, page, query
+
+GH = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+
+PROVIDERS = [
+    P("github", "GitHub", "source control", "https://api.github.com",
+      bearer("Bearer ", help="github.com/settings/tokens (a fine-grained or classic token)", optional=True),
+      headers=GH, test="/rate_limit", verified=True, res=[
+        R("repos", "/user/repos", item="/repos/{owner}/{repo}", fields="name* description private:bool homepage",
+          create_path="/user/repos", paging=link()),
+        R("org_repos", "/orgs/{org}/repos", item="/repos/{owner}/{repo}", ops="lc", fields="name* description private:bool", paging=link()),
+        R("issues", "/repos/{owner}/{repo}/issues", item="/repos/{owner}/{repo}/issues/{number}", ops="lgcu",
+          fields="title* body state labels:list assignees:list", filters="state labels assignee since", paging=link()),
+        R("pulls", "/repos/{owner}/{repo}/pulls", item="/repos/{owner}/{repo}/pulls/{number}", ops="lgcu",
+          fields="title* head* base* body state", filters="state head base", paging=link()),
+        R("comments", "/repos/{owner}/{repo}/issues/{number}/comments", item="/repos/{owner}/{repo}/issues/comments/{id}", ops="lcud",
+          fields="body*", paging=link()),
+        R("branches", "/repos/{owner}/{repo}/branches", item="/repos/{owner}/{repo}/branches/{branch}", ops="lg", paging=link()),
+        R("releases", "/repos/{owner}/{repo}/releases", item="/repos/{owner}/{repo}/releases/{id}",
+          fields="tag_name* name body draft:bool prerelease:bool", paging=link()),
+        R("hooks", "/repos/{owner}/{repo}/hooks", item="/repos/{owner}/{repo}/hooks/{id}", fields="config:obj events:list active:bool", paging=link()),
+        R("workflow_runs", "/repos/{owner}/{repo}/actions/runs", item="/repos/{owner}/{repo}/actions/runs/{id}", ops="lg", items="workflow_runs", paging=link()),
+        A("search_repos", "GET", "/search/repositories", filters="q*", items="items", desc="Search repositories"),
+        A("search_issues", "GET", "/search/issues", filters="q*", items="items", desc="Search issues and pull requests"),
+        A("user", "GET", "/user", desc="The authenticated user"),
+        A("get_user", "GET", "/users/{username}", desc="A public user profile"),
+        A("get_file", "GET", "/repos/{owner}/{repo}/contents/{path}", desc="Read a file or directory"),
+        A("star_repo", "PUT", "/user/starred/{owner}/{repo}", desc="Star a repository"),
+        A("dispatch_workflow", "POST", "/repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches", fields="ref*:str inputs:obj"),
+      ]),
+    P("gitlab", "GitLab", "source control", "https://{host}/api/v4", header("PRIVATE-TOKEN", help="gitlab.com/-/user_settings/personal_access_tokens"),
+      test="/version", note="Set host=gitlab.com (or your self-hosted domain).", res=[
+        R("projects", "/projects", item="/projects/{id}", fields="name* description visibility path", filters="membership search owned:bool", paging=page("page", "per_page")),
+        R("issues", "/projects/{project}/issues", item="/projects/{project}/issues/{iid}", ops="lgcud", fields="title* description labels state_event", paging=page()),
+        R("merge_requests", "/projects/{project}/merge_requests", item="/projects/{project}/merge_requests/{iid}", ops="lgcu",
+          fields="source_branch* target_branch* title* description state_event", filters="state", paging=page()),
+        R("pipelines", "/projects/{project}/pipelines", item="/projects/{project}/pipelines/{id}", ops="lgc", fields="ref*", paging=page()),
+        R("branches", "/projects/{project}/repository/branches", item="/projects/{project}/repository/branches/{branch}", ops="lgcd", fields="branch* ref*", paging=page()),
+        R("groups", "/groups", item="/groups/{id}", ops="lg", paging=page()),
+      ]),
+    P("bitbucket", "Bitbucket", "source control", "https://api.bitbucket.org/2.0", basic("username:app_password from bitbucket.org/account/settings/app-passwords"),
+      test="/user", res=[
+        R("repos", "/repositories/{workspace}", item="/repositories/{workspace}/{repo}", ops="lgd", items="values", paging=page("page", "pagelen")),
+        R("pullrequests", "/repositories/{workspace}/{repo}/pullrequests", item="/repositories/{workspace}/{repo}/pullrequests/{id}", ops="lgcu",
+          items="values", fields="title* description source:obj destination:obj", paging=page("page", "pagelen")),
+        R("issues", "/repositories/{workspace}/{repo}/issues", item="/repositories/{workspace}/{repo}/issues/{id}", ops="lgcud", items="values", fields="title* content:obj priority", paging=page("page", "pagelen")),
+        R("pipelines", "/repositories/{workspace}/{repo}/pipelines/", item="/repositories/{workspace}/{repo}/pipelines/{uuid}", ops="lgc", items="values", fields="target:obj"),
+      ]),
+    P("vercel", "Vercel", "hosting", "https://api.vercel.com", bearer(help="vercel.com/account/tokens"), test="/v2/user", res=[
+        R("projects", "/v9/projects", item="/v9/projects/{id}", items="projects", fields="name* framework", update="PATCH"),
+        R("deployments", "/v6/deployments", item="/v13/deployments/{id}", ops="lgd", items="deployments"),
+        R("domains", "/v5/domains", item="/v5/domains/{domain}", ops="lgd", items="domains"),
+        R("env", "/v10/projects/{project}/env", item="/v9/projects/{project}/env/{id}", items="envs", fields="key* value* type* target:list", update="PATCH"),
+      ]),
+    P("netlify", "Netlify", "hosting", "https://api.netlify.com/api/v1", bearer(help="app.netlify.com/user/applications"), test="/user", res=[
+        R("sites", "/sites", item="/sites/{id}", fields="name custom_domain", update="PATCH", paging=page("page", "per_page")),
+        R("deploys", "/sites/{site_id}/deploys", item="/deploys/{id}", ops="lg", paging=page("page", "per_page")),
+        A("rollback", "POST", "/sites/{site_id}/deploys/{deploy_id}/restore", desc="Restore a previous deploy"),
+        R("env", "/accounts/{account_id}/env", item="/accounts/{account_id}/env/{key}", fields="key* values:list"),
+      ]),
+    P("cloudflare", "Cloudflare", "cloud", "https://api.cloudflare.com/client/v4", bearer(help="dash.cloudflare.com/profile/api-tokens"),
+      test="/user/tokens/verify", res=[
+        R("zones", "/zones", item="/zones/{id}", items="result", ops="lgcd", fields="name* account:obj"),
+        R("dns_records", "/zones/{zone_id}/dns_records", item="/zones/{zone_id}/dns_records/{id}", items="result", update="PATCH",
+          fields="type* name* content* ttl:int proxied:bool"),
+        R("workers", "/accounts/{account_id}/workers/scripts", item="/accounts/{account_id}/workers/scripts/{name}", ops="lgd", items="result"),
+        R("pages", "/accounts/{account_id}/pages/projects", item="/accounts/{account_id}/pages/projects/{name}", ops="lgd", items="result"),
+        A("purge_cache", "POST", "/zones/{zone_id}/purge_cache", fields="purge_everything:bool files:list"),
+      ]),
+    P("digitalocean", "DigitalOcean", "cloud", "https://api.digitalocean.com/v2", bearer(help="cloud.digitalocean.com/account/api/tokens"), test="/account", res=[
+        R("droplets", "/droplets", item="/droplets/{id}", items="droplets", ops="lgcd", fields="name* region* size* image*", paging=page("page", "per_page")),
+        R("domains", "/domains", item="/domains/{name}", items="domains", ops="lgcd", fields="name*"),
+        R("databases", "/databases", item="/databases/{id}", items="databases", ops="lgd"),
+        R("apps", "/apps", item="/apps/{id}", items="apps", ops="lgd"),
+        R("volumes", "/volumes", item="/volumes/{id}", items="volumes", ops="lgcd", fields="name* size_gigabytes:int* region*"),
+      ]),
+    P("render", "Render", "hosting", "https://api.render.com/v1", bearer(help="dashboard.render.com/u/settings#api-keys"), test="/owners", res=[
+        R("services", "/services", item="/services/{id}", ops="lgd", update="PATCH", paging=cursor("cursor", "0.cursor")),
+        A("deploy", "POST", "/services/{service_id}/deploys", fields="clearCache"),
+        R("deploys", "/services/{service_id}/deploys", item="/services/{service_id}/deploys/{id}", ops="lg"),
+        R("env_vars", "/services/{service_id}/env-vars", item="/services/{service_id}/env-vars/{key}", ops="lgud", update="PUT", fields="value*"),
+      ]),
+    P("railway", "Railway", "hosting", "https://backboard.railway.com/graphql/v2", bearer(help="railway.com/account/tokens"),
+      note="GraphQL API: use railway.request with a query body.", res=[]),
+    P("fly-io", "Fly.io", "hosting", "https://api.machines.dev/v1", bearer(help="fly tokens create"), res=[
+        R("apps", "/apps", item="/apps/{name}", ops="lgcd", fields="app_name* org_slug*"),
+        R("machines", "/apps/{app}/machines", item="/apps/{app}/machines/{id}", ops="lgcud", update="POST", fields="name region config:obj*"),
+      ]),
+    P("heroku", "Heroku", "hosting", "https://api.heroku.com", bearer(help="dashboard.heroku.com/account/applications"), headers={"Accept": "application/vnd.heroku+json; version=3"},
+      test="/account", res=[
+        R("apps", "/apps", item="/apps/{id}", fields="name region stack", update="PATCH"),
+        R("dynos", "/apps/{app}/dynos", item="/apps/{app}/dynos/{id}", ops="lgc", fields="command*"),
+        R("config_vars", "/apps/{app}/config-vars", item="/apps/{app}/config-vars", ops="lu"),
+        R("addons", "/apps/{app}/addons", item="/apps/{app}/addons/{id}", ops="lgcd", fields="plan*"),
+        R("releases", "/apps/{app}/releases", item="/apps/{app}/releases/{id}", ops="lg"),
+      ]),
+    P("circleci", "CircleCI", "ci", "https://circleci.com/api/v2", header("Circle-Token", help="app.circleci.com/settings/user/tokens"), test="/me", res=[
+        R("pipelines", "/project/{project_slug}/pipeline", item="/pipeline/{id}", ops="lgc", items="items", fields="branch tag"),
+        R("workflows", "/pipeline/{pipeline_id}/workflow", item="/workflow/{id}", ops="lg", items="items"),
+        A("cancel_workflow", "POST", "/workflow/{id}/cancel"),
+        A("rerun_workflow", "POST", "/workflow/{id}/rerun"),
+      ]),
+    P("buildkite", "Buildkite", "ci", "https://api.buildkite.com/v2", bearer(help="buildkite.com/user/api-access-tokens"), test="/user", res=[
+        R("pipelines", "/organizations/{org}/pipelines", item="/organizations/{org}/pipelines/{slug}", fields="name* repository* configuration*", update="PATCH"),
+        R("builds", "/organizations/{org}/pipelines/{pipeline}/builds", item="/organizations/{org}/pipelines/{pipeline}/builds/{number}", ops="lgc", fields="commit* branch* message"),
+      ]),
+    P("jenkins", "Jenkins", "ci", "{url}", basic("user:api_token"), test="/api/json", note="Set url=https://your-jenkins.", res=[
+        A("jobs", "GET", "/api/json", filters="tree", desc="List jobs"),
+        A("build", "POST", "/job/{name}/build", desc="Trigger a build"),
+        A("job_info", "GET", "/job/{name}/api/json", desc="Job details"),
+        A("last_build", "GET", "/job/{name}/lastBuild/api/json", desc="Latest build"),
+      ]),
+    P("docker-hub", "Docker Hub", "registry", "https://hub.docker.com/v2", bearer("JWT ", help="POST /users/login to get a token"), res=[
+        A("repos", "GET", "/namespaces/{namespace}/repositories", items="results", desc="List repositories", paging=page("page", "page_size")),
+        A("tags", "GET", "/namespaces/{namespace}/repositories/{repo}/tags", items="results", desc="List tags", paging=page("page", "page_size")),
+      ]),
+    P("terraform", "Terraform Cloud", "infrastructure", "https://app.terraform.io/api/v2", bearer(help="app.terraform.io/app/settings/tokens"),
+      headers={"Content-Type": "application/vnd.api+json"}, test="/account/details", res=[
+        A("organizations", "GET", "/organizations", items="data"),
+        A("workspaces", "GET", "/organizations/{org}/workspaces", items="data"),
+        A("runs", "GET", "/workspaces/{workspace_id}/runs", items="data"),
+        A("create_run", "POST", "/runs", fields="data*:obj"),
+      ]),
+    P("pulumi", "Pulumi", "infrastructure", "https://api.pulumi.com", bearer("token ", help="app.pulumi.com/account/tokens"), test="/api/user", res=[
+        A("stacks", "GET", "/api/user/stacks", items="stacks"),
+        A("stack_updates", "GET", "/api/stacks/{org}/{project}/{stack}/updates", items="updates"),
+      ]),
+    P("sonarcloud", "SonarCloud", "quality", "https://sonarcloud.io/api", bearer(help="sonarcloud.io/account/security"), res=[
+        A("projects", "GET", "/projects/search", filters="organization*", items="components"),
+        A("issues", "GET", "/issues/search", filters="componentKeys severities statuses", items="issues"),
+        A("measures", "GET", "/measures/component", filters="component* metricKeys*"),
+      ]),
+    P("snyk", "Snyk", "security", "https://api.snyk.io/rest", header("Authorization", "token ", help="app.snyk.io/account"), test="/self?version=2024-10-15",
+      res=[A("orgs", "GET", "/orgs", filters="version*", items="data"), A("projects", "GET", "/orgs/{org_id}/projects", filters="version*", items="data")]),
+    P("npm", "npm registry", "registry", "https://registry.npmjs.org", noauth(), test="/express", verified=True, res=[
+        A("package", "GET", "/{name}", desc="Package metadata"),
+        A("search", "GET", "/-/v1/search", filters="text* size:int", items="objects", desc="Search packages"),
+    ]),
+    P("pypi", "PyPI", "registry", "https://pypi.org", noauth(), test="/pypi/requests/json", verified=True, res=[
+        A("package", "GET", "/pypi/{name}/json", desc="Package metadata and releases"),
+    ]),
+    P("crates", "crates.io", "registry", "https://crates.io/api/v1", noauth(), headers={"User-Agent": "riya-connector"}, test="/crates/serde", res=[
+        A("crate", "GET", "/crates/{name}", desc="Crate metadata"), A("search", "GET", "/crates", filters="q*", items="crates"),
+    ]),
+    P("hugging-face", "Hugging Face", "ai", "https://huggingface.co/api", bearer(help="huggingface.co/settings/tokens", optional=True), test="/models?limit=1", res=[
+        A("models", "GET", "/models", filters="search limit:int author", desc="Search models"),
+        A("datasets", "GET", "/datasets", filters="search limit:int author", desc="Search datasets"),
+        A("spaces", "GET", "/spaces", filters="search limit:int author", desc="Search spaces"),
+        A("whoami", "GET", "/whoami-v2"),
+    ]),
+    P("replicate", "Replicate", "ai", "https://api.replicate.com/v1", bearer("Bearer "), test="/account", res=[
+        A("models", "GET", "/models", items="results"), A("predictions", "GET", "/predictions", items="results"),
+        A("create_prediction", "POST", "/predictions", fields="version* input*:obj"),
+    ]),
+    P("postman", "Postman", "dev tools", "https://api.getpostman.com", header("X-API-Key", help="postman.co/settings/me/api-keys"), test="/me", res=[
+        A("collections", "GET", "/collections", items="collections"), A("environments", "GET", "/environments", items="environments"),
+    ]),
+]

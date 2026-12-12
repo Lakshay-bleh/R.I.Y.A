@@ -1,3 +1,67 @@
+# v1.2.0 Connect everything: MCP catalogue, 200+ service connectors, vault, approvals, automations, devices
+
+Added
+- MCP catalogue: 69 well-known MCP servers (filesystem, git, GitHub, GitLab,
+  fetch, memory, Playwright, Puppeteer, SQLite, Postgres, MySQL, MongoDB, Redis,
+  Slack, Discord, Telegram, Gmail, Google Drive/Calendar/Sheets, Notion, Linear,
+  Jira/Confluence, Sentry, Stripe, Cloudflare, AWS, Azure, GCP, Kubernetes,
+  Docker, Vercel, Netlify, Supabase, Firebase, Figma, Obsidian, Home Assistant,
+  Spotify, Brave/DuckDuckGo search, Zapier, n8n, Escanor and more), each with
+  its npx/uvx/docker command, keys and arguments. `riya connect mcp catalog
+  [search]`, `riya connect mcp install <name>` (asks for keys, stores them in
+  the vault, starts the server, lists its tools), `riya connect mcp
+  status|restart`. Installed servers start with the daemon, are pinged every 30
+  seconds and restarted when they die. Their tools join the agent's shortlist.
+- Provider connectors "the Escanor way": a declarative spec (base URL, auth
+  style, resources with list/get/create/update/delete, pagination, rate limit)
+  and one engine that turns every spec into tools with full CRUD. 213 specs
+  (208 with tools, 1,138 operations) across source control, CI/CD, hosting,
+  cloud, databases, identity, payments, commerce, chat, email, docs, project
+  management, CRM, support, on-call, observability, analytics, feature flags,
+  AI APIs, search, smart home, media, social, finance and public sandbox APIs.
+  `riya connect providers [search]`, `riya connect add <provider> --token ...
+  [--set subdomain=acme] [--as name]`, `riya connect test <name>` (a real read).
+  Your own specs: JSON/YAML in ~/.riya/providers/.
+- `riya connect openapi <url-or-file>` imports any OpenAPI 3 (or YAML) document
+  as a provider; tested against the live Swagger Petstore.
+- Secrets vault: OS keyring first, else an encrypted file (Fernet; key in the
+  keyring, or derived from RIYA_VAULT_PASSPHRASE with scrypt, or a 0600 key
+  file). `riya secrets list|set|rotate|remove` never prints a value. Values are
+  scrubbed from the audit log, change history, holds and errors. Each connector
+  only reaches its own entries. cryptography joins requirements.txt.
+- Guardian approvals: every connector write is classed read/write/destructive,
+  previewed as old -> new where the API lets RIYA read the current state,
+  recorded in `riya changes` (with the old values) and undoable: updates are
+  put back, creations deleted, deletions recreated. Where nobody can be asked
+  (daemon, automations, MCP clients, other devices) a dangerous call becomes a
+  hold instead of being refused or run: `riya approvals [approve|deny <id|all>]`,
+  by voice ("approve"), or in the web UI.
+- Automations: `riya auto add NAME --trigger every:N | cron:... | file:PATH[::glob]
+  | webhook | poll:TOOL[@key] | site:URL` with a goal or a fixed tool chain
+  ({event.x} templating), `list|run|remove|log`. Results are logged, notified
+  and optionally spoken. Webhooks are `POST /hook/<name>?token=...` on the daemon.
+- Devices: RIYA instances pair with a one-time code, then run goals or tools on
+  each other (`riya devices code|add|list|scan|run|tool|info|phone`). Requests
+  are HMAC-SHA256 signed with replay and clock-skew checks; anything dangerous a
+  peer asks for becomes a hold on the receiving device. `riya daemon --lan`
+  listens beyond this machine and answers discovery. Phone bridge through KDE
+  Connect and ADB (ping, share, SMS, battery, screenshot, tap, type, open app).
+- `riya mcp serve` (stdio, or `--http [--port N]` with a bearer token) exposes
+  every RIYA tool plus `riya_do` to Claude Desktop/Code or any MCP client.
+  Dangerous tools are held for approval on this computer, never run silently.
+- Local web UI, served by the daemon on 127.0.0.1 (`riya ui`): Connections
+  (catalogue, connect with a key, test, tools), Approvals, Changes with undo,
+  Automations, Devices and Chat. Calm, text first; login by one-time token link
+  to a SameSite=Strict cookie, and state-changing requests need our own header.
+- docs/Connectors.md is generated from the catalogues and checked by a test.
+
+Changed
+- Version bumped to 1.2.0. Non-interactive confirm callbacks may return a hold
+  id; the agent loop tells the model "held for approval".
+- Fixed: the connector DSL treated `name*:type` as a parameter literally named
+  `name*`; a provider operation called `get` clashed with the raw-GET tool (now
+  `raw_get`/`raw_request`).
+
 # v1.1.0 Local first: RIYA is fully capable with no cloud and no API key
 
 Added

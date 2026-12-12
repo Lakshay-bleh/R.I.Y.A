@@ -128,6 +128,7 @@ class AgentLoop:
         # from the local model on whether the goal was really met.
         self.judge = judge
         self._current: tuple[str, dict] = ("", {})
+        self._held: str | None = None
 
     # -- safety ----------------------------------------------------------
 
@@ -142,7 +143,16 @@ class AgentLoop:
         if self.confirm is None:
             return False
 
-        approved = bool(self.confirm(tool, arguments))
+        answer = self.confirm(tool, arguments)
+
+        # A confirm callback that cannot ask anyone returns a hold id instead.
+        if isinstance(answer, str):
+            self._held = answer
+            self.audit.record("held", tool=name, arguments=arguments, hold=answer)
+
+            return False
+
+        approved = bool(answer)
         self.audit.record("confirmed" if approved else "declined", tool=name, arguments=arguments)
 
         return approved
@@ -345,6 +355,13 @@ class AgentLoop:
 
         if outcome.success:
             return self._finish_call(call, arguments, True, to_text(outcome.value), changing)
+
+        if self._held:
+            held, self._held = self._held, None
+
+            return self._finish_call(call, arguments, False,
+                                     f"HELD for approval (id {held}). It will run only after the user approves it "
+                                     f"(riya approvals approve {held}). Tell the user it is waiting.", False)
 
         return self._finish_call(call, arguments, False, to_text(outcome.error), False)
 

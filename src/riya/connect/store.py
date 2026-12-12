@@ -8,7 +8,7 @@ import re
 from riya.connect.secrets import delete_secret, get_secret, set_secret
 from riya.paths import riya_home
 
-KINDS = ("mcp", "http", "homeassistant", "mqtt", "serial")
+KINDS = ("mcp", "http", "homeassistant", "mqtt", "serial", "provider", "openapi")
 NAME = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
 

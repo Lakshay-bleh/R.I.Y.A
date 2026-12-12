@@ -123,6 +123,9 @@ class StdioTransport:
     def _why(self) -> str:
         return f": {self._stderr[-1]}" if self._stderr else ""
 
+    def alive(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None
+
     def close(self) -> None:
         proc = self._proc
 
@@ -278,6 +281,9 @@ class McpClient:
         self.initialized = True
 
         return result
+
+    def ping(self) -> None:
+        self._rpc("ping", None, 10)
 
     def list_tools(self) -> list[dict]:
         tools: list[dict] = []

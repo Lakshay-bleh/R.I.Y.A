@@ -14,7 +14,8 @@ import sys
 from riya import __version__
 
 SUBCOMMANDS = {"do", "voice", "speak", "connect", "daemon", "autostart", "schedule", "brain", "audit",
-               "setup", "models", "index", "ask", "skill"}
+               "setup", "models", "index", "ask", "skill", "secrets", "approvals", "changes", "auto", "devices",
+               "mcp", "ui"}
 
 
 def _init_config() -> None:
@@ -30,6 +31,13 @@ def _init_config() -> None:
 def cli_confirm(tool, arguments) -> bool:
     shown = ", ".join(f"{k}={v!r}" for k, v in arguments.items())
     label = f"{tool.name}({shown})" if arguments else tool.name
+    preview = getattr(tool, "preview", None)
+
+    if preview:
+        try:
+            print("\n  " + preview(arguments).replace("\n", "\n  "))
+        except Exception:
+            pass
 
     try:
         answer = input(f"  ? Allow {label}? [y/N] ")
@@ -358,6 +366,16 @@ def cmd_connect(args: list[str]) -> int:
 
         return 0 if ok else 1
 
+    from riya import cli_more
+
+    extra = cli_more.connect_extra(action, rest)
+
+    if extra is not None:
+        return extra
+
+    if action == "mcp" and rest and rest[0] in ("catalog", "install", "status", "restart"):
+        return cli_more.mcp_cmd(rest)
+
     if action in KINDS and rest and rest[0] == "add":
         return _connect_add(store, action, rest[1:], split_command)
 
@@ -447,6 +465,8 @@ def _connect_add(store, kind: str, args: list[str], split_command) -> int:
 
 
 def cmd_daemon(args: list[str]) -> int:
+    lan = "--lan" in args
+    args = [a for a in args if a != "--lan"]
     from riya.daemon.client import DaemonClient, DaemonError
 
     action = args[0] if args else "run"
@@ -486,10 +506,14 @@ def cmd_daemon(args: list[str]) -> int:
 
     _init_config()
 
-    def runner(goal, confirm, autonomous, on_event):
-        return run_agent(goal, confirm, autonomous, on_event=on_event)
+    from riya.connect.manager import ConnectionManager
 
-    serve(runner)
+    manager = ConnectionManager()
+
+    def runner(goal, confirm, autonomous, on_event):
+        return run_agent(goal, confirm, autonomous, on_event=on_event, connections=manager)
+
+    serve(runner, lan=lan, manager=manager)
 
     return 0
 
@@ -818,7 +842,23 @@ def cmd_skill(args: list[str]) -> int:
     return 2
 
 
+def _more(name):
+    def handler(args):
+        from riya import cli_more
+
+        return getattr(cli_more, name)(args)
+
+    return handler
+
+
 HANDLERS = {
+    "secrets": _more("cmd_secrets"),
+    "approvals": _more("cmd_approvals"),
+    "changes": _more("cmd_changes"),
+    "auto": _more("cmd_auto"),
+    "devices": _more("cmd_devices"),
+    "mcp": _more("cmd_mcp"),
+    "ui": _more("cmd_ui"),
     "setup": cmd_setup,
     "models": cmd_models,
     "index": cmd_index,
