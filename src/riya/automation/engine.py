@@ -28,7 +28,7 @@ from datetime import datetime
 
 from riya.connect.secrets import scrub
 from riya.daemon.scheduler import cron_matches
-from riya.paths import riya_home
+from riya.paths import riya_home, write_text_atomic
 
 TRIGGERS = ("every", "cron", "file", "webhook", "poll", "site")
 NAME = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
@@ -95,7 +95,7 @@ class AutomationStore:
             return {}
 
     def save_all(self, data: dict) -> None:
-        self._file().write_text(json.dumps(data, indent=2), encoding="utf-8")
+        write_text_atomic(self._file(), json.dumps(data, indent=2))
 
     def add(self, name: str, trigger: dict, goal: str = "", chain: list | None = None, autonomous: bool = False,
             speak: bool = False, arguments: dict | None = None) -> dict:

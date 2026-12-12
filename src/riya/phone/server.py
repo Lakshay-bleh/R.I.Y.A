@@ -283,6 +283,14 @@ class PhoneServer(ThreadingHTTPServer):
             self.socket = context.wrap_socket(self.socket, server_side=True)
             self.https = True
 
+    def server_bind(self) -> None:
+        # The stock HTTPServer does a reverse-DNS lookup of the bind address, which can
+        # stall for many seconds on machines with slow DNS (seen on macOS).
+        import socketserver
+
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[0], self.server_address[1]
+
     @property
     def port(self) -> int:
         return self.server_address[1]

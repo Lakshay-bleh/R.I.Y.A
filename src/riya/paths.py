@@ -15,3 +15,14 @@ def riya_home() -> Path:
     path.mkdir(parents=True, exist_ok=True)
 
     return path
+
+
+def write_text_atomic(path, text: str) -> None:
+    """Write a file so a reader never sees half of it (replace a temp file in place)."""
+
+    import os
+
+    path = Path(path)
+    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
