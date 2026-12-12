@@ -15,7 +15,7 @@ from riya import __version__
 
 SUBCOMMANDS = {"do", "voice", "speak", "connect", "daemon", "autostart", "schedule", "brain", "audit",
                "setup", "models", "index", "ask", "skill", "secrets", "approvals", "changes", "auto", "devices",
-               "mcp", "ui", "phone"}
+               "mcp", "ui", "phone", "wake", "popup"}
 
 
 def _init_config() -> None:
@@ -888,6 +888,8 @@ HANDLERS = {
     "mcp": _more("cmd_mcp"),
     "ui": _more("cmd_ui"),
     "phone": _more("cmd_phone"),
+    "wake": _more("cmd_wake"),
+    "popup": _more("cmd_popup"),
     "setup": cmd_setup,
     "models": cmd_models,
     "index": cmd_index,

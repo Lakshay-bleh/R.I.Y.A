@@ -164,6 +164,40 @@ def handle(state, method: str, parts: list[str], body: dict, query: dict):
         if len(route) == 3 and route[:2] == ["phone", "phones"] and method == "DELETE":
             return 200, {"revoked": state.phone.store.revoke(route[2])}
 
+        # --------------------------------------------------- wake word + popup
+        assistant = getattr(state, "assistant", None)
+
+        if route[:1] in (["wake"], ["popup"]):
+            if assistant is None:
+                return 503, {"error": "The wake word and popup are not running in this daemon."}
+
+            if method == "GET" and route == ["wake"]:
+                return 200, assistant.status()
+
+            if method == "POST" and route == ["wake", "pause"]:
+                assistant.wake.pause()
+
+                return 200, assistant.status()
+
+            if method == "POST" and route == ["wake", "resume"]:
+                assistant.wake.resume()
+
+                return 200, assistant.status()
+
+            if method == "POST" and route == ["wake", "sensitivity"]:
+                assistant.wake.set_sensitivity(float(body["value"]))
+
+                return 200, assistant.status()
+
+            if method == "GET" and route == ["popup", "state"]:
+                return 200, assistant.session.snapshot()
+
+            if method == "POST" and route == ["popup", "action"]:
+                return 200, {"ok": assistant.session.act(str(body.get("action", "")), str(body.get("text", "")))}
+
+            if method == "POST" and route == ["popup", "open"]:
+                return 200, {"opened": assistant.open_popup(str(body.get("mode", "type")))}
+
         # ------------------------------------------------------------ devices
         if method == "GET" and route == ["devices"]:
             return 200, {"me": state.devices.identity(), "peers": state.devices.peers(), "device_port": state.device_port}

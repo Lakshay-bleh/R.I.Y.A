@@ -113,6 +113,7 @@ class DaemonState:
         from riya.phone.service import PhoneService
 
         self.phone = PhoneService(self)
+        self.assistant = None  # the wake word + popup; created by serve() so tests never open a microphone
         self.autos = AutomationEngine(self._auto_goal, self._auto_tool, notify=notify or self._auto_notify)
         self.agent_runner = agent_runner
         self.jobs: dict[str, Job] = {}
@@ -476,6 +477,16 @@ def serve(agent_runner, announce=print, lan: bool = False, manager=None, supervi
     state.scheduler.start()
     state.autos.start()
     state.phone.autostart()
+
+    try:
+        from riya.wake.assistant import Assistant
+
+        state.assistant = Assistant(state)
+        state.assistant.start()
+
+    except Exception as error:
+        announce(f"Wake word unavailable: {error}")
+
     supervisor = McpSupervisor(state.manager)
 
     if supervise:
@@ -497,6 +508,10 @@ def serve(agent_runner, announce=print, lan: bool = False, manager=None, supervi
         state.autos.stop()
         supervisor.stop()
         state.phone.close_tunnel()
+
+        if state.assistant is not None:
+            state.assistant.stop()
+
         state.manager.close()
         server.shutdown()
         devices.shutdown()
