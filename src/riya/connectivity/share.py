@@ -263,7 +263,7 @@ class Sharing(Backend):
 
                 out = self.run(["gio", "mount", url] + (["--anonymous"] if not user else []), 30, input=(f"{user}\n\n{pw or ''}\n" if user else None))
 
-                return {"mounted": url, "message": f"Mounted {url}. Find it in your file manager under Network, or in /run/user/{os.getuid()}/gvfs.", "detail": out.strip()}
+                return {"mounted": url, "message": f"Mounted {url}. Find it in your file manager under Network, or in /run/user/{getattr(os, "getuid", lambda: 1000)()}/gvfs.", "detail": out.strip()}
 
             if self.system == "windows":
                 self.run(["net", "use", url.replace("smb:", "").replace("/", "\\")], 30)

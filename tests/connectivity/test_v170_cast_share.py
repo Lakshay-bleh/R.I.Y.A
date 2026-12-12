@@ -200,7 +200,7 @@ def test_receive_pulls_the_newest_file(fake, tmp_path):
     s = sharing(fake, {"adb devices": "List of devices attached\nR58M\tdevice\n", "adb -s R58M shell ls -t": "new.jpg\nold.jpg\n", "adb -s R58M pull": ""}, tmp_path, which=lambda t: None if t == "kdeconnect-cli" else "/x/" + t)
     r = s.receive()
 
-    assert r["path"].endswith("from-phone/new.jpg") and s.run.ran("adb -s R58M pull /sdcard/Download/new.jpg")
+    assert r["path"].replace("\\", "/").endswith("from-phone/new.jpg") and s.run.ran("adb -s R58M pull /sdcard/Download/new.jpg")
 
 
 def test_no_phone_anywhere_explains_the_options(fake, tmp_path):
