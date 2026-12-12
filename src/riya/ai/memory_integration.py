@@ -24,8 +24,11 @@ class MemoryIntegration:
         )
 
     def recall(self, query: str, limit: int = 5) -> List[str]:
-        memories = self.manager.similar(query, limit=limit)
-        return [memory.value for memory in memories]
+        memories = self.manager.similar(query, limit=limit * 3)
+        # A run that did not finish teaches nothing, and its words misled the next run into repeating it.
+        useful = [m for m in memories if not ("outcome" in (m.tags or []) and "did not finish" in str(m.value))]
+
+        return [memory.value for memory in useful[:limit]]
 
     def clear(self) -> bool:
         return self.manager.clear()

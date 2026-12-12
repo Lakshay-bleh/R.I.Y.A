@@ -95,7 +95,7 @@ help_data = {
 
     "setup": {
         "description": "Set up RIYA's local AI: find or install Ollama and pull models that fit this computer.",
-        "usage": "setup local [--plan] [--yes] [--gguf] | setup voice [--yes]",
+        "usage": "setup local [--plan] [--yes] [--gguf] | setup voice [--yes] | setup languages [hi ta ...] [--yes]",
         "example": "setup local --plan",
         "notes": "Shows download sizes and asks first. No account or API key needed.",
     },

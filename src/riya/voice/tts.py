@@ -40,28 +40,57 @@ class TextToSpeech:
         self._system = system or platform.system()
         self._pyttsx3_module = pyttsx3_module
         self.used = ""
+        self.language: str | None = None
 
     # -- engines ---------------------------------------------------------
 
     # -- Piper: natural offline voice ---------------------------------------
 
     @staticmethod
-    def piper_voice_path() -> str | None:
+    def piper_voice_path(language: str | None = None) -> str | None:
+        """The Piper voice to use: RIYA_PIPER_VOICE, else one for the language (English by default).
+
+        A language with no downloaded voice gets None, so another engine speaks it (see `riya setup languages`)."""
+
         override = os.environ.get("RIYA_PIPER_VOICE")
 
-        if override and os.path.exists(override):
+        if override and os.path.exists(override) and not (language and language.split("_")[0] != "en"):
             return override
 
         from riya.paths import riya_home
 
         voices = sorted((riya_home() / "voices").glob("*.onnx"))
+        code = (language or "").split("_")[0].lower()
 
-        return str(voices[0]) if voices else None
+        if code and code != "en":
+            mine = [v for v in voices if v.name.lower().startswith(code + "_")]
 
-    def synthesize_to_file(self, text: str, path: str) -> bool:
+            return str(mine[0]) if mine else None
+
+        english = [v for v in voices if v.name.lower().startswith("en_")]
+
+        return str((english or voices)[0]) if voices else None
+
+    _loaded: dict = {}
+
+    @classmethod
+    def _voice(cls, model: str):
+        """Loading a voice takes about a second: keep it, since answers are spoken a sentence at a time."""
+
+        from piper import PiperVoice
+
+        key = (model, id(PiperVoice))
+
+        if key not in cls._loaded:
+            cls._loaded.clear()  # one voice in memory at a time
+            cls._loaded[key] = PiperVoice.load(model)
+
+        return cls._loaded[key]
+
+    def synthesize_to_file(self, text: str, path: str, language: str | None = None) -> bool:
         """Write speech to a WAV file with Piper. False if Piper or a voice is missing."""
 
-        model = self.piper_voice_path()
+        model = self.piper_voice_path(language)
 
         if model is None:
             return False
@@ -69,9 +98,7 @@ class TextToSpeech:
         try:
             import wave
 
-            from piper import PiperVoice
-
-            voice = PiperVoice.load(model)
+            voice = self._voice(model)
 
             with wave.open(path, "wb") as handle:
                 if hasattr(voice, "synthesize_wav"):
@@ -87,9 +114,14 @@ class TextToSpeech:
     def _piper(self, text: str) -> bool:
         path = os.path.join(tempfile.gettempdir(), "riya-piper.wav")
 
-        return self.synthesize_to_file(text, path) and play_audio(path, self._run, self._which, self._system)
+        made = self.synthesize_to_file(text, path, self.language) if self.language else self.synthesize_to_file(text, path)
+
+        return made and play_audio(path, self._run, self._which, self._system)
 
     def _pyttsx3(self, text: str) -> bool:
+        if (self.language or "en").split("_")[0] != "en":
+            return False  # its default voice would read another language as English
+
         try:
             module = self._pyttsx3_module
             if module is None:
@@ -133,12 +165,18 @@ class TextToSpeech:
         if self._system == "Darwin":
             return self._run(["say", text])
 
+        code = (self.language or "en").split("_")[0]
+        foreign = code != "en"
+
         for tool, cmd in (
-            ("spd-say", ["spd-say", "--wait", text]),
-            ("espeak-ng", ["espeak-ng", text]),
-            ("espeak", ["espeak", text]),
+            ("spd-say", ["spd-say", "--wait"] + (["-l", code] if foreign else []) + [text]),
+            ("espeak-ng", ["espeak-ng"] + (["-v", code] if foreign else []) + [text]),
+            ("espeak", ["espeak"] + (["-v", code] if foreign else []) + [text]),
             ("festival", ["festival", "--tts"]),
         ):
+            if foreign and tool == "festival":
+                continue
+
             if self._which(tool):
                 return self._run(cmd, input=text if tool == "festival" else None)
 
@@ -165,9 +203,10 @@ class TextToSpeech:
 
     # -- public ----------------------------------------------------------
 
-    def speak(self, text: str) -> str:
-        """Speak text; returns the engine used. Raises VoiceUnavailable if none works."""
+    def speak(self, text: str, language: str | None = None) -> str:
+        """Speak text (in `language`, e.g. "hi", when given); returns the engine used. Raises VoiceUnavailable if none works."""
 
+        self.language = language
         text = (text or "").strip()
 
         if not text:

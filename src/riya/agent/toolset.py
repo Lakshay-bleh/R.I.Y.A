@@ -6,6 +6,7 @@ from riya.ai.tool_service import ToolService
 from riya.connect.manager import ConnectionManager
 from riya.devices.phone import create_phone_tools
 from riya.tools.api import ToolAPI
+from riya.tools.builtin.web import create_web_tools
 from riya.tools.builtin import (
     create_application_tools,
     create_filesystem_tools,
@@ -78,7 +79,7 @@ def build_tool_service(memory=None, connections: ConnectionManager | None = None
         if tool.name != "process.kill":
             registry.register(tool)
 
-    for factory in (create_system_info_tools, create_network_tools, create_filesystem_tools, create_oscontrol_tools):
+    for factory in (create_system_info_tools, create_network_tools, create_web_tools, create_filesystem_tools, create_oscontrol_tools):
         for tool in factory():
             registry.register(tool)
 

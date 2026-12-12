@@ -2,11 +2,12 @@
 
 from pathlib import Path
 import json
+import os
 
 
+# RIYA's home (RIYA_HOME when set, so a second daemon or a test run never shares the real memories)
 DEFAULT_MEMORY_DIR = (
-    Path.home()
-    / ".riya"
+    Path(os.environ.get("RIYA_HOME") or Path.home() / ".riya")
     / "memory"
 )
 

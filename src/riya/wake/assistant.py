@@ -24,9 +24,16 @@ class Assistant:
         self.views = views or ViewHost()
         self._stt, self._speaker = stt, speaker
         self._stt_lock = threading.Lock()
+        from riya.wake.brain import Brain
         from riya.wake.chat import QuickChat
+        from riya.wake.language import Translator
+        from riya.wake.learn import Memories
 
         self.quick_chat = QuickChat()
+        self.memories = Memories()
+        self.translator = Translator(self.quick_chat)
+        self.brain = Brain(self.quick_chat, self.memories, localize=self.translator.to_language)
+        self._voice_downloads: set[str] = set()
         self.error = ""
         self.hotkey = None
         settings = config.load()
@@ -43,17 +50,34 @@ class Assistant:
             speak_enabled=bool(settings["speak"]),
             busy=self.wake.busy,
             release=self.wake.release,
+            translate=self.translator.to_english,
+            localize=self.translator.to_language,
+            notify=self.notify,
         )
 
     # -- the fast path -----------------------------------------------------------------------
 
     def match_fast(self, goal: str):
-        """An intent bound to this daemon's tools, or None (then the agent handles it)."""
+        """An intent bound to this daemon's tools, or None (then the agent handles it).
 
-        from riya.wake.chat import is_question, small_talk
+        `goal` is in English (the session translates other languages first); answers are given in
+        the language the request was made in (self.session.language)."""
+
+        from riya.wake.brain import needs_web
+        from riya.wake.chat import is_question, looks_like_task, small_talk
         from riya.wake.intents import Intent, match
+        from riya.wake.learn import learn_intent
+
+        language = getattr(self.session, "language", "en") or "en"
+        learned = learn_intent(goal, self.memories)
+
+        if learned is not None:
+            return learned
 
         found = match(goal)
+
+        if found is not None and found.name == "search" and not re.search(r"\bgoogle\b|\bbrowser\b", goal, re.I):
+            found = None  # "search for X": answered by voice from the web, not a browser tab
 
         if found is None:
             reply = small_talk(goal)
@@ -61,8 +85,8 @@ class Assistant:
             if reply is not None:
                 return Intent("chat", lambda: reply)  # the popup calls run() with no arguments
 
-            if is_question(goal):
-                return Intent("answer", lambda: self.quick_chat.answer(goal))
+            if is_question(goal) or (needs_web(goal) and not looks_like_task(goal)) or self._about_me(goal):
+                return self.answer_intent(goal, language)
 
             return None
 
@@ -72,22 +96,56 @@ class Assistant:
 
         return found
 
+    def answer_intent(self, goal: str, language: str = "en"):
+        """A question: recalled facts, the web when needed, and the answer streamed as it is written."""
+
+        from riya.wake.intents import Intent
+
+        def stream():
+            return self.brain.answer(goal, language)
+
+        def run():
+            return "".join(value for kind, value in stream() if kind == "text").strip()
+
+        intent = Intent("answer", run)
+        intent.stream = stream
+
+        return intent
+
+    def _about_me(self, goal: str) -> bool:
+        """ "what is my favourite colour": a question about the user that a saved fact answers."""
+
+        if not re.search(r"\b(?:my|me|i)\b", goal, re.I) or not re.match(r"^\s*(?:what|who|where|when|which|how|do|does|did|is|am|tell)\b", goal, re.I):
+            return False
+
+        try:
+            return bool(self.memories.recall(goal, 1))
+
+        except Exception:
+            return False
+
     # -- speech in and out --------------------------------------------------------------
 
-    def transcribe(self, pcm: bytes) -> dict:
-        """Text plus how sure the recogniser was (so a guess is never acted on)."""
+    def transcribe(self, pcm: bytes, english: bool = False) -> dict:
+        """Text plus how sure the recogniser was (so a guess is never acted on), and the language spoken."""
 
         with self._stt_lock:
             if self._stt is None:
                 try:
                     from riya.voice.stt import FasterWhisperSTT
 
-                    self._stt = FasterWhisperSTT(config.load()["stt_model"])
+                    settings = config.load()
+                    self._stt = FasterWhisperSTT(config.command_model(settings), languages=settings["languages"])
 
                 except ImportError:
                     from riya.voice.stt import select_stt
 
                     self._stt = select_stt()
+
+        if english and getattr(self._stt, "model", None) is not None and hasattr(self._stt, "transcribe_detailed"):
+            from riya.voice.stt import transcribe_with_details
+
+            return transcribe_with_details(self._stt.model, pcm, languages="en")
 
         detailed = getattr(self._stt, "transcribe_detailed", None)
 
@@ -102,10 +160,60 @@ class Assistant:
 
             self._speaker = TextToSpeech()
 
+        language = getattr(self.session, "language", "en") or "en"
         # Do not let the microphone hear RIYA's own voice.
         self.wake.mute_for(max(2.0, len(text) / 12))
-        self._speaker.speak(text)
-        self.wake.mute_for(0.6)
+
+        try:
+            if language == "en":
+                self._speaker.speak(text)
+            else:
+                self._speaker.speak(text, language=language)
+
+        except Exception:
+            if language == "en":
+                raise
+
+            self.fetch_voice(language)  # no voice for this language yet: the answer is shown, and the voice is fetched
+
+        finally:
+            self.wake.mute_for(0.6)
+
+    def fetch_voice(self, language: str) -> None:
+        """Download a Piper voice for a language the first time it is needed (in the background)."""
+
+        if language in self._voice_downloads:
+            return
+
+        self._voice_downloads.add(language)
+
+        def fetch():
+            from riya.local.languages import download_voice, voice_for
+
+            choice = voice_for(language)
+
+            if choice is None:
+                return
+
+            self.notify("Riya", f"Getting a {choice['language']} voice ({choice['mb']} MB) so I can speak it.")
+
+            try:
+                download_voice(choice)
+
+            except Exception as error:
+                self.notify("Riya", f"Could not get the {choice['language']} voice: {error}")
+
+        threading.Thread(target=fetch, daemon=True, name="riya-voice-download").start()
+
+    @staticmethod
+    def notify(title: str, text: str) -> None:
+        try:
+            from riya.osctl import get_backend
+
+            get_backend().notify(title, text)
+
+        except Exception:
+            pass
 
     # -- events ---------------------------------------------------------------------------
 
@@ -123,7 +231,7 @@ class Assistant:
     def verify_wake(self, pcm: bytes) -> bool:
         """Second opinion on a possible "Riya" (see WakeDetector): did the full speech model hear it?"""
 
-        return bool(self.WAKE_START.match(self.transcribe(pcm).get("text", "")))
+        return bool(self.WAKE_START.match(self.transcribe(pcm, english=True).get("text", "")))
 
     def warm_up(self) -> None:
         """Load the speech model now, so the first "Riya" is not slow."""

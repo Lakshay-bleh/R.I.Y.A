@@ -64,6 +64,7 @@ class Intent:
     run: object  # run(runner) -> spoken/shown answer
     changes: bool = False  # alters something: shown as "I heard: ..." before it runs
     heard: str = ""
+    stream: object = None  # stream() -> ("step"|"text"|"sources", value) events, for answers shown as they are written
 
 
 def clamp(value: int) -> int:
@@ -333,6 +334,12 @@ def match(text: str, system: str | None = None) -> Intent | None:
     m = re.fullmatch(r"(?:what(?:'s| is) )?(?:the )?weather(?: like)?(?: (?:in|at|for) ([a-z .'-]+?))?(?: today| now| right now)?", t)
 
     if m and m.group(1):
+        return intent("weather", lambda run, c=m.group(1): weather_for(c.title()))
+
+    # "tell me what the weather is like in Delhi today" (and the same said in another language, translated)
+    m = re.search(r"\bweather\b(?: is| like| is like)* (?:in|at|for) ([a-z .'-]+?)(?: today| now| right now| at the moment)?$", t)
+
+    if m and not re.search(r"\b(?:tomorrow|yesterday|week|weekend|forecast|will it|was)\b", t) and len(m.group(1).split()) <= 3:
         return intent("weather", lambda run, c=m.group(1): weather_for(c.title()))
 
     # system actions
