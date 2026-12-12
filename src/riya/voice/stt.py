@@ -95,6 +95,11 @@ def is_multilingual(model) -> bool:
     return bool(inner) if inner is not None else bool(getattr(model, "multilingual", False))
 
 
+ENGLISH_GOOD = -0.6  # an English reading at least this sure is kept without asking about other languages
+OTHER_LANGUAGE_MIN = 0.8  # Tamil, Bengali, ... only when Whisper is this sure
+HINDI_MIN = 0.55
+
+
 def pick_language(probabilities: list, allowed: str = "auto") -> tuple[str, float]:
     """(language, probability) from Whisper's guesses: English unless another language clearly wins."""
 
@@ -113,6 +118,15 @@ def pick_language(probabilities: list, allowed: str = "auto") -> tuple[str, floa
     if best != "en" and merged.get("en", 0.0) >= ENGLISH_FLOOR and "en" in (allowed_set or merged):
         best = "en"
 
+    # Indian English is often guessed as Hindi, Malayalam or Bengali with low confidence (a real "play Talwinder
+    # on YouTube" came back as Malayalam and was answered in Bengali). A language other than English or Hindi
+    # must be very clear; Hindi must be clearly ahead of English; otherwise it is English.
+    if best not in ("en", "hi") and merged.get(best, 0.0) < OTHER_LANGUAGE_MIN:
+        best = "hi" if merged.get("hi", 0.0) >= HINDI_MIN and merged.get("hi", 0.0) > merged.get("en", 0.0) else "en"
+
+    if best == "hi" and merged.get("hi", 0.0) < HINDI_MIN:
+        best = "en"
+
     return best, round(merged.get(best, 0.0), 3)
 
 
@@ -128,28 +142,48 @@ def transcribe_with_details(model, pcm: bytes, prompt: str = PROMPT, languages: 
     import numpy as np
 
     audio = normalise_level(np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0)
-    language, confidence = "en", 1.0
 
-    if languages not in ("en", "") and is_multilingual(model) and audio.size:
-        try:
-            _, _, guesses = model.detect_language(audio, vad_filter=True, vad_parameters=_vad_options(threshold=0.3))
-            language, confidence = pick_language(guesses, languages)
+    def run(language: str, confidence: float) -> dict:
+        # A laptop's built-in mic is quiet: without the level fix above, and with the voice filter at its
+        # default strictness, most of a sentence was cut away and only one word ("video") was left.
+        segments, _ = model.transcribe(audio, language=language, beam_size=3, vad_filter=True,
+                                       vad_parameters={"threshold": 0.3, "min_silence_duration_ms": 600, "speech_pad_ms": 300},
+                                       initial_prompt=prompt if language == "en" else None, condition_on_previous_text=False)
+        pieces = list(segments)
+        total = sum(max(s.end - s.start, 0.01) for s in pieces) or 1.0
+        logprob = sum(s.avg_logprob * max(s.end - s.start, 0.01) for s in pieces) / total if pieces else -9.0
 
-        except Exception:
-            language, confidence = "en", 0.0
+        return {"text": clean_text(" ".join(s.text for s in pieces)), "avg_logprob": round(logprob, 3),
+                "no_speech_prob": round(max((s.no_speech_prob for s in pieces), default=1.0), 3),
+                "seconds": round(len(audio) / RATE_HZ, 2), "language": language, "language_probability": confidence}
 
-    # A laptop's built-in mic is quiet: without the level fix above, and with the voice filter at its
-    # default strictness, most of a sentence was cut away and only one word ("video") was left.
-    segments, _ = model.transcribe(audio, language=language, beam_size=3, vad_filter=True,
-                                   vad_parameters={"threshold": 0.3, "min_silence_duration_ms": 600, "speech_pad_ms": 300},
-                                   initial_prompt=prompt if language == "en" else None, condition_on_previous_text=False)
-    pieces = list(segments)
-    total = sum(max(s.end - s.start, 0.01) for s in pieces) or 1.0
-    logprob = sum(s.avg_logprob * max(s.end - s.start, 0.01) for s in pieces) / total if pieces else -9.0
+    multilingual = languages not in ("en", "") and is_multilingual(model) and audio.size
 
-    return {"text": clean_text(" ".join(s.text for s in pieces)), "avg_logprob": round(logprob, 3),
-            "no_speech_prob": round(max((s.no_speech_prob for s in pieces), default=1.0), 3),
-            "seconds": round(len(audio) / RATE_HZ, 2), "language": language, "language_probability": confidence}
+    if not multilingual:
+        return run("en", 1.0)
+
+    # English first. Whisper's language guess calls Indian English "Hindi" far too often (a real "Riya, what's my
+    # favourite colour" came back in Hindi script, was translated as "the capital of Japan" and answered in Hindi).
+    # Reading it as English and checking how sure the model is costs one pass and is right for most commands;
+    # only an unsure English reading asks which language it really was.
+    english = run("en", 1.0)
+
+    if english["avg_logprob"] >= ENGLISH_GOOD and english["text"]:
+        return english
+
+    try:
+        _, _, guesses = model.detect_language(audio, vad_filter=True, vad_parameters=_vad_options(threshold=0.3))
+        language, confidence = pick_language(guesses, languages)
+
+    except Exception:
+        return english
+
+    if language == "en":
+        return english
+
+    other = run(language, confidence)
+
+    return other if other["avg_logprob"] > english["avg_logprob"] + 0.15 else english
 
 
 RATE_HZ = 16000

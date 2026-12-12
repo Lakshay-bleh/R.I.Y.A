@@ -126,8 +126,9 @@ def _plain(text: str) -> str:
 class PopupSession:
     def __init__(self, listen, transcribe, submit, speak, chime, open_view, fast=None, log=None, follow_up_seconds: float = 8.0,
                  speak_enabled: bool = True, busy=None, release=None, heard_seconds: float = HEARD_SECONDS, clock=time.monotonic,
-                 translate=None, localize=None, notify=None, agent_cap: float = AGENT_CAP_SECONDS):
+                 translate=None, localize=None, notify=None, agent_cap: float = AGENT_CAP_SECONDS, wake_had_command=None):
         self.listen = listen              # listen(timeout, cancel_event) -> pcm bytes (b'' if nobody spoke)
+        self.wake_had_command = wake_had_command  # () -> True/False: words after "Riya" in the wake utterance (None = unknown)
         self.transcribe = transcribe      # transcribe(pcm) -> {"text", "avg_logprob", "no_speech_prob", "seconds"}
         self.submit = submit              # submit(goal) -> job (status, summary, to_dict(), answer())
         self.speak = speak                # speak(text), blocking
@@ -362,6 +363,9 @@ class PopupSession:
 
                 continue
 
+            if self._is_closer(text):
+                return text, meta  # "close", "stop", "bye": never "say that again"
+
             problem = self._doubt(text, heard)
 
             if problem:
@@ -385,14 +389,21 @@ class PopupSession:
         volume to 30"), recording is told to stop after a short pause. If it is only the wake word,
         recording waits for the command to begin, because people pause after "Riya"."""
 
-        quick = self.transcribe(bytes(capture.audio))
+        # Did the wake utterance already hold a command? The wake listener knows (it heard words after
+        # "Riya"), which saves a whole speech-model pass; without that hint, ask the speech model.
+        said_more = self.wake_had_command() if self.wake_had_command is not None else None
+        quick = None
 
-        if len(normalize(self._strip_wake(quick.get("text", "")))) >= 2:
+        if said_more is None:
+            quick = self.transcribe(bytes(capture.audio))
+            said_more = len(normalize(self._strip_wake(quick.get("text", "")))) >= 2
+
+        if said_more:
             capture.start_timeout = min(capture.start_timeout, capture.elapsed + 1.0)
 
         audio = capture.wait(cancel=self._poke)
 
-        if not capture.heard and capture.any_speech < 0.15:
+        if quick is not None and not capture.heard and capture.any_speech < 0.15:
             return quick, audio  # nothing was added after the wake utterance: the first reading stands
 
         self._set(state="thinking", hint="Understanding...")

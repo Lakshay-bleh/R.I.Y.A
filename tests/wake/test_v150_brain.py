@@ -416,12 +416,16 @@ def test_multilingual_transcription_uses_the_detected_language_and_english_keeps
 
         def transcribe(self, audio, **kw):
             self.calls.append(kw)
+            # read in the language actually spoken, the model is sure; read in another one, it is not (1.5.3)
+            sure = kw["language"] == self.guesses[0][0]
 
-            return [types.SimpleNamespace(text=" भारत", start=0, end=1, avg_logprob=-0.2, no_speech_prob=0.01)], None
+            return [types.SimpleNamespace(text=" भारत", start=0, end=1, avg_logprob=-0.2 if sure else -1.3, no_speech_prob=0.01)], None
 
     hindi = Model([("hi", 0.97), ("en", 0.01)])
     out = transcribe_with_details(hindi, b"\x10\x00" * 16000)
-    assert out["language"] == "hi" and hindi.calls[0]["language"] == "hi" and hindi.calls[0]["initial_prompt"] is None
+    # 1.5.3: English is read first; only because that reading is unsure is Hindi tried, and it wins
+    assert out["language"] == "hi" and hindi.calls[0]["language"] == "en" and hindi.calls[-1]["language"] == "hi"
+    assert hindi.calls[-1]["initial_prompt"] is None
     english = Model([("en", 0.98)])
     assert transcribe_with_details(english, b"\x10\x00" * 16000)["language"] == "en" and english.calls[0]["initial_prompt"] == PROMPT
     forced = Model([("hi", 0.99)])

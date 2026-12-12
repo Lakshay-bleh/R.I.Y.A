@@ -1,3 +1,21 @@
+# v1.5.3 Hears you faster, and in the right language
+
+Fixed
+- "Riya, play Talwinder on YouTube" was weakly guessed as Malayalam, written in
+  Hindi script and answered in Bengali. Another language now has to be clearly
+  recognised (Hindi clearly ahead of English, any other language very sure);
+  otherwise it is English.
+- "Riya, close." was refused as too short; "close", "stop", "bye" are now always
+  taken as goodbyes.
+- Indian English was often taken for Hindi ("Riya, what's my favourite colour"
+  was written in Hindi script, translated as "the capital of Japan" and answered
+  in Hindi). Commands are now read as English first; only when that reading is
+  unsure is the language checked and another one tried.
+- "What is my favourite colour?" is answered straight from what you told Riya
+  ("Your favourite colour is blue."), instantly and without the model rambling.
+- Reading a command took 6-8 s: an extra speech-model pass ran only to see whether
+  a command followed "Riya". The wake listener already knows, so that pass is gone.
+
 # v1.5.2 Spoken answers stay fast
 
 Fixed

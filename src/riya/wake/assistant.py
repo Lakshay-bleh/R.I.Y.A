@@ -50,6 +50,7 @@ class Assistant:
             speak_enabled=bool(settings["speak"]),
             busy=self.wake.busy,
             release=self.wake.release,
+            wake_had_command=self.wake_had_command,
             translate=self.translator.to_english,
             localize=self.translator.to_language,
             notify=self.notify,
@@ -84,6 +85,14 @@ class Assistant:
 
             if reply is not None:
                 return Intent("chat", lambda: reply)  # the popup calls run() with no arguments
+
+            try:
+                known = self.memories.direct_answer(goal)
+            except Exception:
+                known = None
+
+            if known:
+                return Intent("remembered", lambda: known)
 
             if is_question(goal) or (needs_web(goal) and not looks_like_task(goal)) or self._about_me(goal):
                 return self.answer_intent(goal, language)
@@ -232,6 +241,21 @@ class Assistant:
         """Second opinion on a possible "Riya" (see WakeDetector): did the full speech model hear it?"""
 
         return bool(self.WAKE_START.match(self.transcribe(pcm, english=True).get("text", "")))
+
+    def wake_had_command(self):
+        """True when the wake listener heard words after "Riya" (a command in the same breath), False when it
+        heard only the wake word, None when it cannot tell (then the session asks the speech model)."""
+
+        detector = getattr(self.wake, "detector", None)
+        hit = getattr(detector, "last_hit", None) or {}
+        words = [w for w, _conf in hit.get("words", [])]
+
+        if not words:
+            return None
+
+        from riya.wake.detector import GREETING, LOOKALIKES, TARGETS
+
+        return any(w not in TARGETS and w not in GREETING and w not in LOOKALIKES for w in words)
 
     def warm_up(self) -> None:
         """Load the speech model now, so the first "Riya" is not slow."""
