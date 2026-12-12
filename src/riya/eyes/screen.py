@@ -451,8 +451,8 @@ class Eyes:
                 how = result["how"]
 
         else:
-            if self.yield_focus():
-                before = self.snapshot(everything=True)
+            self.to_window(window)
+            before = self.snapshot(everything=True)
 
             focused = [f for f in before.get("fields", []) if f.get("focused")]
 
@@ -466,16 +466,24 @@ class Eyes:
 
         return {"typed": text if len(text) < 80 else text[:77] + "...", "how": how, **change}
 
-    def key(self, combo: str, expect: str = "") -> dict:
-        self.yield_focus()
+    def to_window(self, window: str) -> None:
+        """Bring the named window forward before keys are sent to it (keys always go to whatever has the focus)."""
+
+        if window:
+            self.window("focus", window)
+        else:
+            self.yield_focus()
+
+    def key(self, combo: str, expect: str = "", window: str = "") -> dict:
+        self.to_window(window)
         before = self.snapshot(everything=True)
         self.helper("input", {"steps": [{"k": "key", "combo": combo}]})
 
         return {"pressed": combo, **self._settle(before, expect)}
 
-    def scroll(self, direction: str = "down", amount: int = 3, expect: str = "") -> dict:
+    def scroll(self, direction: str = "down", amount: int = 3, expect: str = "", window: str = "") -> dict:
         direction = direction.lower().strip()
-        self.yield_focus()
+        self.to_window(window)
 
         if direction not in ("down", "up", "left", "right", "top", "bottom"):
             raise EyesError("direction must be up, down, left, right, top or bottom")
@@ -528,6 +536,9 @@ class Eyes:
             else:
                 self.helper("input", {"steps": [{"k": "key", "combo": combo}]})
                 result = {"ok": True, "how": combo, "window": result.get("window", title)}
+
+        if result.get("reason") == "ambiguous":
+            raise EyesError(f"More than one window matches '{title}': " + "; ".join(f"'{c[:50]}'" for c in result.get("choices", [])) + ". Say which one.")
 
         if not result.get("ok"):
             raise EyesError(f"I can't find a window called '{title}'." if result.get("reason") == "no such window"

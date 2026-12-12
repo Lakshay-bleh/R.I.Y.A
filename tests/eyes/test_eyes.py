@@ -402,3 +402,19 @@ def test_helper_key_names_become_keysyms():
 
     with pytest.raises(ValueError):
         keysym("nonsense")
+
+
+def test_ambiguous_window_is_asked_about_not_guessed():
+    class D(FakeDesktop):
+        def windows_result(self, args):
+            return {"ok": False, "reason": "ambiguous", "choices": ["Docs - Chrome", "Mail - Chrome"]}
+
+    with pytest.raises(EyesError, match="More than one window matches 'chrome'.*'Docs - Chrome'; 'Mail - Chrome'. Say which one"):
+        eyes_for(D()).window("close", "chrome")
+
+
+def test_keys_can_name_the_window_they_are_for():
+    desktop = FakeDesktop(screens=window_screens((["Notes"], "Calculator"), (["Notes"], "Notes")))
+    eyes_for(desktop).key("ctrl+n", window="Notes")
+    assert desktop.of("winop")[0] == {"op": "focus", "title": "Notes"}
+    assert desktop.of("input")[0]["steps"] == [{"k": "key", "combo": "ctrl+n"}]

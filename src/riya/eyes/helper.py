@@ -453,8 +453,25 @@ def cmd_winop(args: dict) -> dict:
     wins = [w for w in every if w["showing"] or w["minimized"] or op == "focus"]
 
     if title:
-        ranked = sorted(wins, key=lambda w: -max(score(title, w["title"]), score(title, w["app"])))
-        wins = [w for w in ranked if max(score(title, w["title"]), score(title, w["app"])) >= 0.6]
+        def rank(w):
+            # a match on the window's own title beats a match on the app's name
+            return max(score(title, w["title"]), 0.9 * score(title, w["app"]))
+
+        ranked = sorted(wins, key=lambda w: -rank(w))
+        wins = [w for w in ranked if rank(w) >= 0.6]
+
+        if len(wins) > 1:
+            top = rank(wins[0])
+            tied = [w for w in wins if abs(rank(w) - top) < 0.001]
+
+            if len(tied) > 1:
+                active = [w for w in tied if w["active"]]
+
+                if active:
+                    wins = active + [w for w in wins if w not in active]
+
+                elif op == "close":
+                    return {"ok": False, "reason": "ambiguous", "choices": [w["title"] for w in tied][:6]}
 
     else:
         wins = [w for w in wins if w["active"]]
@@ -614,7 +631,7 @@ def cmd_ocr(args: dict) -> dict:
     reader = easyocr.Reader(["en"], gpu=gpu, model_storage_directory=folder, user_network_directory=os.path.expanduser("~/.EasyOCR/user_network"),
                             download_enabled=False, verbose=False)
     started = time.time()
-    found = reader.readtext(args["path"], paragraph=False)
+    found = reader.readtext(args["path"], paragraph=False, canvas_size=int(args.get("canvas", 1280)), mag_ratio=1.0)
     lines = []
 
     for box, text, confidence in found:
