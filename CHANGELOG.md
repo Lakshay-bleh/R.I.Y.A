@@ -1,3 +1,10 @@
+# v1.5.4 Leave chosen tools out of a connection
+
+Added
+- `riya connect skip <name> <tool>...` (and `unskip`): tools of a connection the
+  user does not want Riya to use (for example ones that would hand the request to
+  a cloud AI on the far side) are left out of what Riya can call.
+
 # v1.5.3 Hears you faster, and in the right language
 
 Fixed
