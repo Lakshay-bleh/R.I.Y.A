@@ -94,6 +94,7 @@ commands = {
     "index": shell_command("index"),
     "ask": shell_command("ask"),
     "skill": shell_command("skill"),
+    "tools": shell_command("tools"),
     "secrets": shell_command("secrets"),
     "approvals": shell_command("approvals"),
     "changes": shell_command("changes"),
