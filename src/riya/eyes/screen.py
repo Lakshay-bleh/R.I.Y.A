@@ -80,7 +80,7 @@ def run_helper(command: str, args: dict | None = None, timeout: float = 30) -> d
         raise EyesError("No Python to run the screen helper with.") from error
 
     try:
-        data = json.loads(done.stdout.strip().splitlines()[-1]) if done.stdout.strip() else {}
+        data = json.loads(done.stdout.strip().splitlines()[-1])
 
     except (ValueError, IndexError) as error:
         raise EyesError(f"The screen helper gave no answer ({(done.stderr or '').strip()[-200:]}).") from error

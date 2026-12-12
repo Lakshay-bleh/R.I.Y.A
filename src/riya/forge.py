@@ -138,6 +138,10 @@ def sandbox_run(path: Path, mode: str, network: bool, changes: bool, args: dict 
 
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(Path.home()), "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
 
+    for key in ("SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "USERPROFILE"):
+        if key in os.environ:
+            env[key] = os.environ[key]
+
     with tempfile.TemporaryDirectory(prefix="riya-forge-") as scratch:
         env["TMPDIR"] = scratch
         try:

@@ -43,7 +43,7 @@ def percent(volume: dict) -> int:
     return max(values) if values else 0
 
 
-def pick(items: list[dict], wanted: str, keys=("description", "name")) -> dict | None:
+def pick(items: list[dict], wanted: str, keys=("description", "name", "id")) -> dict | None:
     """The device whose name best matches what was said ('headphones', 'bluetooth', 'the buds')."""
 
     wanted = wanted.lower().strip()
