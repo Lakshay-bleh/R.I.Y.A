@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 from riya.agent.loop import AgentLoop, print_event
 from riya.ai.providers import resolve_backend
@@ -13,6 +14,9 @@ from riya.connect.manager import ConnectionManager
 TRUTHY = {"1", "true", "yes", "on"}
 LOCAL_TOOL_LIMIT = 12
 CORE_PREFIXES = ("riya.",)
+
+
+UI_WORDS = re.compile(r"\b(?:click|button|screen|window|settings?|menu|toggle|tab|type into|fill|form|dark mode|checkbox|dropdown|dialog|app)\b", re.I)
 
 
 def truthy(value) -> bool:
@@ -81,6 +85,10 @@ def run_agent(goal, confirm=None, autonomous=None, on_event=print_event, max_ste
             # Small models do best with a short, relevant tool list.
             enabled = tools.list_tools(enabled_only=True)
             keep = {t.name for t in shortlist(goal, enabled, LOCAL_TOOL_LIMIT, embedder)}
+
+            if UI_WORDS.search(goal):
+                # doing things in an app's window: the whole read/click/type/window set belongs together
+                keep |= {t.name for t in enabled if t.name.startswith(("screen.", "window.")) and t.name != "screen.describe"}
 
             for tool in enabled:
                 if tool.name not in keep:

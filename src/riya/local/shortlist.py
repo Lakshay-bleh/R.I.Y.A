@@ -6,7 +6,7 @@ from riya.local.embeddings import rank_texts, words
 
 # Memory tools and the os.run escape hatch are always offered: when no specific
 # tool matches, a small model still has a way to act.
-ALWAYS = ("riya.recall", "riya.remember", "os.run")
+ALWAYS = ("riya.recall", "riya.remember", "os.run", "forge.create_tool")
 
 
 def shortlist(goal: str, tools: list, n: int = 12, embedder=None, always=ALWAYS) -> list:

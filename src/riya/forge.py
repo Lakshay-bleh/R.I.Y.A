@@ -37,8 +37,10 @@ OUTPUT_LIMIT = 20000
 # The child process: restricts itself, imports the tool file, runs test() or run(**args), prints one JSON line.
 RUNNER = r'''
 import builtins, importlib.util, json, os, sys, traceback
+sys.dont_write_bytecode = True
 mode, path, network, changes = sys.argv[1], sys.argv[2], sys.argv[3] == "1", sys.argv[4] == "1"
 args = json.loads(sys.argv[5]) if len(sys.argv) > 5 else {}
+args = {k: (os.path.expanduser(v) if isinstance(v, str) and v.startswith("~") else v) for k, v in args.items()}
 try:
     import resource
     resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
@@ -232,8 +234,17 @@ class Forge:
         except SyntaxError as error:
             raise ForgeError(f"The code has a syntax error: {error}") from error
 
-        parameters = parameters or {}
-        props = {k: (v if isinstance(v, dict) else {"type": str(v)}) for k, v in parameters.items()}
+        parameters = dict(parameters or {})
+
+        if isinstance(parameters.get("properties"), dict):
+            # a whole JSON schema was given instead of just the properties: unwrap it
+            required = required or (parameters.get("required") if isinstance(parameters.get("required"), list) else None)
+            network = network or bool(parameters.get("network"))
+            changes_system = changes_system or bool(parameters.get("changes_system"))
+            parameters = parameters["properties"]
+
+        props = {k: (v if isinstance(v, dict) and isinstance(v.get("type"), str) else {"type": str(v.get("type", "string")) if isinstance(v, dict) else str(v)})
+                 for k, v in parameters.items() if isinstance(k, str) and k not in ("network", "changes_system", "required")}
         existing = self._meta_path(name).exists()
         self._code_path(name).write_text(code if code.endswith("\n") else code + "\n", encoding="utf-8")
         verdict = self.runner(self._code_path(name), "test", bool(network), bool(changes_system), None, TEST_TIMEOUT)

@@ -106,6 +106,14 @@ def test_new_tools_need_approval_until_their_first_run(forge):
     assert {t.name: t.metadata["risk"] for t in forge.tools()}["mine.net_tool"] == "dangerous"
 
 
+def test_a_whole_schema_given_as_parameters_is_unwrapped(forge):
+    schema = {"type": "object", "properties": {"directory": {"type": "string"}}, "required": ["directory"], "network": False}
+    forge.create("count_in", "count", "def run(directory):\n    return 1\n", schema)
+    meta = forge.meta("count_in")
+    assert meta["parameters"] == {"directory": {"type": "string"}} and meta["required"] == ["directory"] and meta["network"] is False
+    assert forge.tools()[0].input_schema == {"type": "object", "properties": {"directory": {"type": "string"}}, "required": ["directory"]}
+
+
 def test_agent_tools_create_and_register_live(forge):
     registered = []
     tools = {t.name: t for t in forge_tools(forge, registered.append)}
