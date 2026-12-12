@@ -160,13 +160,26 @@ def devices(state) -> str:
              f'<button class="quiet" onclick="act(\'DELETE\',\'/api/devices/{e(pid)}\')">Forget</button>']
             for pid, p in state.devices.peers().items()]
 
+    phone = state.phone.info()
+    phones = "".join(f"<tr><td>{e(p['name'])}</td><td class=muted>paired</td><td><button class=quiet onclick=\"act('DELETE','/api/phone/phones/{e(p['id'])}')\">Revoke</button></td></tr>"
+                     for p in phone["phones"])
+    phone_block = (
+        "<h2>Phone</h2>" +
+        (f"<p>The phone app is <b>on</b>: <code>{e(phone['url'])}</code></p>"
+         "<button onclick=\"call('POST','/api/phone/pair-code').then(j=>{document.getElementById('pc').textContent='Code '+j.code+' (5 minutes). Link: '+j.link})\">Show a pairing code</button> "
+         "<button class=quiet onclick=\"act('POST','/api/phone/stop')\">Turn off</button><p id=pc class=muted></p>"
+         if phone["running"] else
+         "<p class=muted>Off. Turning it on lets phones on your Wi-Fi reach RIYA after pairing.</p>"
+         "<button onclick=\"act('POST','/api/phone/start',{https:true})\">Turn on</button>") +
+        (f"<table>{phones}</table>" if phones else ""))
+
     return (f"<p>This device: <b>{e(me['name'])}</b> ({e(me['os'])}), listening on port {e(state.device_port)}.</p>"
             "<h2>Paired devices</h2>" + table(["Name", "Address", ""], rows, "No other devices paired.") +
             "<h2>Pair another device</h2><form class=row onsubmit=\"event.preventDefault();call('POST','/api/devices/pair-code').then(j=>"
             "{document.getElementById('code').textContent=j.code+' (valid 5 minutes, port '+j.port+')'})\"><button>Show a pairing code</button></form>"
             "<p id=code></p><form class=row onsubmit=\"event.preventDefault();act('POST','/api/devices/add',"
             "{host:val('h'),port:parseInt(val('pt')),code:val('c')},'Paired')\"><input id=h placeholder=address><input id=pt placeholder=port size=6>"
-            "<input id=c placeholder='code' size=8><button>Pair</button></form>")
+            "<input id=c placeholder='code' size=8><button>Pair</button></form>" + phone_block)
 
 
 def chat(state) -> str:

@@ -130,6 +130,7 @@ help_data = {
     "auto": {"description": "Automations: run a goal or tool chain on a schedule, file change, webhook, new item or site outage.", "usage": "auto add <name> --trigger <t> --goal <g> | list | run <name> | remove <name> | log", "example": "auto add tidy --trigger every:60 --goal clean my downloads"},
     "devices": {"description": "Pair RIYA devices and run goals or tools on each other; list phones.", "usage": "devices list | code | add <host> --port N --code C | scan | run <name> <goal> | tool <name> <tool> | phone", "example": "devices list"},
     "mcp": {"description": "Serve RIYA's tools to Claude Desktop/Code or any MCP client.", "usage": "mcp serve [--http [--port N]]", "example": "mcp serve"},
+    "phone": {"description": "Use RIYA from your phone: shows a QR code to pair, serves the phone app on your Wi-Fi.", "usage": "phone [on|off|status|code|list|revoke <id>] [--anywhere] [--http]", "example": "phone"},
     "ui": {"description": "Open the local web UI (connections, approvals, changes, automations, devices, chat).", "usage": "ui [--no-open]", "example": "ui"},
 
     "audit": {

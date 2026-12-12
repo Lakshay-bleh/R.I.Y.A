@@ -485,6 +485,11 @@ def cmd_devices(args: list[str]) -> int:
             for pid, peer in store.peers().items():
                 print(f"  {peer['name']:<20} {peer['host']}:{peer['port']}  id {pid}")
 
+            from riya.phone.store import PhoneStore
+
+            for phone in PhoneStore().list():
+                print(f"  phone: {phone['name']:<14} id {phone['id']}  (revoke: riya devices revoke {phone['id']})")
+
             if not store.peers():
                 print("No paired devices. On the other one run `riya devices code`, then here: riya devices add <host> --port N --code C")
 
@@ -514,6 +519,13 @@ def cmd_devices(args: list[str]) -> int:
 
             if not found:
                 print("No RIYA devices answered (the other daemon needs --lan).")
+
+            return 0
+
+        if action == "revoke" and rest:
+            from riya.phone.store import PhoneStore
+
+            print("Revoked." if PhoneStore().revoke(rest[0]) else "No such phone.")
 
             return 0
 
@@ -626,3 +638,120 @@ def cmd_ui(args: list[str]) -> int:
             pass
 
     return 0
+
+
+# ------------------------------------------------------------------ phone
+
+
+def print_qr(text: str, out=print) -> None:
+    import io
+
+    import qrcode
+
+    qr = qrcode.QRCode(border=1)
+    qr.add_data(text)
+    qr.make(fit=True)
+    buffer = io.StringIO()
+    qr.print_ascii(out=buffer, invert=True)
+    out(buffer.getvalue())
+
+
+def cmd_phone(args: list[str]) -> int:
+    from riya.daemon.client import DaemonClient, DaemonError
+    from riya.phone.store import PhoneStore
+
+    options, rest = _flags(args, ["--port"], ["--anywhere", "--http", "--yes"])
+    action = rest[0] if rest else "on"
+
+    if action == "list":
+        phones = PhoneStore().list()
+
+        for p in phones:
+            seen = time.strftime("%d %b %H:%M", time.localtime(p["last_seen"])) if p["last_seen"] else "never"
+            print(f"{p['id']}  {p['name']:<18} last seen {seen}")
+
+        if not phones:
+            print("No phones paired. Run: riya phone")
+
+        return 0
+
+    if action == "revoke" and len(rest) >= 2:
+        print("Revoked. That phone can no longer reach RIYA." if PhoneStore().revoke(rest[1]) else "No such phone.")
+
+        return 0
+
+    client = DaemonClient()
+
+    if not (client.info and client.is_running()):
+        print("The RIYA daemon is not running, and the phone app lives inside it.\n"
+              "Start it with: riya daemon      (or keep it always on: riya autostart on)")
+
+        return 1
+
+    try:
+        if action == "off":
+            client.request("POST", "/api/phone/stop", {})
+            print("The phone app is off. Paired phones stay paired and work again when you turn it on.")
+
+            return 0
+
+        if action == "status":
+            print(json.dumps(client.request("GET", "/api/phone"), indent=2))
+
+            return 0
+
+        if action not in ("on", "code"):
+            print("Usage: riya phone [on|off|status|code|list|revoke <id>] [--anywhere] [--http] [--port N]")
+
+            return 2
+
+        if action == "on":
+            body = {"https": not options.get("http")}
+
+            if options.get("anywhere"):
+                from riya.phone import tunnel
+
+                if not tunnel.find_cloudflared() and not tunnel_has_tailscale():
+                    print("\"Anywhere\" opens a private tunnel so your phone can reach RIYA outside your home Wi-Fi.\n"
+                          "It is OFF unless you ask for it, pairing is still required, and you can stop it with `riya phone off`.")
+
+                    if not options.get("yes") and input("Download Cloudflare's official 'cloudflared' (about 40 MB) to ~/.riya/bin? [y/N] ").strip().lower() not in ("y", "yes"):
+                        print("Cancelled.")
+
+                        return 1
+
+                    print("Downloading...")
+                    tunnel.download_cloudflared()
+
+                body["anywhere"] = True
+                body["download_ok"] = True
+
+            client.request("POST", "/api/phone/start", body, timeout=90)
+
+        code = client.request("POST", "/api/phone/pair-code", {})
+
+    except DaemonError as error:
+        print(f"Error: {error}")
+
+        return 1
+
+    print_qr(code["link"])
+    print(f"On your phone (same Wi-Fi): scan the code above with the camera.\n"
+          f"Or open  {code['url']}  and type the pairing code:  {code['code']}\n"
+          f"(the code works once and expires in {code['expires_in'] // 60} minutes)")
+
+    if code.get("anywhere"):
+        print(f"Away from home: {code['anywhere']}")
+
+    if code["url"].startswith("https://"):
+        print("First visit: the browser warns that the certificate is self-made. That is expected: tap Advanced, then continue.")
+
+    print("Revoke a phone any time: riya phone list, then riya phone revoke <id>")
+
+    return 0
+
+
+def tunnel_has_tailscale() -> bool:
+    import shutil
+
+    return shutil.which("tailscale") is not None

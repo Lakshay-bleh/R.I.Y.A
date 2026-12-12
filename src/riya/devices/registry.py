@@ -11,7 +11,7 @@ import time
 import uuid
 
 from riya.connect.secrets import ScopedVault
-from riya.paths import riya_home
+from riya.paths import riya_home, write_text_atomic
 
 PAIR_TTL = 300.0
 MAX_TRIES = 5
@@ -38,7 +38,7 @@ class DeviceStore:
         if not me:
             me = {"id": uuid.uuid4().hex[:12], "name": socket.gethostname(), "os": platform.system()}
             data["_me"] = me
-            self._file().write_text(json.dumps(data, indent=2), encoding="utf-8")
+            write_text_atomic(self._file(), json.dumps(data, indent=2))
 
         return me
 
@@ -48,7 +48,7 @@ class DeviceStore:
     def add_peer(self, peer_id: str, name: str, host: str, port: int, secret: str, trusted: bool = False) -> None:
         data = self._load()
         data[peer_id] = {"name": name, "host": host, "port": int(port), "added": time.time(), "trusted": trusted}
-        self._file().write_text(json.dumps(data, indent=2), encoding="utf-8")
+        write_text_atomic(self._file(), json.dumps(data, indent=2))
         ScopedVault(f"device.{peer_id}").set("secret", secret)
 
     def secret(self, peer_id: str) -> str | None:
@@ -61,7 +61,7 @@ class DeviceStore:
             return False
 
         del data[peer_id]
-        self._file().write_text(json.dumps(data, indent=2), encoding="utf-8")
+        write_text_atomic(self._file(), json.dumps(data, indent=2))
         ScopedVault(f"device.{peer_id}").delete("secret")
 
         return True
@@ -78,7 +78,7 @@ class DeviceStore:
 
         if peer_id in data:
             data[peer_id].update(host=host, port=int(port))
-            self._file().write_text(json.dumps(data, indent=2), encoding="utf-8")
+            write_text_atomic(self._file(), json.dumps(data, indent=2))
 
 
 class Pairing:

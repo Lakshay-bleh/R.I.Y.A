@@ -110,6 +110,9 @@ class DaemonState:
         self.devices = DeviceStore()
         self.pairing = Pairing()
         self.device_port = device_port
+        from riya.phone.service import PhoneService
+
+        self.phone = PhoneService(self)
         self.autos = AutomationEngine(self._auto_goal, self._auto_tool, notify=notify or self._auto_notify)
         self.agent_runner = agent_runner
         self.jobs: dict[str, Job] = {}
@@ -472,6 +475,7 @@ def serve(agent_runner, announce=print, lan: bool = False, manager=None, supervi
     server.write_info(device_port=devices.port)
     state.scheduler.start()
     state.autos.start()
+    state.phone.autostart()
     supervisor = McpSupervisor(state.manager)
 
     if supervise:
@@ -492,6 +496,7 @@ def serve(agent_runner, announce=print, lan: bool = False, manager=None, supervi
         state.scheduler.stop()
         state.autos.stop()
         supervisor.stop()
+        state.phone.close_tunnel()
         state.manager.close()
         server.shutdown()
         devices.shutdown()

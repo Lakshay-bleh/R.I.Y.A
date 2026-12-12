@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import datetime
 
-from riya.paths import riya_home
+from riya.paths import riya_home, write_text_atomic
 
 
 def _field_matches(field: str, value: int, low: int, high: int) -> bool:
@@ -90,7 +90,7 @@ class Scheduler:
             return []
 
     def _save(self, items: list[dict]) -> None:
-        self._path().write_text(json.dumps(items, indent=2), encoding="utf-8")
+        write_text_atomic(self._path(), json.dumps(items, indent=2))
 
     def add(self, name: str, goal: str, every_minutes: int | None = None, cron: str | None = None,
             autonomous: bool = False) -> dict:
