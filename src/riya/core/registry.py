@@ -94,6 +94,13 @@ commands = {
     "index": shell_command("index"),
     "ask": shell_command("ask"),
     "skill": shell_command("skill"),
+    "secrets": shell_command("secrets"),
+    "approvals": shell_command("approvals"),
+    "changes": shell_command("changes"),
+    "auto": shell_command("auto"),
+    "devices": shell_command("devices"),
+    "mcp": shell_command("mcp"),
+    "ui": shell_command("ui"),
 }
 
 

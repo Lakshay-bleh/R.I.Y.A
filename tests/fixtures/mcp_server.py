@@ -52,6 +52,9 @@ def main():
                 "serverInfo": {"name": "riya-test-server", "version": "1.0"},
             })
 
+        elif method == "ping":
+            reply(message["id"], {})
+
         elif method == "tools/list":
             reply(message["id"], {"tools": TOOLS})
 

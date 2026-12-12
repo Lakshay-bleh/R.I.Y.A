@@ -25,6 +25,11 @@ def redact(value, key: str = ""):
     if isinstance(value, str) and _SECRET.search(key):
         return "***"
 
+    if isinstance(value, str):
+        from riya.connect.secrets import scrub
+
+        return scrub(value)
+
     return value
 
 

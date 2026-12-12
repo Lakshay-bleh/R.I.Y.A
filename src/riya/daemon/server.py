@@ -16,7 +16,11 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from urllib.parse import parse_qs, urlparse
+
 from riya import __version__
+from riya.daemon import api as management_api
+from riya.daemon import ui
 from riya.daemon.scheduler import Scheduler
 from riya.paths import riya_home
 
@@ -91,9 +95,22 @@ class Job:
 
 
 class DaemonState:
-    def __init__(self, agent_runner, scheduler: Scheduler | None = None, confirm_timeout: float = CONFIRM_TIMEOUT):
+    def __init__(self, agent_runner, scheduler: Scheduler | None = None, confirm_timeout: float = CONFIRM_TIMEOUT,
+                 manager=None, guard=None, tool_service_factory=None, device_port: int = 0):
         """agent_runner(goal, confirm, autonomous, on_event) -> result with .summary/.success."""
 
+        from riya.automation.engine import AutomationEngine
+        from riya.connect.manager import ConnectionManager
+        from riya.devices.registry import DeviceStore, Pairing
+        from riya.guardian import Guardian
+
+        self.manager = manager or ConnectionManager()
+        self.guard = guard or Guardian()
+        self._service_factory = tool_service_factory
+        self.devices = DeviceStore()
+        self.pairing = Pairing()
+        self.device_port = device_port
+        self.autos = AutomationEngine(self._auto_goal, self._auto_tool, notify=self._auto_notify)
         self.agent_runner = agent_runner
         self.jobs: dict[str, Job] = {}
         self.started = time.time()
@@ -102,7 +119,79 @@ class DaemonState:
         self.scheduler = scheduler or Scheduler(self.run_scheduled)
         self.scheduler.run_goal = self.run_scheduled
 
-    def submit(self, goal: str, autonomous: bool = False, interactive: bool = True) -> Job:
+    # -- shared services for the API, automations and devices ----------------------
+
+    def tool_service(self):
+        if self._service_factory:
+            return self._service_factory()
+
+        from riya.agent.toolset import build_tool_service
+
+        return build_tool_service(connections=self.manager)
+
+    def _auto_goal(self, goal: str, autonomous: bool, event: dict) -> str:
+        job = self.submit(goal, autonomous, interactive=False, source="automation")
+        deadline = time.monotonic() + 900
+
+        while job.status == "running" and time.monotonic() < deadline:
+            time.sleep(0.2)
+
+        return job.summary
+
+    def _auto_tool(self, tool: str, arguments: dict, autonomous: bool):
+        return self.run_tool(tool, arguments, "automation", autonomous)
+
+    def _auto_notify(self, title: str, text: str, speak: bool) -> None:
+        try:
+            from riya.osctl import get_backend
+
+            get_backend().notify(title, text)
+
+        except Exception:
+            pass
+
+        if speak:
+            try:
+                from riya.voice.tts import TextToSpeech
+
+                TextToSpeech().speak(text)
+
+            except Exception:
+                pass
+
+    def run_tool(self, name: str, arguments: dict, source: str, autonomous: bool = False):
+        """Run a tool for a non-interactive caller: dangerous ones become holds."""
+
+        from riya.tools.never_allowed import check_call
+        from riya.tools.safety import RiskLevel, risk_of
+
+        blocked = check_call(name, arguments)
+
+        if blocked:
+            raise PermissionError(f"'{blocked}' is never allowed")
+
+        service = self.tool_service()
+        tool = service.get_tool(name)
+
+        if tool is None:
+            raise KeyError(f"no tool '{name}'")
+
+        if risk_of(tool) == RiskLevel.DANGEROUS and not autonomous:
+            hold = self.guard.hold_confirm(source)(tool, arguments)
+
+            return {"held": hold}
+
+        if autonomous:
+            service.api.safety.approvals.approve(name, once=True)
+
+        outcome = service.execute_tool(name, **arguments)
+
+        if not outcome.success:
+            raise RuntimeError(str(outcome.error))
+
+        return outcome.value
+
+    def submit(self, goal: str, autonomous: bool = False, interactive: bool = True, source: str = "daemon") -> Job:
         job = Job(goal, autonomous)
         self.jobs[job.id] = job
 
@@ -114,7 +203,8 @@ class DaemonState:
 
         def confirm(tool, arguments):
             if not interactive:
-                return False
+                # Nobody to ask: park it for approval instead of refusing.
+                return self.guard.hold_confirm(source)(tool, arguments)
 
             args = ", ".join(f"{k}={v!r}" for k, v in arguments.items())
 
@@ -166,7 +256,24 @@ class Handler(BaseHTTPRequestHandler):
         given = self.headers.get("Authorization", "")
         expected = f"Bearer {self.server.token}"
 
-        return hmac.compare_digest(given.encode(), expected.encode())
+        if hmac.compare_digest(given.encode(), expected.encode()):
+            return True
+
+        # The web UI carries the token in a cookie. A cookie is sent by the
+        # browser on any request to this host, so state-changing requests must
+        # also come from our own page (custom header + same-origin).
+        cookie = self.headers.get("Cookie", "")
+        value = next((c.split("=", 1)[1] for c in (x.strip() for x in cookie.split(";")) if c.startswith("riya_token=")), "")
+
+        if not value or not hmac.compare_digest(value.encode(), self.server.token.encode()):
+            return False
+
+        if self.command in ("GET", "HEAD"):
+            return True
+
+        origin = self.headers.get("Origin")
+
+        return self.headers.get("X-Riya-UI") == "1" and (origin is None or urlparse(origin).netloc == self.headers.get("Host"))
 
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
@@ -184,16 +291,71 @@ class Handler(BaseHTTPRequestHandler):
 
         return data
 
-    def _route(self, method: str) -> None:
-        if not self._authorized():
-            return self._send(401, {"error": "unauthorized"})
+    def _html(self, code: int, text: str, headers: dict | None = None) -> None:
+        body = text.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
 
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _route(self, method: str) -> None:
         path, _, query = self.path.partition("?")
         parts = [p for p in path.split("/") if p]
         state: DaemonState = self.server.state
+        params = {k: v[0] for k, v in parse_qs(query).items()}
+
+        # Webhooks have their own per-automation secret, not the daemon token.
+        if parts[:1] == ["hook"] and len(parts) == 2 and method == "POST":
+            host = (self.headers.get("Host") or "").split(":")[0]
+
+            if host not in ("127.0.0.1", "localhost"):
+                return self._send(401, {"error": "unauthorized"})
+
+            try:
+                payload = self._body()
+                result = state.autos.webhook(parts[1], params.get("token", ""), payload)
+
+                return self._send(200, {"ok": True, "result": result[:500]})
+
+            except PermissionError:
+                return self._send(403, {"error": "bad token"})
+
+            except Exception as error:
+                return self._send(404, {"error": str(error)})
+
+        # Opening the UI: the one-time ?token= becomes a cookie, then we redirect.
+        if parts[:1] == ["ui"] and method == "GET" and "token" in params:
+            host = (self.headers.get("Host") or "").split(":")[0]
+
+            if host in ("127.0.0.1", "localhost") and hmac.compare_digest(params["token"].encode(), self.server.token.encode()):
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"riya_token={self.server.token}; HttpOnly; SameSite=Strict; Path=/")
+                self.send_header("Location", "/ui/connections")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+                return
+
+        if not self._authorized():
+            return self._send(401, {"error": "unauthorized"})
+
+        if parts[:1] == ["ui"] and method == "GET":
+            code, page = ui.render(parts[1] if len(parts) > 1 else "connections", state, params)
+
+            return self._html(code, page)
 
         try:
             body = self._body() if method in ("POST", "DELETE") else {}
+
+            extended = management_api.handle(state, method, parts, body, params)
+
+            if extended is not None:
+                return self._send(*extended)
 
             if method == "GET" and parts == ["status"]:
                 return self._send(200, {
@@ -284,9 +446,9 @@ class DaemonServer(ThreadingHTTPServer):
     def port(self) -> int:
         return self.server_address[1]
 
-    def write_info(self) -> None:
+    def write_info(self, device_port: int = 0) -> None:
         path = info_path()
-        payload = json.dumps({"port": self.port, "token": self.token, "pid": os.getpid()})
+        payload = json.dumps({"port": self.port, "token": self.token, "pid": os.getpid(), "device_port": device_port})
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -304,15 +466,42 @@ class DaemonServer(ThreadingHTTPServer):
             pass
 
 
-def serve(agent_runner, announce=print) -> None:
+def serve(agent_runner, announce=print, lan: bool = False, manager=None, supervise: bool = True) -> None:
     """Run the daemon until /stop or Ctrl+C."""
 
-    state = DaemonState(agent_runner)
+    from riya.daemon.supervisor import McpSupervisor
+    from riya.devices.server import DeviceServer, serve_discovery
+
+    state = DaemonState(agent_runner, manager=manager)
     server = DaemonServer(state)
-    server.write_info()
+
+    handlers = {
+        "tool": lambda name, args, peer: state.run_tool(name, args, f"device:{peer}"),
+        "do": lambda goal, peer: state.submit(goal, False, False, source=f"device:{peer}").id,
+        "job": lambda job_id: state.jobs[job_id].to_dict() if job_id in state.jobs else {"status": "unknown"},
+        "tool_count": lambda: len(state.tool_service().list_tools()),
+    }
+    devices = DeviceServer(handlers, state.devices, "0.0.0.0" if lan else "127.0.0.1", 0, state.pairing)
+    state.device_port = devices.port
+    threading.Thread(target=devices.serve_forever, daemon=True, name="riya-devices").start()
+
+    if lan:
+        try:
+            serve_discovery(state.devices.identity(), devices.port)
+        except OSError:
+            pass
+
+    server.write_info(device_port=devices.port)
     state.scheduler.start()
+    state.autos.start()
+    supervisor = McpSupervisor(state.manager)
+
+    if supervise:
+        supervisor.run()
+
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    announce(f"RIYA daemon listening on 127.0.0.1:{server.port} (pid {os.getpid()})")
+    announce(f"RIYA daemon listening on 127.0.0.1:{server.port} (pid {os.getpid()}); "
+             f"devices on {'0.0.0.0' if lan else '127.0.0.1'}:{devices.port}")
 
     try:
         while not state.stopping.wait(0.5):
@@ -323,5 +512,9 @@ def serve(agent_runner, announce=print) -> None:
 
     finally:
         state.scheduler.stop()
+        state.autos.stop()
+        supervisor.stop()
+        state.manager.close()
         server.shutdown()
+        devices.shutdown()
         server.clear_info()
