@@ -704,3 +704,16 @@ def test_devices_lists_and_revokes_phones(capsys):
     assert cli_ext.dispatch(["riya", "devices", "revoke", phone_id]) == 0
     assert PhoneStore().list() == []
     assert cli_ext.dispatch(["riya", "phone", "revoke", "nope"]) == 0 and "No such phone" in capsys.readouterr().out
+
+
+def test_starting_the_phone_server_skips_the_slow_host_name_lookup(monkeypatch):
+    import socket
+
+    monkeypatch.setattr(socket, "getfqdn", lambda *a: pytest.fail("getfqdn can take many seconds on macOS"))
+    state = DaemonState(lambda *a: None, Scheduler(lambda *a: None), manager=ConnectionManager())
+    phone = PhoneServer(state, port=0)
+
+    try:
+        assert phone.port > 0 and phone.server_port == phone.port
+    finally:
+        phone.server_close()

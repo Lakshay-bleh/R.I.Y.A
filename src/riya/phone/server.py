@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import socketserver
 import ssl
 import tempfile
 import threading
@@ -282,6 +283,12 @@ class PhoneServer(ThreadingHTTPServer):
             context.load_cert_chain(str(cert[0]), str(cert[1]))
             self.socket = context.wrap_socket(self.socket, server_side=True)
             self.https = True
+
+    def server_bind(self) -> None:
+        # HTTPServer.server_bind looks up this machine's full host name for 0.0.0.0,
+        # which can take many seconds on macOS; the name is never used here.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     @property
     def port(self) -> int:

@@ -95,7 +95,24 @@ class AutomationStore:
             return {}
 
     def save_all(self, data: dict) -> None:
-        self._file().write_text(json.dumps(data, indent=2), encoding="utf-8")
+        # Write then swap: a run saving its result must never let a webhook check read
+        # a half-written (empty) file and answer "no such webhook".
+        path = self._file()
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+        for attempt in range(20):
+            try:
+                os.replace(tmp, path)
+
+                return
+
+            except PermissionError:
+                # Windows refuses the swap while a reader has the file open.
+                if attempt == 19:
+                    raise
+
+                time.sleep(0.01)
 
     def add(self, name: str, trigger: dict, goal: str = "", chain: list | None = None, autonomous: bool = False,
             speak: bool = False, arguments: dict | None = None) -> dict:
