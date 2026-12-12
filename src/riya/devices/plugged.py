@@ -97,7 +97,7 @@ class LinuxDevices:
 
         for line in out.splitlines():
             if line and not line.startswith(("\t", " ")):
-                current = {"name": re.sub(r"\s*\(.*\)\s*:?$", "", line.strip().rstrip(":")), "devices": []}
+                current = {"name": re.sub(r"\s*\(.*\)\s*:?$", "", line.strip().rstrip(":")).split(":")[0].strip(), "devices": []}
                 found.append(current)
 
             elif current is not None and line.strip().startswith("/dev/video"):

@@ -15,7 +15,7 @@ from riya import __version__
 
 SUBCOMMANDS = {"do", "voice", "speak", "connect", "daemon", "autostart", "schedule", "brain", "audit",
                "setup", "models", "index", "ask", "skill", "secrets", "approvals", "changes", "auto", "devices",
-               "mcp", "ui", "phone", "wake", "popup"}
+               "mcp", "ui", "phone", "wake", "popup", "tools"}
 
 
 def _init_config() -> None:
@@ -876,6 +876,55 @@ def cmd_skill(args: list[str]) -> int:
     return 2
 
 
+def cmd_tools(args: list[str]) -> int:
+    """riya tools mine | show <name> | run <name> [k=v ...] | delete <name>: the tools RIYA made for itself."""
+
+    from riya.forge import Forge, ForgeError
+
+    forge = Forge()
+    action = args[0] if args else "mine"
+
+    try:
+        if action in ("mine", "list"):
+            tools = forge.mine()
+
+            for m in tools:
+                state = "approved" if m.get("approved") else ("tested" if m.get("tested") else "FAILED TEST")
+                extra = ", ".join(x for x in ("network" if m.get("network") else "", "changes system" if m.get("changes_system") else "") if x)
+                print(f"{m['name']:<24} {state:<9} runs {m.get('runs', 0):<3} {m['description']}" + (f"  [{extra}]" if extra else ""))
+
+            if not tools:
+                print("No tools of my own yet. When no tool fits a goal, the agent writes one and it shows up here.")
+
+            return 0
+
+        if action == "show" and len(args) > 1:
+            print(json.dumps(forge.meta(args[1]), indent=2))
+            print(forge._code_path(args[1]).read_text(encoding="utf-8"))
+
+            return 0
+
+        if action == "delete" and len(args) > 1:
+            print("Deleted." if forge.delete(args[1]) else "No such tool.")
+
+            return 0
+
+        if action == "run" and len(args) > 1:
+            values = dict(a.split("=", 1) for a in args[2:] if "=" in a)
+            print(json.dumps(forge.run(args[1], **values), indent=2, default=str))
+
+            return 0
+
+    except ForgeError as error:
+        print(error)
+
+        return 1
+
+    print("Usage: riya tools mine | show <name> | run <name> [key=value ...] | delete <name>")
+
+    return 2
+
+
 def _more(name):
     def handler(args):
         from riya import cli_more
@@ -901,6 +950,7 @@ HANDLERS = {
     "index": cmd_index,
     "ask": cmd_ask,
     "skill": cmd_skill,
+    "tools": cmd_tools,
     "do": cmd_do,
     "voice": cmd_voice,
     "speak": cmd_speak,

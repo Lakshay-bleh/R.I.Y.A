@@ -89,6 +89,17 @@ def build_tool_service(memory=None, connections: ConnectionManager | None = None
     for tool in create_phone_tools():
         registry.register(tool)
 
+    # tools RIYA made for itself, and the tools to make more
+    from riya.forge import Forge, forge_tools
+
+    forge = Forge()
+
+    for tool in forge_tools(forge, lambda made: registry.register(made, replace=True)):
+        registry.register(tool)
+
+    for tool in forge.tools():
+        registry.register(tool, replace=True)
+
     if memory is not None:
         for tool in memory_tools(memory):
             registry.register(tool)

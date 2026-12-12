@@ -232,6 +232,11 @@ class AgentLoop:
         step_no = 0
 
         for _ in range(self.max_steps + 1):
+            fresh = [tool_spec(tool) for tool in self.tools.list_tools(enabled_only=True)]
+
+            if len(fresh) != len(specs):
+                specs[:] = fresh  # a tool made during this goal becomes usable on the next step
+
             turn = self.backend.chat_with_tools(messages, specs, self.config)
             messages.append(turn.to_message())
 

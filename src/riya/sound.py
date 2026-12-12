@@ -145,17 +145,18 @@ class PulseSound:
         return next((d["muted"] for d in self.inputs() if d["default"]), False)
 
     def record(self, seconds: float, path: str) -> None:
-        cmd = ["parecord", "--file-format=wav", "--channels=1", "--rate=16000", path]
+        # pw-record first: parecord writes an empty file when interrupted on some PipeWire builds
+        if shutil.which("pw-record"):
+            cmd = ["pw-record", "--rate", "16000", "--channels", "1", path]
 
-        if not shutil.which("parecord"):
-            if shutil.which("pw-record"):
-                cmd = ["pw-record", "--rate", "16000", "--channels", "1", path]
+        elif shutil.which("parecord"):
+            cmd = ["parecord", "--file-format=wav", "--channels=1", "--rate=16000", path]
 
-            elif shutil.which("arecord"):
-                cmd = ["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-d", str(int(seconds) + 1), path]
+        elif shutil.which("arecord"):
+            cmd = ["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-d", str(int(seconds) + 1), path]
 
-            else:
-                raise SoundError("No recorder found (parecord, pw-record or arecord).")
+        else:
+            raise SoundError("No recorder found (pw-record, parecord or arecord).")
 
         process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
