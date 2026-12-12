@@ -27,6 +27,9 @@ SPOKEN = {"plus": "+", "minus": "−", "times": "×", "multiply": "×", "multipl
           "seven": "7", "eight": "8", "nine": "9", "clear": "C", "percent": "%"}
 
 
+OWN_APPS = {"gtk_view.py"}  # RIYA's own popup window: never what "the screen" means
+
+
 class EyesError(RuntimeError):
     pass
 
@@ -175,8 +178,9 @@ def shape(raw: dict, ocr: list | None = None) -> dict:
     view = {
         "window": active["title"] if active else (elements[0].get("window", "") if elements else ""),
         "app": active["app"] if active else "",
-        "open_windows": [f"{w['app']}: {w['title']}" + (" (minimised)" if w.get("minimized") else "") for w in wins if w["title"] or w["app"]][:12],
-        "all_windows": [{"title": w["title"]} for w in wins],
+        "open_windows": [f"{w['app']}: {w['title']}" + (" (minimised)" if w.get("minimized") else "") for w in wins
+                         if (w["title"] or w["app"]) and w["app"] not in OWN_APPS][:12],
+        "all_windows": [{"title": w["title"]} for w in wins if w["app"] not in OWN_APPS],
         "text": text[:READ_TEXT_LINES],
         "fields": fields[:20],
         "clickable": clickable[:READ_ELEMENTS],
@@ -227,6 +231,23 @@ class Eyes:
         return self._helper(command, args or {}, timeout)
 
     # -- seeing -------------------------------------------------------------------------
+
+    def yield_focus(self) -> bool:
+        """When RIYA's own popup has the keyboard, hand it back to the window the person was using (Alt+Tab)."""
+
+        try:
+            active = [w for w in self.helper("tree", {"windows_only": True}).get("windows", []) if w.get("active")]
+
+        except EyesError:
+            return False
+
+        if active and active[0]["app"] in OWN_APPS:
+            self.helper("input", {"steps": [{"k": "key", "combo": "alt+Tab"}]})
+            self._sleep(0.5)
+
+            return True
+
+        return False
 
     def snapshot(self, window: str = "", everything: bool = False) -> dict:
         """The accessibility tree of the active (or the named) window, shaped for reading."""
@@ -282,6 +303,7 @@ class Eyes:
     def read(self, ocr: str = "auto", window: str = "") -> dict:
         """screen.read: window, visible text, fields, clickable things. OCR when the tree is nearly empty (or ocr="always")."""
 
+        self.yield_focus()
         view = self.snapshot(window)
         thin = len(view["text"]) + len(view["clickable"]) + len(view["fields"]) < 6
         lines = None
@@ -429,6 +451,9 @@ class Eyes:
                 how = result["how"]
 
         else:
+            if self.yield_focus():
+                before = self.snapshot(everything=True)
+
             focused = [f for f in before.get("fields", []) if f.get("focused")]
 
             if not focused:
@@ -442,6 +467,7 @@ class Eyes:
         return {"typed": text if len(text) < 80 else text[:77] + "...", "how": how, **change}
 
     def key(self, combo: str, expect: str = "") -> dict:
+        self.yield_focus()
         before = self.snapshot(everything=True)
         self.helper("input", {"steps": [{"k": "key", "combo": combo}]})
 
@@ -449,6 +475,7 @@ class Eyes:
 
     def scroll(self, direction: str = "down", amount: int = 3, expect: str = "") -> dict:
         direction = direction.lower().strip()
+        self.yield_focus()
 
         if direction not in ("down", "up", "left", "right", "top", "bottom"):
             raise EyesError("direction must be up, down, left, right, top or bottom")
@@ -473,11 +500,14 @@ class Eyes:
         raw = self.helper("tree", {"windows_only": True})
 
         return [{"title": w["title"], "app": w["app"], "active": w["active"], "minimised": w["minimized"]}
-                for w in raw.get("windows", []) if w["title"] or w["app"]]
+                for w in raw.get("windows", []) if (w["title"] or w["app"]) and w["app"] not in OWN_APPS]
 
     def window(self, op: str, title: str = "") -> dict:
         if op not in ("focus", "close", "minimise", "maximise", "restore"):
             raise EyesError("op must be focus, close, minimise, maximise or restore")
+
+        if not title:
+            self.yield_focus()
 
         before = self.windows()
         result = self.helper("winop", {"op": op, "title": title}, 40)

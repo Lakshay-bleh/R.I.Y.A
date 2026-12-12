@@ -228,7 +228,10 @@ def app_list(A):
         yield i, app
 
 
-def windows(A, include_shell=False):
+OWN_APPS = {"gtk_view.py"}  # RIYA's own popup
+
+
+def windows(A, include_shell=False, include_own=False):
     """Every top-level window: {app, title, active, minimized, path, node}."""
 
     found = []
@@ -237,6 +240,9 @@ def windows(A, include_shell=False):
         app_name = (app.get_name() or "").strip()
 
         if app_name in ("gnome-shell", "") and not include_shell:
+            continue
+
+        if app_name in OWN_APPS and not include_own:
             continue
 
         for wi, win in children(app):
@@ -268,7 +274,7 @@ def node_at(A, path):
 def cmd_tree(args: dict) -> dict:
     A = atspi()
     enable_accessibility()
-    wins = windows(A, bool(args.get("shell")))
+    wins = windows(A, bool(args.get("shell")), bool(args.get("windows_only")))
     which = args.get("window", "")
     chosen = []
 
