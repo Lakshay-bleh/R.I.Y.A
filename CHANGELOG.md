@@ -1,3 +1,9 @@
+# v1.6.1 Screens are read with the Qwen vision model
+
+Changed
+- Describing a screen, and finding a button that neither the accessibility tree nor OCR can see, now use the local
+  Qwen 3.5 4B model on a downscaled screenshot (moondream is the fallback).
+
 # v1.6.0 Eyes and hands: Riya reads the screen, presses buttons, controls sound and devices, and makes her own tools
 
 Added

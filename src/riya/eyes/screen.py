@@ -377,7 +377,7 @@ class Eyes:
             how, result["ok"] = "pointer", True
 
         if not result.get("ok"):
-            where = self.ocr_locate(wanted)
+            where = self.ocr_locate(wanted) or self.vision_locate(wanted)
 
             if where is None:
                 raise EyesError(f"I can't see '{name}' on the screen" + (f" (closest: '{result['best']}')" if result.get("best") else "") + ".")
@@ -414,6 +414,39 @@ class Eyes:
         x, y, w, h = best["box"]
 
         return round((x + w / 2) * scale), round((y + h / 2) * scale)
+
+    def vision_locate(self, name: str):
+        """Last resort: ask the vision model where `name` is on a (downscaled) screenshot. Screen pixels, or None."""
+
+        path = None
+
+        try:
+            from riya.local.vision import VisionModel, png_size
+
+            path = self.shot()
+
+            with open(path, "rb") as file:
+                png = file.read()
+
+            point = (self._vision or VisionModel()).locate(png, name)
+
+            if point is None:
+                return None
+
+            width, height = png_size(png)
+            scale = self._scale(path)
+
+            return round(point[0] * width * scale), round(point[1] * height * scale)
+
+        except Exception:
+            return None
+
+        finally:
+            if path:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
 
     def _scale(self, path: str) -> float:
         """Logical screen pixels per screenshot pixel (1.0 unless the display is scaled)."""

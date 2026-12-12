@@ -500,7 +500,7 @@ def test_vision_describe_sends_the_image_to_the_local_model():
     client = Client("A terminal window.")
     text = VisionModel(client).describe(png(), "what is open?")
 
-    assert text == "A terminal window." and client.requests[0]["images"] and client.requests[0]["model"] == "moondream"
+    assert text == "A terminal window." and client.requests[0]["images"] and client.requests[0]["model"] in ("moondream", "qwen3.5:4b-q4_K_M")
     assert client.requests[0]["messages"][0]["content"] == "what is open?"
 
 
