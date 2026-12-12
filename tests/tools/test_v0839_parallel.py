@@ -10,7 +10,7 @@ class FakeExecutor:
             raise RuntimeError("boom")
 
         if name == "slow":
-            time.sleep(0.1)
+            time.sleep(0.5)  # long enough that a busy CI machine's scheduling noise can't decide the result
 
         return {
             "tool": name,
@@ -75,7 +75,7 @@ def test_parallel_runs_concurrently():
     elapsed = time.monotonic() - started
 
     assert len(result) == 3
-    assert elapsed < 0.25
+    assert elapsed < 1.2  # one after another would take 1.5 s
 
 
 def test_parallel_handles_failure():
