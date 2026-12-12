@@ -1,3 +1,10 @@
+# v1.6.3 Closing really closes
+
+Fixed
+- Closing the popup while Riya was speaking let her talk on, and a popup opened
+  in that moment showed the old one and dropped what was typed into it. Closing
+  now stops the voice at once, and a new popup waits for the old one to finish.
+
 # v1.6.2 Leave chosen tools out of a connection
 
 Added

@@ -87,3 +87,32 @@ def test_what_is_my_x_is_answered_from_what_the_user_said(tmp_path, monkeypatch)
     assert memories.direct_answer("What's my favourite colour?") == "Your favourite colour is blue."
     assert memories.direct_answer("what is my car") is None
     assert memories.direct_answer("what is the capital of Japan") is None
+
+
+def test_closing_while_it_speaks_stops_the_voice_and_the_next_popup_gets_the_typing():
+    import threading
+    import time as _time
+
+    from riya.wake.intents import Intent
+
+    stop = threading.Event()
+    answers = []
+
+    def speak(text):
+        stop.wait(5)  # a long spoken answer, until it is stopped
+
+    session = PopupSession(listen=lambda t, c=None: b"", transcribe=lambda pcm: {"text": ""}, submit=None, speak=speak,
+                           chime=lambda: None, open_view=lambda mode: None, follow_up_seconds=0, heard_seconds=0,
+                           fast=lambda goal: Intent("x", lambda: answers.append(goal) or f"did {goal}"), stop_speaking=stop.set)
+    session.start_typed()
+    session.act("submit", "first")
+    _time.sleep(0.5)
+    session.close()  # while "did first" is being spoken
+    session.start_typed()  # reopened straight away
+    session.act("submit", "second")
+    deadline = _time.time() + 5
+
+    while "second" not in answers and _time.time() < deadline:
+        _time.sleep(0.05)
+
+    assert stop.is_set() and answers == ["first", "second"]

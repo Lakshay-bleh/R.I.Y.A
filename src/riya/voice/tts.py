@@ -17,16 +17,41 @@ import tempfile
 from riya.voice.errors import VoiceUnavailable
 
 
+_PLAYING: set = set()  # speech/playback processes running now (stop_all() ends them)
+
+
 def _run(cmd: list[str], input: str | None = None, timeout: float = 120) -> bool:
     try:
-        done = subprocess.run(
-            cmd, input=input, text=True, capture_output=True, timeout=timeout, encoding="utf-8", errors="replace"
-        )
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
 
-        return done.returncode == 0
-
-    except (OSError, subprocess.SubprocessError):
+    except OSError:
         return False
+
+    _PLAYING.add(proc)
+
+    try:
+        proc.communicate(input=input, timeout=timeout)
+
+        return proc.returncode == 0
+
+    except subprocess.SubprocessError:
+        proc.kill()
+
+        return False
+
+    finally:
+        _PLAYING.discard(proc)
+
+
+def stop_all() -> None:
+    """Stop speaking now (the popup was closed): ends every running speech/playback process."""
+
+    for proc in list(_PLAYING):
+        try:
+            proc.terminate()
+        except OSError:
+            pass
 
 
 class TextToSpeech:

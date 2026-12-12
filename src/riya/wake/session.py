@@ -126,9 +126,11 @@ def _plain(text: str) -> str:
 class PopupSession:
     def __init__(self, listen, transcribe, submit, speak, chime, open_view, fast=None, log=None, follow_up_seconds: float = 8.0,
                  speak_enabled: bool = True, busy=None, release=None, heard_seconds: float = HEARD_SECONDS, clock=time.monotonic,
-                 translate=None, localize=None, notify=None, agent_cap: float = AGENT_CAP_SECONDS, wake_had_command=None):
+                 translate=None, localize=None, notify=None, agent_cap: float = AGENT_CAP_SECONDS, wake_had_command=None,
+                 stop_speaking=None):
         self.listen = listen              # listen(timeout, cancel_event) -> pcm bytes (b'' if nobody spoke)
         self.wake_had_command = wake_had_command  # () -> True/False: words after "Riya" in the wake utterance (None = unknown)
+        self.stop_speaking = stop_speaking or (lambda: None)
         self.transcribe = transcribe      # transcribe(pcm) -> {"text", "avg_logprob", "no_speech_prob", "seconds"}
         self.submit = submit              # submit(goal) -> job (status, summary, to_dict(), answer())
         self.speak = speak                # speak(text), blocking
@@ -210,10 +212,26 @@ class PopupSession:
         self._poke.set()
         self._set(closed=True, state="closed")
 
+        try:
+            self.stop_speaking()  # closing mid-answer stops the voice at once (it used to talk on, holding the session)
+        except Exception:
+            pass
+
+    def _wait_closing(self, seconds: float = 3.0) -> None:
+        """A session that is closing (closed, thread finishing) is let go before a new one starts, so what is typed
+        or said next goes to the new one instead of being dropped by the old."""
+
+        end = time.monotonic() + seconds
+
+        while self.active and self.closed and time.monotonic() < end:
+            time.sleep(0.05)
+
     # -- entry points --------------------------------------------------------------------------
 
     def start_voice(self, utterance: bytes | None = None, capture=None) -> bool:
         """The wake word was heard. `capture` keeps recording from that instant (see WakeService.follow_wake)."""
+
+        self._wait_closing()
 
         if self.active:
             self.release(capture)
@@ -237,6 +255,8 @@ class PopupSession:
 
     def start_typed(self) -> bool:
         """Hotkey: open the popup with a text box."""
+
+        self._wait_closing()
 
         if self.active:
             self.open_view("type")
