@@ -1,3 +1,19 @@
+# v1.2.1 Voice approvals
+
+Added
+- The voice loop now handles approvals by voice. "What's waiting" reads the
+  pending holds in plain words; "approve" (newest), "approve the first one",
+  "approve all" or a bare "yes" (only when something is waiting) runs them;
+  "reject" / "deny" / "no" turns them down; "undo the last change" puts the
+  most recent undoable change back. While `riya voice` runs, a new hold is
+  announced aloud as soon as it appears, including holds from the daemon,
+  automations, MCP clients and other devices.
+
+Fixed
+- test_timeout_rejects_slow_tool failed on a slow macOS runner (0.187 s against
+  a 0.15 s ceiling). The slow tool now sleeps 2 s against a 0.2 s limit, so the
+  assertion has a wide margin and is unchanged in meaning.
+
 # v1.2.0 Connect everything: MCP catalogue, 200+ service connectors, vault, approvals, automations, devices
 
 Added

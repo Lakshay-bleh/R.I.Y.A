@@ -40,6 +40,37 @@ def split_wake_word(text: str, wake_words: list[str], threshold: float = 0.75):
     return False, ""
 
 
+WAITING = ("what's waiting", "what is waiting", "whats waiting", "anything waiting", "pending approvals", "what needs approval")
+UNDO = ("undo the last change", "undo last change", "undo that change", "undo the last thing")
+APPROVE = {"approve", "approved", "accept", "allow"}
+REJECT = {"reject", "deny", "decline", "refuse"}
+ORDINALS = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "last": -1, "latest": -1, "newest": -1}
+
+
+def describe_hold(hold: dict) -> str:
+    """A pending hold in plain words."""
+
+    source = hold["source"].split(":")[0]
+    who = {"automation": "An automation", "mcp": "An MCP client", "device": "Another device", "daemon": "A background job"}.get(source, "Something")
+
+    return f"{who} wants to {hold['summary'].replace('_', ' ')}"
+
+
+def pick_hold(holds: list[dict], words: list[str]) -> dict | None:
+    """'approve' -> the newest; 'approve the first one' -> the oldest."""
+
+    if not holds:
+        return None
+
+    for word in words:
+        if word in ORDINALS:
+            index = ORDINALS[word]
+
+            return holds[index] if -len(holds) <= index < len(holds) else None
+
+    return holds[-1]
+
+
 def describe_action(tool, arguments: dict) -> str:
     args = ", ".join(f"{key} {value}" for key, value in arguments.items())
     name = tool.name.replace("_", " ").replace(".", " ")
@@ -49,7 +80,7 @@ def describe_action(tool, arguments: dict) -> str:
 
 class VoiceAssistant:
     def __init__(self, stt, tts, mic, run_goal, wake_words=None, emit=print, hotkey_wait=None,
-                 wake_required: bool = True, wake_detector=None):
+                 wake_required: bool = True, wake_detector=None, guard=None, approver=None, undoer=None):
         """run_goal(goal, confirm) -> object with .summary (an AgentResult)."""
 
         self.stt = stt
@@ -61,6 +92,8 @@ class VoiceAssistant:
         self.hotkey_wait = hotkey_wait
         self.wake_required = wake_required
         self.wake_detector = wake_detector
+        # Guardian pieces: pending holds, a function that runs one, one that undoes a change.
+        self.guard, self.approver, self.undoer = guard, approver, undoer
         self.running = True
 
     def say(self, text: str) -> None:
@@ -110,12 +143,78 @@ class VoiceAssistant:
 
             return
 
+        if self.guard is not None and self.handle_guardian(lowered):
+            return
+
         try:
             result = self.run_goal(command, self.confirm)
             self.say(result.summary or "Done.")
 
         except Exception as error:
             self.say(f"Sorry, that failed: {error}")
+
+    def handle_guardian(self, lowered: str) -> bool:
+        """Spoken approvals. True when the phrase was about approvals/undo."""
+
+        words = normalize(lowered)
+        pending = self.guard.holds("pending")
+
+        if any(phrase in lowered for phrase in WAITING):
+            if not pending:
+                self.say("Nothing is waiting for your approval.")
+            else:
+                items = "; ".join(f"{i + 1}, {describe_hold(h)}" for i, h in enumerate(pending[:5]))
+                self.say(f"{len(pending)} waiting. {items}. Say approve or reject.")
+
+            return True
+
+        if any(phrase in lowered for phrase in UNDO):
+            change = next((c for c in reversed(self.guard.changes(50)) if c.get("undo") and c["status"] == "applied"), None)
+
+            if change is None or self.undoer is None:
+                self.say("There is no change I can undo.")
+            else:
+                try:
+                    self.say(self.undoer(change["id"]))
+
+                except Exception as error:
+                    self.say(f"I could not undo it: {error}")
+
+            return True
+
+        word_set = set(words)
+        wants_approve = bool(word_set & APPROVE) or (words == ["yes"] and bool(pending))
+        wants_reject = bool(word_set & REJECT) or (words == ["no"] and bool(pending))
+
+        if not (wants_approve or wants_reject) or len(words) > 6:
+            return False
+
+        if wants_approve and "all" in word_set:
+            targets = pending
+        else:
+            hold = pick_hold(pending, words)
+            targets = [hold] if hold else []
+
+        if not targets:
+            self.say("Nothing is waiting for your approval.")
+
+            return True
+
+        for hold in targets:
+            if wants_reject:
+                self.guard.deny(hold["id"])
+                self.say("Rejected.")
+
+                continue
+
+            try:
+                done = self.approver(hold["id"]) if self.approver else "no approver is set up"
+                self.say(f"Approved. {done}")
+
+            except Exception as error:
+                self.say(f"I could not run it: {error}")
+
+        return True
 
     def step(self) -> None:
         """One turn of the loop (wait for wake word or hotkey, then act)."""
@@ -171,3 +270,42 @@ class VoiceAssistant:
         while self.running and (max_turns is None or turns < max_turns):
             turns += 1
             self.step()
+
+
+class HoldAnnouncer:
+    """Speaks each newly pending hold once while the voice loop runs."""
+
+    def __init__(self, guard, say, interval: float = 3.0):
+        self.guard, self.say, self.interval = guard, say, interval
+        self.seen: set[str] = {h["id"] for h in guard.holds("pending")}  # old ones are not news
+        self._stop = None
+
+    def check(self) -> list[str]:
+        spoken = []
+
+        for hold in self.guard.holds("pending"):
+            if hold["id"] not in self.seen:
+                self.seen.add(hold["id"])
+                text = f"{describe_hold(hold)}. Say approve or reject."
+                self.say(text)
+                spoken.append(text)
+
+        return spoken
+
+    def start(self):
+        import threading
+
+        self._stop = threading.Event()
+
+        def loop():
+            while not self._stop.wait(self.interval):
+                try:
+                    self.check()
+                except Exception:
+                    pass
+
+        threading.Thread(target=loop, daemon=True, name="riya-hold-announcer").start()
+
+    def stop(self) -> None:
+        if self._stop:
+            self._stop.set()
