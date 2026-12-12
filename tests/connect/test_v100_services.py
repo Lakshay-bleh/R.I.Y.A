@@ -71,7 +71,7 @@ def test_secret_file_fallback_roundtrip(no_keyring):
 def test_secret_file_is_owner_only(no_keyring):
     secrets.set_secret("a", "b")
 
-    assert (secrets._file().stat().st_mode & 0o777) == 0o600
+    assert (secrets._enc_file().stat().st_mode & 0o777) == 0o600
 
 
 def test_secret_uses_keyring_when_available(monkeypatch):
@@ -85,7 +85,7 @@ def test_secret_uses_keyring_when_available(monkeypatch):
 
     assert secrets.set_secret("k", "v") == "keyring"
     assert secrets.get_secret("k") == "v"
-    assert not secrets._file().exists()
+    assert not secrets._enc_file().exists()
 
 
 # -- store ------------------------------------------------------------------

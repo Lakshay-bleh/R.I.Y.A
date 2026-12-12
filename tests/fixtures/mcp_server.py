@@ -19,6 +19,7 @@ TOOLS = [
             "required": ["a", "b"],
         },
     },
+    {"name": "getenv", "description": "Return an environment variable.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
     {"name": "boom", "description": "Always fails.", "inputSchema": {"type": "object", "properties": {}}},
 ]
 
@@ -67,6 +68,11 @@ def main():
 
             elif params["name"] == "add":
                 reply(message["id"], {"content": [{"type": "text", "text": str(args["a"] + args["b"])}]})
+
+            elif params["name"] == "getenv":
+                import os
+
+                reply(message["id"], {"content": [{"type": "text", "text": os.environ.get(args["name"], "")}]})
 
             elif params["name"] == "boom":
                 reply(message["id"], {"content": [{"type": "text", "text": "it broke"}], "isError": True})

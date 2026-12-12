@@ -10,8 +10,8 @@ from riya.ai.providers import BackendChoice
 from riya.ai.toolturn import ToolCall, ToolTurn
 
 
-def test_version_is_1_1_0_and_matches_changelog():
-    assert __version__ == "1.1.0"
+def test_version_is_1_2_0_and_matches_changelog():
+    assert __version__ == "1.2.0"
 
 
 def test_dispatch_ignores_non_subcommands():
@@ -134,7 +134,7 @@ def test_connect_test_real_stdio_server(capsys, tmp_path):
     assert cli_ext.dispatch(["riya", "connect", "mcp", "add", "demo", sys.executable, server]) == 0
     assert cli_ext.dispatch(["riya", "connect", "test", "demo"]) == 0
     out = capsys.readouterr().out
-    assert "OK: 3 tool(s)" in out and "mcp.demo.echo" in out
+    assert "OK: 4 tool(s)" in out and "mcp.demo.echo" in out
     assert cli_ext.dispatch(["riya", "connect", "test", "ghost"]) == 1
 
 

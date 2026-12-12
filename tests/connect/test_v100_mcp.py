@@ -23,7 +23,7 @@ def client():
 
 def test_stdio_initialize_lists_and_calls_tools(client):
     assert client.server_info["name"] == "riya-test-server"
-    assert {t["name"] for t in client.list_tools()} == {"echo", "add", "boom"}
+    assert {t["name"] for t in client.list_tools()} == {"echo", "add", "getenv", "boom"}
     assert result_text(client.call_tool("echo", {"text": "hello"})) == "hello"
     assert result_text(client.call_tool("add", {"a": 2, "b": 3})) == "5"
 
@@ -48,7 +48,7 @@ def test_missing_server_command_is_a_clear_error():
 def test_mcp_tools_become_riya_tools_with_risk_from_read_only_hint(client):
     tools = {t.name: t for t in (mcp_tool("demo", client, spec) for spec in client.list_tools())}
 
-    assert set(tools) == {"mcp.demo.echo", "mcp.demo.add", "mcp.demo.boom"}
+    assert set(tools) == {"mcp.demo.echo", "mcp.demo.add", "mcp.demo.getenv", "mcp.demo.boom"}
     assert tools["mcp.demo.echo"].metadata.risk == "safe"
     assert tools["mcp.demo.add"].metadata.risk == "dangerous"
     assert tools["mcp.demo.add"].execute(a=4, b=5) == "9"
@@ -66,7 +66,7 @@ def test_manager_loads_saved_stdio_server_and_tests_it(tmp_path):
         manager.close()
 
     assert "mcp.demo.echo" in names
-    assert ok and "3 tool(s)" in message
+    assert ok and "4 tool(s)" in message
 
 
 def test_manager_skips_a_broken_connection_instead_of_failing(tmp_path):
