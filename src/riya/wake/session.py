@@ -404,6 +404,7 @@ class PopupSession:
 
     def _handle(self, goal: str, meta: dict) -> None:
         started = self.clock()
+        goal = self.tidy(goal) or goal  # typed requests get the same tidying as spoken ones
         self._set(state="working", hint="", steps=[], answer="", pending=None, transcript=goal)
         intent = self.fast(goal)
         path = f"fast:{intent.name}" if intent else "agent"
