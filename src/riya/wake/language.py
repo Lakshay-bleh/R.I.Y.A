@@ -75,11 +75,13 @@ class Translator:
             return text
 
         out = self.chat.complete(
-            [{"role": "system", "content": f"Translate the user's {name(code)} message into plain English. Keep names as they are. "
-                                           "Reply with the English translation only, nothing else."},
-             {"role": "user", "content": text}], max_tokens=80)
+            [{"role": "system", "content": f"You turn {name(code)} requests spoken to a voice assistant into English. Reply with only the "
+                                           "English request on one line: same meaning, no explanation, no answer. Speech recognition "
+                                           "misspells words: read each as the closest real word."},
+             *EXAMPLES,
+             {"role": "user", "content": text}], max_tokens=60, temperature=0.0)
 
-        return _one_line(out) or text
+        return first_line(out, text)
 
     def to_language(self, text: str, code: str) -> str:
         if is_english(code) or not text.strip():
@@ -91,6 +93,21 @@ class Translator:
              {"role": "user", "content": text}], max_tokens=160)
 
         return _one_line(out) or text
+
+
+EXAMPLES = [{"role": "user", "content": "जापान की राजदानी बताओ"}, {"role": "assistant", "content": "Tell me the capital of Japan."},
+            {"role": "user", "content": "यूट्यूब पर कोई गाना चलाओ"}, {"role": "assistant", "content": "Play a song on YouTube."},
+            {"role": "user", "content": "volume thoda kam kar do"}, {"role": "assistant", "content": "Turn the volume down a little."}]
+
+
+def first_line(out: str, original: str) -> str:
+    """The translation only: a model that starts explaining is cut back to its first sentence."""
+
+    line = _one_line((out or "").strip().splitlines()[0] if (out or "").strip() else "")
+    sentence = re.match(r"^(.+?[.?!])(?:\s|$)", line)
+    line = sentence.group(1) if sentence and len(line.split()) > 2 * len(original.split()) + 6 else line
+
+    return line or original
 
 
 def _one_line(text: str) -> str:

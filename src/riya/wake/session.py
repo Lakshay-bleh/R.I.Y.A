@@ -37,7 +37,10 @@ ONE_WORD_OK = {"mute", "unmute", "pause", "play", "resume", "next", "previous", 
 STEP_WORDS = {"web": "Searching the web", "search": "Searching", "fetch": "Reading a page", "screen": "Looking at the screen",
               "click": "Clicking", "type": "Typing", "volume": "Changing the volume", "battery": "Checking the battery",
               "media": "Controlling the music", "open": "Opening", "file": "Working with files", "memory": "Remembering",
-              "run": "Running a command", "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "app": "Working with apps"}
+              "run": "Running a command", "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "app": "Working with apps",
+              "brightness": "Checking the brightness", "disk": "Checking disk space", "system": "Checking this computer",
+              "info": "Checking this computer", "process": "Checking running programs", "network": "Checking the network",
+              "notify": "Sending a notification", "phone": "Using your phone", "remember": "Remembering", "recall": "Remembering"}
 
 
 AGENT_CAP_SECONDS = 60.0
@@ -145,6 +148,7 @@ class PopupSession:
         self.language = "en"
         self._lock = threading.Lock()
         self._typed: list[str] = []
+        self._recorded: list[bytes] = []    # a recording handed in (POST /api/popup/hear) instead of the microphone
         self._poke = threading.Event()      # set when typing arrives or the window is closed
         self._closed_event = threading.Event()
         self.reset()
@@ -219,6 +223,16 @@ class PopupSession:
         threading.Thread(target=self._run, args=("voice", utterance, capture), daemon=True, name="riya-popup-session").start()
 
         return True
+
+    def start_recording(self, pcm: bytes) -> bool:
+        """Answer a recording as if it had just been said after "Riya" (16 kHz mono 16-bit PCM)."""
+
+        if self.active or not pcm:
+            return False
+
+        self._recorded = [pcm]
+
+        return self.start_voice(None)
 
     def start_typed(self) -> bool:
         """Hotkey: open the popup with a text box."""
@@ -315,7 +329,7 @@ class PopupSession:
                 if not self._typed:
                     self._poke.clear()
 
-                audio = self.listen(8.0 if first or attempt else self.follow_up_seconds, self._poke)
+                audio = self._recorded.pop(0) if self._recorded else self.listen(8.0 if first or attempt else self.follow_up_seconds, self._poke)
                 heard = None
 
             if self._typed:
@@ -418,9 +432,9 @@ class PopupSession:
 
         return None
 
-    LEADING_WAKE = re.compile(r"^\W*(?:(?:hey|hi|ok|okay)\W+)?(?:riya|riyah|ria|rhea|rya|reya)\b\W*", re.I)
+    LEADING_WAKE = re.compile(r"^\W*(?:(?:hey|hi|ok|okay|हे)\W+)?(?:(?:riya|riyah|ria|rhea|rya|reya)\b|रिया|रीया)[\W।]*", re.I)
 
-    TRAILING_WAKE = re.compile(r"(?:\W+(?:riya|riyah|ria|rhea|rya|reya))+\W*$", re.I)
+    TRAILING_WAKE = re.compile(r"(?:\W+(?:riya|riyah|ria|rhea|rya|reya|रिया|रीया))+[\W।]*$", re.I)
     POLITE = re.compile(r"^(?:(?:hey|hi|ok|okay|please|so|um|uh|could you|can you|would you|will you|i want you to|i need you to)\W+)+", re.I)
 
     @classmethod
@@ -541,6 +555,9 @@ class PopupSession:
                 pass
 
         extra = {"english": english} if english != goal else {}
+
+        if getattr(self, "_first_text", None) is not None and intent is not None and getattr(intent, "stream", None) is not None:
+            extra["first_words_seconds"] = round(self._first_text - started, 2)  # how long until the answer started to appear
         self.log(event="turn", text=goal, path=path, ok=ok, answer=summary[:160], run_seconds=round(self.clock() - started, 2),
                  sources=list(self.sources), **extra, **{k: v for k, v in meta.items() if k != "language"}, language=language)
 
@@ -560,6 +577,7 @@ class PopupSession:
         """Show the answer as it is written and speak each sentence as soon as it is complete."""
 
         said, pending = "", ""
+        self._first_text = None
         speaker = SentenceSpeaker(self.speak) if self.speak_enabled else None
 
         try:
@@ -572,6 +590,9 @@ class PopupSession:
                 elif kind == "sources":
                     self._set(sources=list(value))
                 elif kind == "text":
+                    if self._first_text is None and value.strip():
+                        self._first_text = self.clock()
+
                     piece = _plain(value)
                     said += piece
                     pending += piece

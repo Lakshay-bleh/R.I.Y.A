@@ -195,6 +195,20 @@ def handle(state, method: str, parts: list[str], body: dict, query: dict):
             if method == "POST" and route == ["popup", "action"]:
                 return 200, {"ok": assistant.session.act(str(body.get("action", "")), str(body.get("text", "")))}
 
+            if method == "POST" and route == ["popup", "hear"]:
+                # a recording answered as if it was just spoken (any audio format ffmpeg/av can read)
+                import base64
+
+                from riya.phone.audio import AudioError, to_pcm
+
+                try:
+                    pcm = to_pcm(base64.b64decode(str(body.get("audio_base64", ""))))
+
+                except (AudioError, ValueError) as error:
+                    return 400, {"error": f"Could not read that recording: {error}"}
+
+                return 200, {"started": assistant.session.start_recording(pcm)}
+
             if method == "POST" and route == ["popup", "open"]:
                 return 200, {"opened": assistant.open_popup(str(body.get("mode", "type")))}
 

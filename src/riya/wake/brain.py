@@ -36,7 +36,7 @@ DONT_KNOW = re.compile(
 SENTENCE_END = re.compile(r"[.!?।]\s|[.!?।]$")
 WEB_SYSTEM = ("You are Riya, a friendly voice assistant. Today is {today}. Answer the question using only the web results below "
               "(prefer the most recent ones). One or two short spoken sentences, plain words, no lists, no markdown, no links, "
-              "do not mention the sources by name. If the results do not answer it, say you could not find it.")
+              "do not mention the sources by name. Never give a number, name or date that is not in the results; if they do not answer it, say you could not find it.")
 
 
 def today_words(today: datetime.date) -> str:
@@ -64,13 +64,14 @@ def chat_messages(question: str, facts=(), language: str = "en", today: datetime
 
 
 class Brain:
-    def __init__(self, chat, memories=None, web=None, today=datetime.date.today, read_timeout: float = 5.0, readers: int = 3):
+    def __init__(self, chat, memories=None, web=None, today=datetime.date.today, read_timeout: float = 5.0, readers: int = 3, localize=None):
         self.chat = chat            # QuickChat: stream(messages) -> pieces
         self.memories = memories    # riya.wake.learn.Memories (or None)
         self._web = web             # riya.web (a fake in tests)
         self.today = today
         self.read_timeout = read_timeout
         self.readers = readers
+        self.localize = localize or (lambda text, language: text)  # fixed English messages into the user's language
 
     @property
     def web(self):
@@ -132,7 +133,9 @@ class Brain:
             results = self.web.search(question)
 
         except Exception as error:
-            yield "text", str(error) if isinstance(error, self.web.WebError) else "I couldn't reach the internet just now."
+            message = str(error) if isinstance(error, self.web.WebError) else "I couldn't reach the internet just now."
+
+            yield "text", message if is_english(language) else self.localize(message, language)
 
             return
 

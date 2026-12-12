@@ -31,8 +31,8 @@ class Assistant:
 
         self.quick_chat = QuickChat()
         self.memories = Memories()
-        self.brain = Brain(self.quick_chat, self.memories)
         self.translator = Translator(self.quick_chat)
+        self.brain = Brain(self.quick_chat, self.memories, localize=self.translator.to_language)
         self._voice_downloads: set[str] = set()
         self.error = ""
         self.hotkey = None
@@ -64,7 +64,7 @@ class Assistant:
         the language the request was made in (self.session.language)."""
 
         from riya.wake.brain import needs_web
-        from riya.wake.chat import is_question, small_talk
+        from riya.wake.chat import is_question, looks_like_task, small_talk
         from riya.wake.intents import Intent, match
         from riya.wake.learn import learn_intent
 
@@ -85,7 +85,7 @@ class Assistant:
             if reply is not None:
                 return Intent("chat", lambda: reply)  # the popup calls run() with no arguments
 
-            if is_question(goal) or needs_web(goal) or self._about_me(goal):
+            if is_question(goal) or (needs_web(goal) and not looks_like_task(goal)) or self._about_me(goal):
                 return self.answer_intent(goal, language)
 
             return None

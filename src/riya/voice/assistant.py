@@ -10,8 +10,12 @@ NO = {"no", "nope", "nah", "cancel", "stop", "don't", "dont", "negative", "decli
 QUIT = ("stop listening", "go to sleep", "goodbye", "good bye", "exit voice", "quit voice")
 
 
+# Words in any script: letters, digits and the vowel signs Indic and Thai scripts write as separate marks.
+WORD = re.compile(r"(?:[^\W_]|'|[\u0300-\u036f\u0900-\u0dff\u0e00-\u0e7f])+")
+
+
 def normalize(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9']+", text.lower())
+    return WORD.findall(text.lower())
 
 
 def parse_yes_no(text: str) -> bool | None:

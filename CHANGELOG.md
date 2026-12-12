@@ -1,3 +1,36 @@
+# v1.5.0 Riya looks things up, remembers you, answers faster, in your language
+
+Added
+- The internet: questions that need fresh or factual answers ("who is the prime
+  minister of India", "price of bitcoin", "latest news about ISRO", "search for
+  ...") are searched (DuckDuckGo, Wikipedia, news headlines; Brave or SearXNG if
+  you set `config web.brave_key` / `config web.searxng_url`), the top pages are
+  read, and the answer is spoken with the sites shown in the popup ("From:
+  wikipedia.org, bbc.com"). When the quick model says it doesn't know, Riya looks
+  it up instead of saying so. The agent gets `web.search` and `web.read` too.
+  Offline mode refuses the internet with a plain message.
+- Learning: "remember that my favourite colour is blue", "my name is ...", "I like
+  ..." are kept and used in answers ("what is my favourite colour"). "What do you
+  know about me" lists them; "forget ..." removes them. Useful web answers are kept
+  with their source and date.
+- Answers appear word by word as they are written and are spoken a sentence at a
+  time, so the first words come in about a second instead of after the whole
+  answer.
+- Long tasks: after 60 seconds Riya says it is still working, carries on in the
+  background, and tells you (notification and voice) when it is done. Each step
+  is shown in plain words ("Searching the web for ...", "Reading bbc.com").
+- Every language: speak (or type) in Hindi or any other language and Riya answers
+  in that language, with a voice for it when one exists (`riya setup languages`
+  downloads the speech model and voices, showing sizes first; a missing voice is
+  fetched the first time it is needed). Commands like the weather work in any
+  language too.
+
+Fixed
+- Hindi was written in Urdu script, and Hindi words were not counted as words
+  (so a Hindi request was refused as "a fragment").
+- Runs that did not finish were recalled as advice and confused the next run.
+- Speech models could hang while downloading on some networks.
+
 # v1.4.3 "Riya, play <song>" plays it; the popup closes properly
 
 Fixed

@@ -63,6 +63,17 @@ def is_question(text: str) -> bool:
     return bool(QUESTION_START.match(said)) or text.strip().endswith("?")
 
 
+def looks_like_task(text: str) -> bool:
+    """Work on this computer, or several steps ("..., then ..."): the agent's job even when it mentions the web."""
+
+    said = _clean(text)
+
+    return (any(re.search(rf"\b{re.escape(word)}\b", said) for word in ACTION_WORDS)
+            or bool(re.search(r"\b(?:my|this|these|those) (?:folder|folders|files?|computer|laptop|pc|downloads|desktop|documents|screen|"
+                              r"phone|disk|drive|photos|pictures|music|videos|emails?|inbox|calendar)\b", said))
+            or bool(re.search(r"\b(?:then|after that|and also|step by step)\b", said)))
+
+
 SYSTEM = ("You are Riya, a friendly voice assistant. Answer in one or two short spoken sentences, plain words, "
           "no lists, no markdown. If you do not know, say so briefly.")
 

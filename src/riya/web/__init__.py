@@ -348,17 +348,17 @@ def search(query: str, limit: int = 5, getter=None, wiki: bool | None = None, fr
         found = {name: future.result() for name, future in futures.items()}
 
     results = found["web"]
-    known = {r.url for r in results}
-    wiki_hits = [r for r in found["wiki"] if r.url not in known][:1]
 
     if fresh or not results:
         results = found["news"] + results
 
     if wiki or not results:
-        results = wiki_hits + results
+        # the encyclopedia's article first (moved up if the web results already had it)
+        article = found["wiki"][:1]
+        results = article + [r for r in results if r.url not in {a.url for a in article}]
 
     if not results:
-        raise WebError(f"I searched the web for {query} but found nothing.")
+        raise WebError(f"I searched the web for {query if len(query) < 60 else 'that'} but found nothing.")
 
     return results[:limit]
 

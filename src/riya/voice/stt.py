@@ -32,7 +32,13 @@ class FasterWhisperSTT(SpeechToText):
             from faster_whisper import WhisperModel
 
             size = model_size or os.environ.get("RIYA_WHISPER_MODEL", "base.en")
-            model = WhisperModel(size, device="auto", compute_type="int8")
+
+            try:
+                # a model already on disk loads without asking the hub (that check alone took 80 s on a slow link)
+                model = WhisperModel(size, device="auto", compute_type="int8", local_files_only=True)
+
+            except Exception:
+                model = WhisperModel(size, device="auto", compute_type="int8")
 
         self.model = model
         self.languages = languages  # "auto" (any language), "en", or "en,hi" (only these)
