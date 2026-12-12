@@ -1,3 +1,12 @@
+# v1.4.2 Small talk answers again
+
+Fixed
+- "How are you" showed "I could not do that: ... missing 1 required positional
+  argument" instead of answering: the new instant replies were called the wrong
+  way by the popup. A test now runs them exactly as the popup does.
+- "Bye" (and "goodbye", "see you") closes the popup instead of being asked to
+  say it again.
+
 # v1.4.1 Fixes from the first real use of the voice assistant
 
 Fixed

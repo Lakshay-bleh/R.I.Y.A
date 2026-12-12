@@ -119,6 +119,10 @@ def test_the_fast_path_runs_tools_through_the_daemon_not_a_model(api):
     assert intent.run() == "Volume set to 30 percent." and ran == [("os.volume_set", {"level": 30}, "popup")]
     # 1.4.1: a plain question gets a quick spoken answer; real tasks still go to the agent
     assert api.state.assistant.match_fast("explain quantum computing simply").name == "answer"
+    # the popup runs every fast intent with no arguments (1.4.1 crashed here on "how are you")
+    assert api.state.assistant.match_fast("how are you").run().startswith(("I'm doing great", "All good"))
+    api.state.assistant.quick_chat.answer = lambda question: "Quantum computers use qubits."
+    assert api.state.assistant.match_fast("explain quantum computing simply").run() == "Quantum computers use qubits."
     assert api.state.assistant.match_fast("organise my downloads folder by file type") is None
 
 

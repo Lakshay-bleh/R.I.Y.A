@@ -23,14 +23,15 @@ import time
 
 from riya.voice.assistant import normalize, parse_yes_no, split_wake_word
 
-CLOSERS = ("never mind", "nevermind", "cancel", "stop", "close", "that's all", "that is all", "thanks", "thank you", "go away", "dismiss")
+CLOSERS = ("never mind", "nevermind", "cancel", "stop", "close", "that's all", "that is all", "thanks", "thank you", "go away", "dismiss",
+           "bye", "goodbye", "bye bye", "ok bye", "okay bye", "see you", "good night")
 WAKE_WORDS = ["riya", "ria", "rhea", "hey riya"]
 MIN_LOGPROB = -1.0
 MAX_NO_SPEECH = 0.6
 HEARD_SECONDS = 1.2
 AGAIN = "Sorry, say that again?"
 ONE_WORD_OK = {"mute", "unmute", "pause", "play", "resume", "next", "previous", "skip", "screenshot", "lock", "battery", "time", "date", "stop",
-               "cancel", "yes", "no", "louder", "quieter", "thanks"}
+               "cancel", "yes", "no", "louder", "quieter", "thanks", "bye", "goodbye", "hello", "hi", "hey", "okay", "ok"}
 
 
 class PopupSession:

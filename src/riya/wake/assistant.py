@@ -59,10 +59,10 @@ class Assistant:
             reply = small_talk(goal)
 
             if reply is not None:
-                return Intent("chat", lambda _run: reply)
+                return Intent("chat", lambda: reply)  # the popup calls run() with no arguments
 
             if is_question(goal):
-                return Intent("answer", lambda _run: self.quick_chat.answer(goal))
+                return Intent("answer", lambda: self.quick_chat.answer(goal))
 
             return None
 

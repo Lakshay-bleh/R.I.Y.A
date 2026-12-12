@@ -165,3 +165,10 @@ def test_the_popup_no_longer_closes_itself_when_it_loses_focus():
     focus_out = source.split("def focus_out", 1)[1].split("\n    window.connect", 1)[0]
 
     assert 'act("close")' not in focus_out
+
+
+def test_bye_closes_the_popup_instead_of_asking_again():
+    from riya.wake.session import PopupSession
+
+    assert PopupSession._is_closer("Bye!") and PopupSession._is_closer("ok bye")
+    assert PopupSession._doubt("Bye!", {"avg_logprob": -0.5, "no_speech_prob": 0.1}) == ""
