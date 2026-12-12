@@ -52,3 +52,22 @@ def test_no_extra_speech_pass_when_the_wake_listener_already_knows():
     heard, audio = session._after_wake(capture)
 
     assert calls == [] and heard is None and capture.start_timeout <= 1.5
+
+
+def test_indian_english_guessed_as_hindi_stays_english_when_the_english_reading_is_sure():
+    from riya.voice.stt import transcribe_with_details
+
+    class Model:
+        model = types.SimpleNamespace(is_multilingual=True)
+        calls = []
+
+        def detect_language(self, audio, **kw):
+            raise AssertionError("not needed: the English reading was sure")
+
+        def transcribe(self, audio, **kw):
+            self.calls.append(kw["language"])
+
+            return [types.SimpleNamespace(text=" What's my favourite colour?", start=0, end=1, avg_logprob=-0.3, no_speech_prob=0.02)], None
+
+    out = transcribe_with_details(Model(), b"\x10\x00" * 16000)
+    assert out["language"] == "en" and out["text"] == "What's my favourite colour?" and Model.calls == ["en"]

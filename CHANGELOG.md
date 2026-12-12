@@ -7,6 +7,10 @@ Fixed
   otherwise it is English.
 - "Riya, close." was refused as too short; "close", "stop", "bye" are now always
   taken as goodbyes.
+- Indian English was often taken for Hindi ("Riya, what's my favourite colour"
+  was written in Hindi script, translated as "the capital of Japan" and answered
+  in Hindi). Commands are now read as English first; only when that reading is
+  unsure is the language checked and another one tried.
 - Reading a command took 6-8 s: an extra speech-model pass ran only to see whether
   a command followed "Riya". The wake listener already knows, so that pass is gone.
 
