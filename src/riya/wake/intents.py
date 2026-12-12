@@ -394,15 +394,12 @@ def _files_say(tool: str, args: dict, key: str = "message"):
 
 def _find_files(kind: str, words: str):
     def go(run):
-        folders = ("~/Documents", "~/Downloads", "~/Desktop", "~/Pictures", "~/Videos", "~")
+        result = run("files.search", {"folder": "~", "name": words, "kind": kind, "limit": 5})
 
-        for folder in folders:
-            result = run("files.search", {"folder": folder, "name": words, "kind": kind, "limit": 5})
+        if result["count"]:
+            return result["summary"]
 
-            if result["count"]:
-                return result["summary"]
-
-        for folder in folders[:3]:
+        for folder in ("~/Documents", "~/Downloads", "~/Desktop"):
             result = run("files.search", {"folder": folder, "content": words, "kind": kind, "limit": 5})
 
             if result["count"]:

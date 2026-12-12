@@ -86,7 +86,7 @@ def test_find_looks_by_name_first_then_inside_the_files():
     answer = match("find the pdf about rent").run(run)
 
     assert "found no pdf about rent" in answer
-    assert run.calls[0][1]["name"] == "rent" and any(a.get("content") == "rent" for _t, a in run.calls)
+    assert run.calls[0][1]["name"] == "rent" and run.calls[0][1]["folder"] == "~" and any(a.get("content") == "rent" for _t, a in run.calls)
 
 
 def test_describe_intent_says_what_the_vision_model_saw():

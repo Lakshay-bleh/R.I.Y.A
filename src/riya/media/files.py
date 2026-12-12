@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -253,7 +254,7 @@ class Files:
     # ------------------------------------------------------------------ search / sizes
 
     def search(self, folder: str = "~", name: str = "", content: str = "", kind: str = "", newer_than_days: float | None = None,
-               older_than_days: float | None = None, min_mb: float | None = None, max_mb: float | None = None, limit: int = 30) -> dict:
+               older_than_days: float | None = None, min_mb: float | None = None, max_mb: float | None = None, limit: int = 30, budget: float = 10) -> dict:
         root = resolve(folder)
 
         if not root.exists():
@@ -261,10 +262,12 @@ class Files:
 
         exts = KINDS.get(kind.lower()) if kind else None
         words = [w for w in name.lower().replace("-", " ").replace("_", " ").split() if w]
-        needle = content.lower()
+        needle = re.compile(r"\b" + re.escape(content.lower()) + r"\b") if content else None
         now = time.time()
+        deadline = now + budget
         found = []
         scanned = 0
+        stopped = False
         skip = {".git", "node_modules", ".cache", ".venv", "__pycache__", ".local", ".npm", ".cargo", ".riya"}
 
         for dirpath, dirs, files in os.walk(root):
@@ -274,7 +277,8 @@ class Files:
                 path = Path(dirpath) / entry
                 scanned += 1
 
-                if scanned > 200000:
+                if scanned > 200000 or time.time() > deadline:
+                    stopped = True
                     break
 
                 if exts and path.suffix.lower() not in exts:
@@ -314,9 +318,11 @@ class Files:
         if items:
             note(items[0]["path"])
 
-        return {"items": items, "count": len(found), "summary": (f"Found {len(found)} file(s); the newest is {items[0]['path']}." if items else "I found nothing like that.")}
+        said = f"Found {len(found)} file(s); the newest is {items[0]['path']}." if items else "I found nothing like that."
 
-    def _has_text(self, path: Path, needle: str) -> bool:
+        return {"items": items, "count": len(found), "stopped_early": stopped, "summary": said + (" (I stopped looking after a while.)" if stopped else "")}
+
+    def _has_text(self, path: Path, needle) -> bool:
         if path.stat().st_size > 20_000_000:
             return False
 
@@ -326,14 +332,14 @@ class Files:
             if suffix in (".pdf", ".docx", ".xlsx", ".pptx"):
                 from riya.media.docs import Docs
 
-                return needle in Docs().text(path, 200000).lower()
+                return bool(needle.search(Docs().text(path, 30000).lower()))
 
             raw = path.read_bytes()
 
             if b"\x00" in raw[:2048]:
                 return False
 
-            return needle in raw.decode("utf-8", errors="ignore").lower()
+            return bool(needle.search(raw.decode("utf-8", errors="ignore").lower()))
 
         except Exception:
             return False
