@@ -178,12 +178,21 @@ def _open_thing(name: str, system: str | None = None, popen=subprocess.Popen, wh
 
         command = table.get(name)
 
-        if command is None or not which(command[0]):
-            raise LookupError(name)
+        if command is not None and which(command[0]):
+            popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
 
-        popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+            return f"Opening {name}."
 
-        return f"Opening {name}."
+        from riya.wake.apps import find_app, installed_apps, launch
+
+        app = find_app(name, installed_apps(system))
+
+        if app is None:
+            raise LookupError(f"I could not find an app called {name} on this computer")
+
+        launch(app, system)
+
+        return f"Opening {app.name}."
 
     return go
 
@@ -332,6 +341,11 @@ def match(text: str, system: str | None = None) -> Intent | None:
         name = m.group(1).strip()
 
         if name in SITES or re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?", name) or name in {k for table in APPS.values() for k in table}:
+            return intent("open", _open_thing(name, system))
+
+        from riya.wake.apps import find_app, installed_apps
+
+        if len(name.split()) <= 4 and find_app(name, installed_apps(system)) is not None:
             return intent("open", _open_thing(name, system))
 
     return None

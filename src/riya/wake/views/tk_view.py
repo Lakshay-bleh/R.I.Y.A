@@ -46,9 +46,18 @@ def main(argv: list[str]) -> int:
     def refresh() -> None:
         try:
             snapshot = api.state()
+            seen["failures"] = 0
 
         except Exception:
-            root.destroy()
+            # a busy daemon can miss a poll: only give up after ~10 s without an answer
+            seen["failures"] = seen.get("failures", 0) + 1
+
+            if seen["failures"] > 60:
+                root.destroy()
+
+                return
+
+            root.after(150, refresh)
 
             return
 

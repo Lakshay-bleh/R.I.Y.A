@@ -122,7 +122,8 @@ def test_faster_whisper_transcribes_int16_pcm_and_reports_confidence():
 
     assert FasterWhisperSTT(model=Model()).transcribe(pcm) == "open notepad"
     assert result["text"] == "open notepad" and result["avg_logprob"] == pytest.approx(-0.3) and result["no_speech_prob"] == 0.03
-    assert str(seen["dtype"]) == "float32" and seen["max"] == 0.5
+    # 1.4.1: quiet speech is brought up to a normal level (peak 0.7) before recognition
+    assert str(seen["dtype"]) == "float32" and seen["max"] == pytest.approx(0.7, abs=0.01)
     # the voice filter and a prompt of common commands are always on
     assert seen["kwargs"]["vad_filter"] is True and "volume" in seen["kwargs"]["initial_prompt"] and seen["kwargs"]["language"] == "en"
 

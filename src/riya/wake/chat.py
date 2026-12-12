@@ -1,0 +1,125 @@
+"""Talking, not doing: small talk answered at once, and questions answered in one short
+call to the local model (no tools, no planning), so "how are you" or "what is the capital
+of France" gets a spoken reply in seconds instead of going through the whole agent."""
+
+from __future__ import annotations
+
+import random
+import re
+import threading
+
+ACTION_WORDS = ("open", "close", "set", "turn", "switch", "start", "stop", "launch", "create", "make", "delete", "remove", "send",
+                "play", "pause", "install", "uninstall", "move", "copy", "rename", "write", "download", "upload", "run", "kill",
+                "schedule", "remind", "book", "call", "message", "email", "change", "enable", "disable", "connect", "lock", "restart",
+                "shut", "increase", "decrease", "mute", "unmute", "find my", "search my", "list my", "show my", "check my", "post", "commit")
+QUESTION_START = re.compile(r"^(what|what's|whats|who|who's|why|how|how's|when|where|which|is|are|was|were|do|does|did|can you tell|"
+                            r"tell me|explain|define|describe|give me|say|translate|calculate|could you tell|should i)\b")
+
+SMALL_TALK = [
+    (r"^(hi|hello|hey|hiya|yo|namaste|good (morning|afternoon|evening))( riya)?$",
+     ["Hi! What can I do for you?", "Hello! How can I help?"]),
+    (r"^how (are|r) (you|u)( doing| today)?$|^how's it going$|^what's up$|^whats up$|^sup$",
+     ["I'm doing great, thanks for asking. What can I do for you?", "All good here! What do you need?"]),
+    (r"^(who|what) are you$|^what('s| is) your name$|^introduce yourself$",
+     ["I'm Riya, your assistant on this computer. I can open apps, change settings, answer questions and run tasks for you."]),
+    (r"^what can you do$|^help$|^what do you do$",
+     ["I can open apps and websites, change volume, brightness, Wi-Fi and Bluetooth, play music, take screenshots, "
+      "answer questions, and run longer tasks for you. Just say Riya and tell me."]),
+    (r"^(thanks|thank you|thank you so much|thanks a lot|great|awesome|nice|cool|good job|well done)( riya)?$",
+     ["You're welcome!", "Happy to help!", "Anytime!"]),
+    (r"^(good night|bye|goodbye|see you|see ya)( riya)?$", ["Bye! Just say Riya when you need me."]),
+    (r"^(are you there|you there|can you hear me)$", ["Yes, I'm here. What do you need?"]),
+]
+
+
+def _clean(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9' ]+", " ", text.lower())).strip()
+
+
+def small_talk(text: str, pick=random.choice) -> str | None:
+    said = _clean(text)
+
+    for pattern, replies in SMALL_TALK:
+        if re.match(pattern, said):
+            return pick(replies)
+
+    return None
+
+
+def is_question(text: str) -> bool:
+    """A question to answer from knowledge, not a task to carry out on the computer."""
+
+    said = _clean(text)
+
+    if not said:
+        return False
+
+    if any(re.search(rf"\b{re.escape(word)}\b", said) for word in ACTION_WORDS):
+        return False
+
+    if re.search(r"\b(my|this computer|my laptop|my files|my screen|my battery|my wifi)\b", said):
+        return False  # about this machine: the agent and its tools know, the model alone does not
+
+    return bool(QUESTION_START.match(said)) or text.strip().endswith("?")
+
+
+SYSTEM = ("You are Riya, a friendly voice assistant. Answer in one or two short spoken sentences, plain words, "
+          "no lists, no markdown. If you do not know, say so briefly.")
+
+
+class QuickChat:
+    """One short answer from the small local model, kept loaded so it answers in seconds."""
+
+    def __init__(self, model: str | None = None, client=None, keep_alive: str = "30m"):
+        self._model, self._client, self.keep_alive = model, client, keep_alive
+        self._lock = threading.Lock()
+
+    @property
+    def client(self):
+        if self._client is None:
+            from riya.local.ollama import OllamaClient
+
+            self._client = OllamaClient(timeout=90.0)
+
+        return self._client
+
+    def model(self) -> str | None:
+        if self._model is None:
+            from riya.ai.providers import pick_local_models
+
+            names = [m["name"] for m in self.client.models()]
+            self._model = pick_local_models(names, small=True)[0] or ""
+
+        return self._model or None
+
+    def warm(self) -> bool:
+        """Load the model now (in the background) so the first question is not slow."""
+
+        try:
+            model = self.model()
+
+            if not model:
+                return False
+
+            self.client.chat(model, [{"role": "user", "content": "hi"}], options={"num_predict": 1}, keep_alive=self.keep_alive)
+
+            return True
+
+        except Exception:
+            return False
+
+    def answer(self, question: str) -> str:
+        model = self.model()
+
+        if not model:
+            raise RuntimeError("no local model is installed; run: riya setup local")
+
+        with self._lock:
+            reply = self.client.chat(model, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}],
+                                     options={"num_predict": 120, "temperature": 0.4}, keep_alive=self.keep_alive)
+
+        text = ((reply.get("message") or {}).get("content") or "").strip()
+        text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+        text = re.sub(r"[*_#`]+", "", text)
+
+        return text or "Sorry, I don't have an answer for that."

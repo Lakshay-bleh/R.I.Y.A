@@ -30,6 +30,11 @@ DECOYS = ("korea", "area", "reality", "aria", "arya", "mariah", "mario", "leah",
           "really", "sofia", "ryan", "yeah", "dear", "diary", "serious", "yearly", "idea", "hearing")
 
 
+# What a lone "Riya" turns into in the small model. Only checked further (never woken on directly) when one
+# of these opens the utterance, so "Korea" in the middle of a sentence still never wakes anything.
+LOOKALIKES = ("korea", "area", "aria", "arya", "leah", "lia", "mia", "ready", "idea", "dear")
+
+
 def rms(block: bytes) -> float:
     """Loudness of a 16-bit block (every 4th sample is plenty for a gate)."""
 
@@ -65,6 +70,8 @@ class WakeDetector:
         self.fed_blocks = 0
         self.total_blocks = 0
         self.last_hit: dict = {}  # what the last wake looked like (words and confidence; never audio)
+        self.verify = None        # verify(pcm) -> bool: a second opinion from the full speech model (set by the service)
+        self.verified = 0
 
     @property
     def threshold(self) -> float:
@@ -141,6 +148,20 @@ class WakeDetector:
 
         if not words:
             found = bool(self.targets & set((result.get("text") or "").split()))
+
+        if not found and self.verify is not None:
+            # Said on its own, "Riya" usually comes out of the small model as "Korea" or "area". When a
+            # look-alike opens the utterance, ask the full speech model (first 2.5 s only) what was said.
+            spoken = [item.get("word") for item in words] or (result.get("text") or "").split()
+            first = next((w for w in spoken if w not in GREETING), "")
+
+            if first in LOOKALIKES or (first in self.targets):
+                try:
+                    found = bool(self.verify(bytes(self._utterance[: int(2.5 * RATE) * 2])))
+                except Exception:
+                    found = False
+
+                self.verified += 1
 
         if found:
             self.last_hit = {"words": [(i.get("word"), round(float(i.get("conf", 1.0)), 2)) for i in words],
