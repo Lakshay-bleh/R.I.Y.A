@@ -489,6 +489,15 @@ def serve(agent_runner, announce=print, lan: bool = False, manager=None, supervi
     state.autos.start()
     state.phone.autostart()
 
+    if not os.environ.get("RIYA_NO_USB_WATCH"):
+        try:
+            from riya.connectivity.usbwatch import start_watcher
+
+            start_watcher(state._auto_notify)  # says "a phone was plugged in" and so on
+
+        except Exception as error:
+            announce(f"USB watching unavailable: {error}")
+
     try:
         from riya.wake.assistant import Assistant
 
@@ -519,6 +528,13 @@ def serve(agent_runner, announce=print, lan: bool = False, manager=None, supervi
         state.autos.stop()
         supervisor.stop()
         state.phone.close_tunnel()
+
+        try:
+            from riya.connectivity.usbwatch import stop_watcher
+
+            stop_watcher()
+        except Exception:
+            pass
 
         if state.assistant is not None:
             state.assistant.stop()
