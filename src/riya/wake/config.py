@@ -14,7 +14,8 @@ DEFAULTS = {
     "popup_hotkey": "<Super>r",
     "speak": True,            # speak answers aloud
     "chime": True,
-    "stt_model": "base.en",   # faster-whisper model for commands (tiny.en is faster, small.en is more accurate)
+    "stt_model": "auto",      # faster-whisper model for commands: "auto" = small (any language) with a GPU, base without one
+    "languages": "auto",      # languages understood: "auto" (any), "en", or a list like "en,hi"
     "voice_model": "",        # small local model for voice requests that need the agent ("" = pick a small one)
 }
 
@@ -26,7 +27,36 @@ def load() -> dict:
     except (OSError, ValueError):
         data = {}
 
+    if data.get("stt_model") == "base.en" and "languages" not in data:
+        data.pop("stt_model")  # 1.4 saved its English-only default; 1.5 understands every language
+
     return {**DEFAULTS, **{k: v for k, v in data.items() if k in DEFAULTS}}
+
+
+def has_gpu() -> bool:
+    try:
+        import ctranslate2
+
+        return ctranslate2.get_cuda_device_count() > 0
+
+    except Exception:
+        return False
+
+
+def command_model(settings: dict | None = None, gpu=has_gpu) -> str:
+    """The speech model for commands. Measured on a GTX 1650 for a 3-4 s command: small 1.0-1.2 s (GPU),
+    base 0.4 s (GPU) but it writes Hindi in Urdu script; on a busy CPU small takes ~2.5 s, base ~1.5 s."""
+
+    settings = settings or load()
+    chosen = settings.get("stt_model") or "auto"
+
+    if chosen != "auto":
+        return chosen
+
+    if settings.get("languages") == "en":
+        return "base.en"
+
+    return "small" if gpu() else "base"
 
 
 def save(**changes) -> dict:

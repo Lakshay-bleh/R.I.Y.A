@@ -108,18 +108,51 @@ class QuickChat:
         except Exception:
             return False
 
-    def answer(self, question: str) -> str:
+    def complete(self, messages: list[dict], max_tokens: int = 120, temperature: float = 0.2) -> str:
+        """One whole reply (used for short translations)."""
+
         model = self.model()
 
         if not model:
             raise RuntimeError("no local model is installed; run: riya setup local")
 
         with self._lock:
-            reply = self.client.chat(model, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}],
+            reply = self.client.chat(model, messages, options={"num_predict": max_tokens, "temperature": temperature}, keep_alive=self.keep_alive)
+
+        return ((reply.get("message") or {}).get("content") or "").strip()
+
+    def stream(self, messages: list[dict], max_tokens: int = 160, temperature: float = 0.4):
+        """The reply piece by piece as the model writes it."""
+
+        model = self.model()
+
+        if not model:
+            raise RuntimeError("no local model is installed; run: riya setup local")
+
+        with self._lock:
+            yield from self.client.chat_stream(model, messages, options={"num_predict": max_tokens, "temperature": temperature},
+                                               keep_alive=self.keep_alive)
+
+    def answer(self, question: str, facts=(), language: str = "en") -> str:
+        """A whole short answer (the streaming path is riya.wake.brain.Brain)."""
+
+        from riya.wake.brain import chat_messages
+
+        model = self.model()
+
+        if not model:
+            raise RuntimeError("no local model is installed; run: riya setup local")
+
+        with self._lock:
+            reply = self.client.chat(model, chat_messages(question, facts, language),
                                      options={"num_predict": 120, "temperature": 0.4}, keep_alive=self.keep_alive)
 
         text = ((reply.get("message") or {}).get("content") or "").strip()
-        text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
-        text = re.sub(r"[*_#`]+", "", text)
 
-        return text or "Sorry, I don't have an answer for that."
+        return tidy_answer(text) or "Sorry, I don't have an answer for that."
+
+
+def tidy_answer(text: str) -> str:
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
+
+    return re.sub(r"[*_#`]+", "", text).strip()

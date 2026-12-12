@@ -88,11 +88,16 @@ def describe(snapshot: dict) -> dict:
     status = snapshot.get("hint") or {"listening": "Listening...", "thinking": "Understanding...", "working": "Working on it...",
                                       "answer": "", "closed": ""}.get(state, "")
 
+    sources = snapshot.get("sources") or []
+    lines = [f"- {s}" for s in steps[-4:]] + (["From: " + ", ".join(sources[:3])] if sources else [])
+    partial = snapshot.get("partial") or ""
+
     return {
         "status": status,
         "transcript": snapshot.get("transcript", ""),
-        "steps": "\n".join(f"- {s}" for s in steps[-4:]),
-        "answer": snapshot.get("answer", ""),
+        "steps": "\n".join(lines),
+        # the answer appears word by word while it is being written
+        "answer": snapshot.get("answer", "") or (partial + " ..." if partial else ""),
         "pending": snapshot.get("pending"),
         # you can always type: to ask, or to correct what RIYA heard
         "entry": state != "closed",

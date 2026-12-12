@@ -677,7 +677,7 @@ def test_voice_log_has_one_line_per_turn_no_audio_and_no_secrets():
 
 
 def test_config_defaults_validation_and_unknown_keys():
-    assert config.load()["sensitivity"] == 0.5 and config.load()["stt_model"] == "base.en" and config.load()["follow_up_seconds"] == 8
+    assert config.load()["sensitivity"] == 0.5 and config.load()["stt_model"] == "auto" and config.load()["follow_up_seconds"] == 8
     assert config.save(paused=True, bogus=1)["paused"] is True and "bogus" not in config.load()
     with pytest.raises(ValueError):
         config.save(sensitivity=3)

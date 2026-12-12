@@ -132,7 +132,7 @@ class OllamaClient:
                     return
 
     def embed(self, model: str, texts: list[str]) -> list[list[float]]:
-        data = self._post("/api/embed", {"model": model, "input": texts}, 120)
+        data = self._post("/api/embed", {"model": model, "input": texts, "keep_alive": "30m"}, 120)
 
         return data["embeddings"]
 

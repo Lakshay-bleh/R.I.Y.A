@@ -25,20 +25,23 @@ class SpeechToText:
 class FasterWhisperSTT(SpeechToText):
     name = "faster-whisper"
 
-    def __init__(self, model_size: str | None = None, model=None):
+    def __init__(self, model_size: str | None = None, model=None, languages: str = "auto"):
         if model is None:
+            # The hub's newer download path hangs on some networks; the plain one always finishes.
+            os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
             from faster_whisper import WhisperModel
 
             size = model_size or os.environ.get("RIYA_WHISPER_MODEL", "base.en")
             model = WhisperModel(size, device="auto", compute_type="int8")
 
         self.model = model
+        self.languages = languages  # "auto" (any language), "en", or "en,hi" (only these)
 
     def transcribe(self, pcm: bytes) -> str:
         return self.transcribe_detailed(pcm)["text"]
 
     def transcribe_detailed(self, pcm: bytes) -> dict:
-        return transcribe_with_details(self.model, pcm)
+        return transcribe_with_details(self.model, pcm, languages=self.languages)
 
 
 PROMPT = ("Riya, voice commands for Riya: open YouTube and play lofi music, set the volume to thirty percent, brightness, mute, "
@@ -50,28 +53,84 @@ def clean_text(text: str) -> str:
     return " ".join(text.split())
 
 
-def transcribe_with_details(model, pcm: bytes, prompt: str = PROMPT) -> dict:
+# Whisper often writes Hindi in Urdu script and labels Hinglish as Urdu: for an Indian user these are Hindi.
+SAME_AS = {"ur": "hi"}
+ENGLISH_FLOOR = 0.3  # an Indian accent can make English look like Hindi: English wins unless clearly not English
+
+
+def _vad_options(**values):
+    """detect_language wants VadOptions (transcribe takes a dict)."""
+
+    try:
+        from faster_whisper.vad import VadOptions
+
+        return VadOptions(**values)
+
+    except Exception:
+        return values
+
+
+def is_multilingual(model) -> bool:
+    inner = getattr(getattr(model, "model", None), "is_multilingual", None)
+
+    return bool(inner) if inner is not None else bool(getattr(model, "multilingual", False))
+
+
+def pick_language(probabilities: list, allowed: str = "auto") -> tuple[str, float]:
+    """(language, probability) from Whisper's guesses: English unless another language clearly wins."""
+
+    allowed_set = {a.strip() for a in allowed.split(",") if a.strip()} if allowed and allowed != "auto" else set()
+    merged: dict[str, float] = {}
+
+    for code, probability in probabilities:
+        code = SAME_AS.get(code, code)
+        merged[code] = merged.get(code, 0.0) + probability
+
+    if allowed_set:
+        merged = {c: p for c, p in merged.items() if c in allowed_set} or {"en": 1.0}
+
+    best = max(merged, key=merged.get) if merged else "en"
+
+    if best != "en" and merged.get("en", 0.0) >= ENGLISH_FLOOR and "en" in (allowed_set or merged):
+        best = "en"
+
+    return best, round(merged.get(best, 0.0), 3)
+
+
+def transcribe_with_details(model, pcm: bytes, prompt: str = PROMPT, languages: str = "auto") -> dict:
     """Whisper with the voice-activity filter and a prompt of common commands.
 
     Returns text plus how sure the model was: avg_logprob (closer to 0 is better) and
     no_speech_prob (closer to 0 is better), so callers can refuse to act on a guess.
+    A multilingual model first works out the language ("language" in the result); English keeps
+    the command prompt, other languages are written in their own script.
     """
 
     import numpy as np
 
     audio = normalise_level(np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0)
+    language, confidence = "en", 1.0
+
+    if languages not in ("en", "") and is_multilingual(model) and audio.size:
+        try:
+            _, _, guesses = model.detect_language(audio, vad_filter=True, vad_parameters=_vad_options(threshold=0.3))
+            language, confidence = pick_language(guesses, languages)
+
+        except Exception:
+            language, confidence = "en", 0.0
+
     # A laptop's built-in mic is quiet: without the level fix above, and with the voice filter at its
     # default strictness, most of a sentence was cut away and only one word ("video") was left.
-    segments, _ = model.transcribe(audio, language="en", beam_size=3, vad_filter=True,
+    segments, _ = model.transcribe(audio, language=language, beam_size=3, vad_filter=True,
                                    vad_parameters={"threshold": 0.3, "min_silence_duration_ms": 600, "speech_pad_ms": 300},
-                                   initial_prompt=prompt, condition_on_previous_text=False)
+                                   initial_prompt=prompt if language == "en" else None, condition_on_previous_text=False)
     pieces = list(segments)
     total = sum(max(s.end - s.start, 0.01) for s in pieces) or 1.0
     logprob = sum(s.avg_logprob * max(s.end - s.start, 0.01) for s in pieces) / total if pieces else -9.0
 
     return {"text": clean_text(" ".join(s.text for s in pieces)), "avg_logprob": round(logprob, 3),
             "no_speech_prob": round(max((s.no_speech_prob for s in pieces), default=1.0), 3),
-            "seconds": round(len(audio) / RATE_HZ, 2)}
+            "seconds": round(len(audio) / RATE_HZ, 2), "language": language, "language_probability": confidence}
 
 
 RATE_HZ = 16000

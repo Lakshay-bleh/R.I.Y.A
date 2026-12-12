@@ -18,6 +18,7 @@ from riya.wake.intents import Intent
 
 USER, WEB = "user", "web"
 RELEVANT = 0.55
+WEB_RELEVANT = 0.75
 _SWAPS = [(r"\bmy\b", "your"), (r"\bmine\b", "yours"), (r"\bi am\b", "you are"), (r"\bi'm\b", "you're"), (r"\bi\b", "you"), (r"\bme\b", "you"),
           (r"\bmyself\b", "yourself"), (r"\bi've\b", "you've"), (r"\bam\b", "are")]
 
@@ -135,10 +136,12 @@ class Memories:
         """Facts worth knowing before answering question (user facts and dated web facts)."""
 
         memories = self._with_tag(USER) + self._with_tag(WEB)
-        texts = [self.describe(m) for m in memories]
-        ranked = sorted(zip(self._scores(question, [str(m.value) for m in memories]), texts), reverse=True)
+        scores = self._scores(question, [str(m.value) for m in memories])
+        # a web fact must be about the same thing (it is long and shares words like "India" with many questions)
+        ranked = sorted(((score, self.describe(m)) for score, m in zip(scores, memories)
+                         if score >= (WEB_RELEVANT if WEB in (m.tags or []) else RELEVANT)), key=lambda pair: -pair[0])
 
-        return [text for score, text in ranked[:limit] if score >= RELEVANT]
+        return [text for _, text in ranked[:limit]]
 
     @staticmethod
     def describe(memory) -> str:

@@ -40,10 +40,23 @@ STEP_WORDS = {"web": "Searching the web", "search": "Searching", "fetch": "Readi
               "run": "Running a command", "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "app": "Working with apps"}
 
 
-def friendly_step(tool: str) -> str:
+AGENT_CAP_SECONDS = 60.0
+STILL_WORKING = "This is taking a while. I'll keep working on it and tell you when it's done."
+
+
+def friendly_step(tool: str, arguments: dict | None = None) -> str:
     """os.media_control -> "Controlling the music" (falls back to the tool name in plain words)."""
 
     name = tool.split(".")[-1]
+    arguments = arguments or {}
+
+    if tool == "web.search" and arguments.get("query"):
+        return f"Searching the web for {str(arguments['query'])[:60]}"
+
+    if tool == "web.read" and arguments.get("url"):
+        from urllib.parse import urlparse
+
+        return f"Reading {(urlparse(str(arguments['url'])).hostname or 'a page').removeprefix('www.')}"
 
     for key, words in STEP_WORDS.items():
         if key in tool.lower():
@@ -52,9 +65,65 @@ def friendly_step(tool: str) -> str:
     return name.replace("_", " ").capitalize()
 
 
+FINISHED_SENTENCE = re.compile(r"^(.+?[.!?।])\s+", re.S)
+
+
+def finished_sentences(text: str) -> tuple[list[str], str]:
+    """Split streamed text into the sentences that are complete and the part still being written."""
+
+    done = []
+
+    while (m := FINISHED_SENTENCE.match(text)) is not None:
+        done.append(m.group(1).strip())
+        text = text[m.end():]
+
+    return [d for d in done if d], text
+
+
+class SentenceSpeaker:
+    """Speaks sentences one after another in the background, so the next one is written while this one is said."""
+
+    def __init__(self, speak):
+        import queue
+
+        self.speak = speak
+        self.queue: queue.Queue = queue.Queue()
+        self.thread = threading.Thread(target=self._run, daemon=True, name="riya-speak-stream")
+        self.thread.start()
+
+    def say(self, sentence: str) -> None:
+        if sentence.strip():
+            self.queue.put(sentence.strip())
+
+    def _run(self) -> None:
+        while (sentence := self.queue.get()) is not None:
+            try:
+                self.speak(sentence)
+            except Exception:
+                pass
+
+    def finish(self, timeout: float = 120.0) -> None:
+        self.queue.put(None)
+        self.thread.join(timeout)
+
+    def stop(self) -> None:
+        while not self.queue.empty():
+            try:
+                self.queue.get_nowait()
+            except Exception:
+                break
+
+        self.finish(5)
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[*_#`]+", "", re.sub(r"<think>.*?</think>", "", text or "", flags=re.S))
+
+
 class PopupSession:
     def __init__(self, listen, transcribe, submit, speak, chime, open_view, fast=None, log=None, follow_up_seconds: float = 8.0,
-                 speak_enabled: bool = True, busy=None, release=None, heard_seconds: float = HEARD_SECONDS, clock=time.monotonic):
+                 speak_enabled: bool = True, busy=None, release=None, heard_seconds: float = HEARD_SECONDS, clock=time.monotonic,
+                 translate=None, localize=None, notify=None, agent_cap: float = AGENT_CAP_SECONDS):
         self.listen = listen              # listen(timeout, cancel_event) -> pcm bytes (b'' if nobody spoke)
         self.transcribe = transcribe      # transcribe(pcm) -> {"text", "avg_logprob", "no_speech_prob", "seconds"}
         self.submit = submit              # submit(goal) -> job (status, summary, to_dict(), answer())
@@ -69,6 +138,11 @@ class PopupSession:
         self.release = release or (lambda capture=None: None)
         self.heard_seconds = heard_seconds
         self.clock = clock
+        self.translate = translate or (lambda text, language: text)   # request -> English (for matching)
+        self.localize = localize or (lambda text, language: text)     # a fixed English reply -> the user's language
+        self.notify = notify or (lambda title, text: None)            # desktop notification
+        self.agent_cap = agent_cap
+        self.language = "en"
         self._lock = threading.Lock()
         self._typed: list[str] = []
         self._poke = threading.Event()      # set when typing arrives or the window is closed
@@ -81,6 +155,8 @@ class PopupSession:
         self.transcript = ""
         self.steps: list[str] = []
         self.answer = ""
+        self.partial = ""
+        self.sources: list[str] = []
         self.pending: str | None = None
         self.hint = ""
         self.seq = 0
@@ -100,7 +176,8 @@ class PopupSession:
     def snapshot(self) -> dict:
         with self._lock:
             return {"seq": self.seq, "state": self.state, "mode": self.mode, "transcript": self.transcript, "steps": list(self.steps),
-                    "answer": self.answer, "pending": self.pending, "hint": self.hint, "closed": self.closed}
+                    "answer": self.answer, "partial": self.partial, "sources": list(self.sources), "language": self.language,
+                    "pending": self.pending, "hint": self.hint, "closed": self.closed}
 
     # -- what the window sends back --------------------------------------------------------
 
@@ -164,7 +241,7 @@ class PopupSession:
         self._poke.clear()
         self._typed.clear()
         woke = self.clock()
-        self._set(mode=mode, state="listening", transcript="", steps=[], answer="", pending=None, closed=False,
+        self._set(mode=mode, state="listening", transcript="", steps=[], answer="", partial="", sources=[], pending=None, closed=False,
                   hint="Listening..." if mode == "voice" else "Type what you want and press Enter")
 
         try:
@@ -258,6 +335,7 @@ class PopupSession:
 
             text = self._strip_wake(heard.get("text", ""))
             meta = {"path_in": source, "stt_seconds": round(self.clock() - started, 2), "speech_seconds": speech_seconds,
+                    "language": heard.get("language") or "en",
                     "avg_logprob": heard.get("avg_logprob"), "no_speech_prob": heard.get("no_speech_prob"),
                     "wake_to_text": round(self.clock() - woke, 2), "raw": heard.get("text", "")}
             self._set(transcript=text or heard.get("text", ""))
@@ -391,7 +469,8 @@ class PopupSession:
     # -- doing it ----------------------------------------------------------------------------------------
 
     def _say(self, text: str, hold: float = 0.0) -> None:
-        self._set(state="answer", answer=text, hint="")
+        text = self.localize(text, self.language) if self.language != "en" else text
+        self._set(state="answer", answer=text, partial="", hint="")
 
         if self.speak_enabled:
             try:
@@ -405,13 +484,23 @@ class PopupSession:
     def _handle(self, goal: str, meta: dict) -> None:
         started = self.clock()
         goal = self.tidy(goal) or goal  # typed requests get the same tidying as spoken ones
-        self._set(state="working", hint="", steps=[], answer="", pending=None, transcript=goal)
-        intent = self.fast(goal)
+        language = meta.get("language") or "en"
+
+        if meta.get("path_in") == "typed" or language == "en":
+            from riya.wake.language import script_language
+
+            language = script_language(goal) if language == "en" else language
+
+        self.language = language
+        self._set(state="working", hint="", steps=[], answer="", partial="", sources=[], pending=None, transcript=goal, language=language)
+        english = self._english(goal, language)
+        intent = self.fast(english)
         path = f"fast:{intent.name}" if intent else "agent"
 
         if self._confirm_heard(goal, changes=True if intent is None else intent.changes):
             goal = self._typed_goal() or goal  # a typed correction replaces what was heard
-            intent = self.fast(goal)
+            english = self._english(goal, language)
+            intent = self.fast(english)
             path = f"fast:{intent.name}" if intent else "agent"
 
         if self._closed_event.is_set():
@@ -419,26 +508,100 @@ class PopupSession:
 
             return
 
-        ok = True
+        ok, spoken = True, False
 
-        if intent is not None:
+        if intent is not None and getattr(intent, "stream", None) is not None:
+            try:
+                summary, spoken = self._stream(intent.stream())
+
+            except Exception as error:
+                ok, summary = False, f"I could not do that: {error}"
+                self._set(state="answer", answer=summary, partial="", hint="")
+
+        elif intent is not None:
             try:
                 summary = intent.run()
+
+                if language != "en":
+                    summary = self.localize(summary, language)
 
             except Exception as error:
                 ok, summary = False, f"I could not do that: {error}"
 
             self._set(state="answer", answer=summary, hint="", pending=None)
         else:
-            summary = self._run_agent(goal)
+            from riya.wake.language import reply_rule
 
-        if self.speak_enabled and not self._closed_event.is_set():
+            summary = self._run_agent(english if language == "en" else f"{english}\n({reply_rule(language)})")
+
+        if self.speak_enabled and not spoken and not self._closed_event.is_set():
             try:
                 self.speak(summary)
             except Exception:
                 pass
 
-        self.log(event="turn", text=goal, path=path, ok=ok, answer=summary[:160], run_seconds=round(self.clock() - started, 2), **meta)
+        extra = {"english": english} if english != goal else {}
+        self.log(event="turn", text=goal, path=path, ok=ok, answer=summary[:160], run_seconds=round(self.clock() - started, 2),
+                 sources=list(self.sources), **extra, **{k: v for k, v in meta.items() if k != "language"}, language=language)
+
+    def _english(self, goal: str, language: str) -> str:
+        if language == "en":
+            return goal
+
+        self._set(hint="Understanding...")
+
+        try:
+            return self.translate(goal, language) or goal
+
+        except Exception:
+            return goal
+
+    def _stream(self, events) -> tuple[str, bool]:
+        """Show the answer as it is written and speak each sentence as soon as it is complete."""
+
+        said, pending = "", ""
+        speaker = SentenceSpeaker(self.speak) if self.speak_enabled else None
+
+        try:
+            for kind, value in events:
+                if self._closed_event.is_set():
+                    break
+
+                if kind == "step":
+                    self._set(steps=self.steps + [value], hint=f"{value}...")
+                elif kind == "sources":
+                    self._set(sources=list(value))
+                elif kind == "text":
+                    piece = _plain(value)
+                    said += piece
+                    pending += piece
+                    done, pending = finished_sentences(pending)
+                    self._set(partial=said.strip(), hint="")
+
+                    for sentence in done:
+                        speaker and speaker.say(sentence)
+
+            if speaker is not None:
+                if self._closed_event.is_set():
+                    speaker.stop()
+                else:
+                    speaker.say(pending)
+                    speaker.finish()
+
+        except BaseException:
+            if speaker is not None:
+                speaker.stop()
+
+            raise
+
+        final = re.sub(r"\s+", " ", said).strip() or "Sorry, I don't have an answer for that."
+
+        if not said.strip() and speaker is not None and not self._closed_event.is_set():
+            speaker = None  # nothing was said yet: the caller speaks the apology
+
+        self._set(state="answer", answer=final, partial="", hint="")
+
+        return final, speaker is not None
 
     def _confirm_heard(self, goal: str, changes: bool) -> bool:
         """Show "I heard: ..." for a moment before something changes. True if a typed correction arrived."""
@@ -471,12 +634,15 @@ class PopupSession:
 
             for event in data["events"]:
                 if event["kind"] == "call":
-                    self._set(steps=self.steps + [friendly_step(event["tool"])])
+                    self._set(steps=self.steps + [friendly_step(event["tool"], event.get("arguments"))])
 
             self._set(hint=f"Working on it... {int(self.clock() - started)} s  (Esc to stop)")
 
             if data["pending"]:
                 self._ask_yes_no(job, data["pending"]["prompt"])
+
+            if self.agent_cap and self.clock() - started > self.agent_cap and job.status == "running":
+                return self._hand_off(job, goal, seen)
 
             time.sleep(0.15)
 
@@ -484,6 +650,40 @@ class PopupSession:
         self._set(state="answer", answer=summary, pending=None, hint="")
 
         return summary
+
+    def _hand_off(self, job, goal: str, seen: int) -> str:
+        """Past the time cap: say so plainly, keep the job running, and report when it finishes."""
+
+        message = self.localize(STILL_WORKING, self.language) if self.language != "en" else STILL_WORKING
+        self._set(state="answer", answer=message, pending=None, hint="")
+        self.log(event="handoff", text=goal, after_seconds=round(self.agent_cap))
+        threading.Thread(target=self._finish_in_background, args=(job, goal, seen), daemon=True, name="riya-background-job").start()
+
+        return message
+
+    def _finish_in_background(self, job, goal: str, seen: int, poll: float = 0.5) -> None:
+        started, asked = self.clock(), False
+
+        while job.status == "running":
+            data = job.to_dict(seen)
+            seen = data["event_count"]
+
+            if data["pending"] and not asked:
+                asked = True
+                self.notify("Riya needs your OK", f"{data['pending']['prompt']}  (open Riya to answer)")
+
+            time.sleep(poll)
+
+        summary = (job.summary or "Done.").strip()
+        self.notify("Riya finished", f"{goal.splitlines()[0][:60]}: {summary[:200]}")
+
+        if self.speak_enabled and not self.active:
+            try:
+                self.speak(summary)
+            except Exception:
+                pass
+
+        self.log(event="background-done", text=goal, answer=summary[:160], run_seconds=round(self.clock() - started + self.agent_cap, 2))
 
     def _job_pending(self) -> bool:
         return self.pending is not None and self._job is not None

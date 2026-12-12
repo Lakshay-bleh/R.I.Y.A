@@ -699,7 +699,7 @@ def cmd_setup(args: list[str]) -> int:
     from riya.local import setup as local_setup
 
     target = args[0] if args else "local"
-    options, _ = _flags(args[1:], set(), {"--yes", "--plan", "--gguf"})
+    options, rest = _flags(args[1:], set(), {"--yes", "--plan", "--gguf"})
     _init_config()
 
     if target == "local":
@@ -713,7 +713,12 @@ def cmd_setup(args: list[str]) -> int:
 
         return setup_voice(assume_yes=bool(options.get("yes")))
 
-    print("Usage: riya setup local [--plan] [--yes] [--gguf]  |  riya setup voice [--yes]")
+    if target == "languages":
+        from riya.local.languages import setup_languages
+
+        return setup_languages(rest, assume_yes=bool(options.get("yes")))
+
+    print("Usage: riya setup local [--plan] [--yes] [--gguf]  |  riya setup voice [--yes]  |  riya setup languages [hi ta ...] [--yes]")
 
     return 2
 
