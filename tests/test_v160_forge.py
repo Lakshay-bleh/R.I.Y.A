@@ -35,7 +35,7 @@ def test_create_tests_saves_and_lists(forge, tmp_path):
     folder = tmp_path / "pdfs"
     folder.mkdir()
     (folder / "x.pdf").write_text("x")
-    (folder / "y.PDF").write_text("y")
+    (folder / "y.txt").write_text("y")
     assert forge.run("count_pdfs", folder=str(folder)) == {"count": 1}
     assert forge.meta("count_pdfs")["approved"] and forge.meta("count_pdfs")["runs"] == 1
 

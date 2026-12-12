@@ -54,7 +54,7 @@ def desktop_env() -> dict:
     """The environment of a desktop session, for when the daemon was started without one."""
 
     env = dict(os.environ)
-    uid = os.getuid()
+    uid = os.getuid() if hasattr(os, "getuid") else 1000
     runtime = env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
     env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus")
     env.setdefault("WAYLAND_DISPLAY", "wayland-0")
