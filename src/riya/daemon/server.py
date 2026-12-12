@@ -96,7 +96,7 @@ class Job:
 
 class DaemonState:
     def __init__(self, agent_runner, scheduler: Scheduler | None = None, confirm_timeout: float = CONFIRM_TIMEOUT,
-                 manager=None, guard=None, tool_service_factory=None, device_port: int = 0):
+                 manager=None, guard=None, tool_service_factory=None, device_port: int = 0, notify=None):
         """agent_runner(goal, confirm, autonomous, on_event) -> result with .summary/.success."""
 
         from riya.automation.engine import AutomationEngine
@@ -110,7 +110,7 @@ class DaemonState:
         self.devices = DeviceStore()
         self.pairing = Pairing()
         self.device_port = device_port
-        self.autos = AutomationEngine(self._auto_goal, self._auto_tool, notify=self._auto_notify)
+        self.autos = AutomationEngine(self._auto_goal, self._auto_tool, notify=notify or self._auto_notify)
         self.agent_runner = agent_runner
         self.jobs: dict[str, Job] = {}
         self.started = time.time()
@@ -293,9 +293,12 @@ class Handler(BaseHTTPRequestHandler):
 
             try:
                 payload = self._body()
-                result = state.autos.webhook(parts[1], params.get("token", ""), payload)
+                state.autos.check_webhook(parts[1], params.get("token", ""))
+                # Answer at once; the automation can take minutes.
+                threading.Thread(target=state.autos.run, args=(parts[1], {"webhook": True, "payload": payload}),
+                                 daemon=True, name="riya-webhook").start()
 
-                return self._send(200, {"ok": True, "result": result[:500]})
+                return self._send(202, {"ok": True, "queued": True})
 
             except PermissionError:
                 return self._send(403, {"error": "bad token"})

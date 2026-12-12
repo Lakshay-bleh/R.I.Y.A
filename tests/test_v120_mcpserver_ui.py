@@ -2,6 +2,7 @@ import io
 import json
 import sys
 import threading
+import time
 import types
 
 import pytest
@@ -153,7 +154,7 @@ def daemon(tmp_path):
     (tmp_path / "g").mkdir()
     state = DaemonState(lambda *a: types.SimpleNamespace(summary="ok", success=True),
                         Scheduler(lambda *a: None, path=tmp_path / "s.json"), manager=ConnectionManager(), guard=guard,
-                        tool_service_factory=lambda: service)
+                        tool_service_factory=lambda: service, notify=lambda *a: None)
     server = DaemonServer(state, token="tok123")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.port}"
@@ -255,7 +256,13 @@ def test_automations_and_devices_and_secrets_through_the_api(daemon):
     assert "w" in requests.get(base + "/api/automations", headers=AUTH, timeout=5).json()
     assert requests.post(base + "/api/automations", headers=AUTH, json={"name": "x", "trigger": "bogus", "goal": "g"}, timeout=5).status_code == 400
     hook = requests.post(f"{base}/hook/w?token={made['token']}", json={"who": "world"}, timeout=5)
-    assert hook.status_code == 200 and requests.post(f"{base}/hook/w?token=bad", json={}, timeout=5).status_code == 403
+    assert hook.status_code == 202 and hook.json()["queued"] is True
+    assert requests.post(f"{base}/hook/w?token=bad", json={}, timeout=5).status_code == 403
+    deadline = time.time() + 10
+
+    while time.time() < deadline and not requests.get(base + "/api/automations/log", headers=AUTH, timeout=5).json():
+        time.sleep(0.05)
+
     assert requests.get(base + "/api/automations/log", headers=AUTH, timeout=5).json()[-1]["automation"] == "w"
     assert requests.delete(base + "/api/automations/w", headers=AUTH, timeout=5).json() == {"removed": True}
 
@@ -271,7 +278,7 @@ def test_webhook_is_loopback_only_and_has_its_own_token(daemon):
     url = f"{base}/hook/h?token={made['token']}"
 
     assert requests.post(url, headers={"Host": "evil.test"}, json={}, timeout=5).status_code == 401
-    assert requests.post(url, json={}, timeout=5).status_code == 200  # no bearer needed: the URL token is the secret
+    assert requests.post(url, json={}, timeout=5).status_code == 202  # no bearer needed: the URL token is the secret
 
 
 def test_dangerous_automation_steps_become_holds_in_the_daemon(daemon):

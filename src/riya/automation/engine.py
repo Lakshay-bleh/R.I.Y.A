@@ -273,7 +273,7 @@ class AutomationEngine:
 
     # -- webhooks ----------------------------------------------------------------
 
-    def webhook(self, name: str, token: str, payload: dict) -> str:
+    def check_webhook(self, name: str, token: str) -> None:
         entry = self.store.all().get(name)
 
         if not entry or entry["trigger"]["type"] != "webhook" or not entry.get("enabled", True):
@@ -283,6 +283,9 @@ class AutomationEngine:
 
         if not hmac.compare_digest(str(token), entry.get("token", "")):
             raise PermissionError("bad token")
+
+    def webhook(self, name: str, token: str, payload: dict) -> str:
+        self.check_webhook(name, token)
 
         return self.run(name, {"webhook": True, "payload": payload})
 
