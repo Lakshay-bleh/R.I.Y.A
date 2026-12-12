@@ -452,6 +452,33 @@ def test_rank_is_stable_for_ties(tmp_path):
     assert first == second
 
 
+def test_rank_reads_the_clock_once(tmp_path, monkeypatch):
+    manager = make_manager(tmp_path)
+
+    for index in range(5):
+        manager.remember("identical", importance=5)
+
+    memories = manager.list()
+    stamp = memories[0].updated_at
+
+    for memory in memories:
+        memory.updated_at = stamp
+
+    start = datetime.fromisoformat(stamp)
+    ticks = iter(range(100))
+
+    class TickingClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return start + timedelta(seconds=next(ticks))
+
+    monkeypatch.setattr(ranking, "datetime", TickingClock)
+
+    scores = {score for _, score in ranking.rank(memories)}
+
+    assert len(scores) == 1
+
+
 # ============================================================
 # CONTEXT SELECTION
 # ============================================================

@@ -197,6 +197,11 @@ def rank(
 
     resolved = resolve_weights(weights)
 
+    # Read the clock once so every memory is scored against the same
+    # moment; a per-memory clock lets same-time memories score apart.
+    if now is None:
+        now = datetime.now(timezone.utc)
+
     scored = []
 
     for memory in memories:
