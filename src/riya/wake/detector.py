@@ -24,8 +24,10 @@ GREETING = ("hey", "hi", "okay")
 
 # Look-alikes. Tuned against synthesised speech: with these in the grammar, ordinary
 # words and names that sound similar are not mistaken for the wake word.
-DECOYS = ("korea", "area", "real", "reality", "aria", "arya", "mariah", "mario", "leah", "lia", "mia", "ready",
-          "really", "rear", "sofia", "ryan", "yeah", "dear", "diary", "serious", "yearly", "idea", "radio", "hearing")
+# Words like "real", "rear" and "radio" are deliberately NOT here: they sit so close to "Riya open ..." /
+# "Riya remind ..." that they swallowed the wake word when a command followed it.
+DECOYS = ("korea", "area", "reality", "aria", "arya", "mariah", "mario", "leah", "lia", "mia", "ready",
+          "really", "sofia", "ryan", "yeah", "dear", "diary", "serious", "yearly", "idea", "hearing")
 
 
 def rms(block: bytes) -> float:
@@ -47,7 +49,7 @@ class WakeDetector:
     my battery"); the caller decides whether more listening is needed."""
 
     def __init__(self, recognizer, targets=TARGETS, sensitivity: float = 0.5, min_rms: float = 120.0,
-                 hangover_blocks: int = 8, preroll_blocks: int = 3, max_utterance_blocks: int = 150,
+                 hangover_blocks: int = 8, preroll_blocks: int = 15, max_utterance_blocks: int = 150,
                  calibration_blocks: int = 8):
         self.recognizer = recognizer
         self.targets = {w.lower() for w in targets}
@@ -164,3 +166,38 @@ def build_recognizer(model_path: str, targets=TARGETS, decoys=DECOYS):
     recognizer.SetWords(True)
 
     return recognizer
+
+
+class SpeechVAD:
+    """Is this block speech? WebRTC's voice-activity detector (when installed), but only
+    counted when the block is also clearly above the room's noise, because on a noisy
+    laptop microphone the detector alone calls everything speech."""
+
+    def __init__(self, floor_fn=lambda: 0.0, min_rms: float = 120.0, factor: float = 1.5, aggressiveness: int = 2, vad=None):
+        self.floor_fn, self.min_rms, self.factor = floor_fn, min_rms, factor
+        self._vad = vad
+
+        if vad is None:
+            try:
+                import webrtcvad
+
+                self._vad = webrtcvad.Vad(aggressiveness)
+
+            except Exception:
+                self._vad = None
+
+    def __call__(self, block: bytes) -> bool:
+        loud = rms(block) >= max(self.min_rms, self.floor_fn() * self.factor)
+
+        if not loud or self._vad is None:
+            return loud
+
+        frame = 480 * 2  # 30 ms at 16 kHz
+
+        try:
+            voiced = sum(1 for i in range(0, len(block) - frame + 1, frame) if self._vad.is_speech(block[i:i + frame], RATE))
+
+        except Exception:
+            return loud
+
+        return voiced >= 1

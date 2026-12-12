@@ -14,6 +14,7 @@ Keys are never read from or written to config.json.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 from riya.ai.backends.cloud import (
@@ -186,10 +187,18 @@ def _chat_models(names: list[str]) -> list[str]:
     return [n for n in names if not any(tag in n.lower() for tag in NOT_CHAT)]
 
 
-def pick_local_models(names: list[str], model=None, planner=None) -> tuple[str | None, str | None]:
+def pick_local_models(names: list[str], model=None, planner=None, small: bool = False) -> tuple[str | None, str | None]:
     """Choose (fast/chat, planner) from installed Ollama models."""
 
     chat = _chat_models(names)
+
+    if small and not model:
+        # Voice requests want an answer fast: prefer the smallest model that is installed.
+        tiny = [n for n in chat if re.search(r"(?<![\d.])(0\.5|1|1\.5|2|3)b", n.lower())]
+        tiny.sort(key=lambda n: (_family_rank(n), n))
+
+        if tiny:
+            return tiny[0], None
 
     if model:
         chosen = model
@@ -218,6 +227,7 @@ def resolve_backend(
     fast: bool = False,
     cloud: bool | None = None,
     brain_factory=None,
+    small: bool = False,
 ) -> BackendChoice:
     """Choose a backend: local first; cloud only when switched on.
 
@@ -294,7 +304,7 @@ def resolve_backend(
     names = probe(session) if probe else None
 
     if names is not None:
-        chosen, planner_name = pick_local_models(names, model, planner)
+        chosen, planner_name = pick_local_models(names, model, planner, small)
 
         if chosen:
             make = brain_factory or _default_brain

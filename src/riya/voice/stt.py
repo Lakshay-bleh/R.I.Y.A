@@ -35,12 +35,44 @@ class FasterWhisperSTT(SpeechToText):
         self.model = model
 
     def transcribe(self, pcm: bytes) -> str:
-        import numpy as np
+        return self.transcribe_detailed(pcm)["text"]
 
-        audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
-        segments, _ = self.model.transcribe(audio, language="en", vad_filter=True)
+    def transcribe_detailed(self, pcm: bytes) -> dict:
+        return transcribe_with_details(self.model, pcm)
 
-        return " ".join(segment.text.strip() for segment in segments).strip()
+
+PROMPT = ("RIYA voice commands: open YouTube and play lofi music, set the volume to thirty percent, brightness, mute, "
+          "what is my battery, what time is it, lock the screen, take a screenshot, turn off Wi-Fi, turn on Bluetooth, "
+          "open the browser, search for, weather in Delhi, pause, next song.")
+
+
+def clean_text(text: str) -> str:
+    return " ".join(text.split())
+
+
+def transcribe_with_details(model, pcm: bytes, prompt: str = PROMPT) -> dict:
+    """Whisper with the voice-activity filter and a prompt of common commands.
+
+    Returns text plus how sure the model was: avg_logprob (closer to 0 is better) and
+    no_speech_prob (closer to 0 is better), so callers can refuse to act on a guess.
+    """
+
+    import numpy as np
+
+    audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+    segments, _ = model.transcribe(audio, language="en", beam_size=3, vad_filter=True,
+                                   vad_parameters={"min_silence_duration_ms": 400}, initial_prompt=prompt,
+                                   condition_on_previous_text=False)
+    pieces = list(segments)
+    total = sum(max(s.end - s.start, 0.01) for s in pieces) or 1.0
+    logprob = sum(s.avg_logprob * max(s.end - s.start, 0.01) for s in pieces) / total if pieces else -9.0
+
+    return {"text": clean_text(" ".join(s.text for s in pieces)), "avg_logprob": round(logprob, 3),
+            "no_speech_prob": round(max((s.no_speech_prob for s in pieces), default=1.0), 3),
+            "seconds": round(len(audio) / RATE_HZ, 2)}
+
+
+RATE_HZ = 16000
 
 
 class VoskSTT(SpeechToText):

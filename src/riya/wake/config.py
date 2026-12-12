@@ -14,6 +14,8 @@ DEFAULTS = {
     "popup_hotkey": "<Super>r",
     "speak": True,            # speak answers aloud
     "chime": True,
+    "stt_model": "base.en",   # faster-whisper model for commands (tiny.en is faster, small.en is more accurate)
+    "voice_model": "",        # small local model for voice requests that need the agent ("" = pick a small one)
 }
 
 

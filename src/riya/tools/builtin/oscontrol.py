@@ -366,6 +366,9 @@ def create_oscontrol_tools(os_tool: OSControlTool | None = None) -> list[Tool]:
               t.click_on_screen, {"description": _str("What to click"),
                                   "button": {"type": "string", "enum": ["left", "right", "middle"]}},
               ["description"], "dangerous", ["input:control"]),
+        _tool("os.media_control", "Play, pause, skip or go back in whatever media player is running.",
+              lambda action: b().media(action),
+              {"action": {"type": "string", "enum": ["play", "pause", "play_pause", "next", "previous", "stop"]}}, ["action"], "moderate", ["write"]),
         # tasks / info
         _tool("os.tasks_list", "List scheduled tasks.", lambda: b().task_list()),
         _tool("os.task_create", "Create a scheduled task. Schedule: 'every 15 minutes', 'daily at 09:30', 'at logon'.",

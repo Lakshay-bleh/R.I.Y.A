@@ -170,7 +170,7 @@ class DaemonState:
 
         return run_tool(self.tool_service(), self.guard, name, arguments, source, autonomous)
 
-    def submit(self, goal: str, autonomous: bool = False, interactive: bool = True, source: str = "daemon") -> Job:
+    def submit(self, goal: str, autonomous: bool = False, interactive: bool = True, source: str = "daemon", fast: bool = False) -> Job:
         job = Job(goal, autonomous)
         self.jobs[job.id] = job
 
@@ -191,7 +191,8 @@ class DaemonState:
 
         def work():
             try:
-                result = self.agent_runner(goal, confirm, autonomous, job.event)
+                kwargs = {"fast": True} if fast and _accepts(self.agent_runner, "fast") else {}
+                result = self.agent_runner(goal, confirm, autonomous, job.event, **kwargs)
                 job.summary = result.summary
                 job.success = bool(result.success)
                 job.status = "done"
@@ -206,6 +207,16 @@ class DaemonState:
 
     def run_scheduled(self, goal: str, autonomous: bool, name: str) -> None:
         self.submit(goal, autonomous, interactive=False)
+
+
+def _accepts(function, name: str) -> bool:
+    import inspect
+
+    try:
+        return name in inspect.signature(function).parameters
+
+    except (TypeError, ValueError):
+        return False
 
 
 class Handler(BaseHTTPRequestHandler):

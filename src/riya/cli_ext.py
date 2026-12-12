@@ -538,8 +538,8 @@ def cmd_daemon(args: list[str]) -> int:
 
     manager = ConnectionManager()
 
-    def runner(goal, confirm, autonomous, on_event):
-        return run_agent(goal, confirm, autonomous, on_event=on_event, connections=manager)
+    def runner(goal, confirm, autonomous, on_event, fast=False):
+        return run_agent(goal, confirm, autonomous, on_event=on_event, connections=manager, small=fast)
 
     serve(runner, lan=lan, manager=manager)
 

@@ -94,6 +94,7 @@ def describe(snapshot: dict) -> dict:
         "steps": "\n".join(f"- {s}" for s in steps[-4:]),
         "answer": snapshot.get("answer", ""),
         "pending": snapshot.get("pending"),
-        "entry": snapshot.get("mode") == "type" and state != "closed",
+        # you can always type: to ask, or to correct what RIYA heard
+        "entry": state != "closed",
         "closed": bool(snapshot.get("closed")),
     }

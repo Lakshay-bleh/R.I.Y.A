@@ -56,6 +56,7 @@ def run(cmd: list[str], timeout: float = 30, input: str | None = None) -> CmdRes
 
 
 POWER_ACTIONS = ("lock", "sleep", "hibernate", "restart", "shutdown")
+MEDIA_ACTIONS = ("play", "pause", "play_pause", "next", "previous", "stop")
 
 
 def parse_schedule(text: str) -> dict:
@@ -269,6 +270,7 @@ class OSBackend:
     def clipboard_get(self) -> str: self.unsupported("Clipboard")
     def clipboard_set(self, text: str) -> str: self.unsupported("Clipboard")
     def notify(self, title: str, message: str) -> str: self.unsupported("Notifications")
+    def media(self, action: str) -> str: self.unsupported("Media keys")
     def task_list(self) -> list: self.unsupported("Scheduled tasks")
     def task_create(self, name: str, command: str, schedule: str) -> str: self.unsupported("Scheduled tasks")
     def task_delete(self, name: str) -> str: self.unsupported("Scheduled tasks")

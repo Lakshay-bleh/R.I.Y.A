@@ -90,7 +90,7 @@ const VIEWS={
  async chat(){$('app').innerHTML='<h1>Chat</h1><button id=mic>Hold to talk</button><div class=row><input id=goal placeholder="What should RIYA do?"><button class=btn onclick="send()">Go</button></div>'+
   '<label class=muted><input type=checkbox id=laptop style="width:auto"> also speak the reply on the computer</label><div id=log></div>';
   const m=$('mic');m.onpointerdown=e=>{e.preventDefault();rec()};m.onpointerup=m.onpointercancel=m.onpointerleave=()=>stopRec();
-  $('goal').onkeydown=e=>{if(e.key==='Enter')send()}},
+  $('goal').onkeydown=e=>{if(e.key==='Enter')send()};setTimeout(autoListen,300)},
  async approvals(){const h=(await api('GET','/api/holds')).filter(x=>x.status==='pending');
   $('app').innerHTML='<h1>Approvals</h1>'+(h.length?h.map(x=>'<div class=card><b>'+esc(x.summary)+'</b><div class=muted>from '+esc(x.source)+'</div>'+(x.preview?'<pre>'+esc(x.preview)+'</pre>':'')+
    '<button class=btn onclick="act(\'/api/holds/'+x.id+'/approve\',\'approvals\')">Approve</button> <button class=quiet onclick="act(\'/api/holds/'+x.id+'/deny\',\'approvals\')">Reject</button></div>').join(''):'<p class=muted>Nothing is waiting for you.</p>')},
@@ -130,6 +130,29 @@ async function rec(){const L=$('log');
     L.textContent='Listening...';try{const j=await api('POST','/api/audio',null,blob);$('goal').value=j.text;if(j.text)send();else L.textContent='I did not catch that.'}catch(e){L.textContent=e.message}};
   recorder.start();$('mic').classList.add('rec');$('mic').textContent='Listening... release to send'}
 function stopRec(){if(recorder&&recorder.state==='recording')recorder.stop()}
+// Hands-free: when the app opens (or comes back to the front) it starts listening by itself, as far as the
+// browser allows, and stops when you stop talking. Browsers only allow this once the microphone has been
+// allowed for this address; the first time, tap the button once and choose Allow.
+let auto=false;
+async function autoListen(){
+  if(auto||!navigator.mediaDevices||!window.MediaRecorder||!$('mic'))return;auto=true;
+  try{
+    if(navigator.permissions){const p=await navigator.permissions.query({name:'microphone'});if(p.state!=='granted'){$('log').textContent='Tap and hold the button once to allow the microphone. After that RIYA listens as soon as you open it.';auto=false;return}}
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();const src=ctx.createMediaStreamSource(stream);const an=ctx.createAnalyser();an.fftSize=1024;src.connect(an);
+    const buf=new Uint8Array(an.fftSize);chunks=[];recorder=new MediaRecorder(stream);recorder.ondataavailable=e=>chunks.push(e.data);
+    $('mic').classList.add('rec');$('mic').textContent='Listening... just speak';$('log').textContent='';
+    recorder.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());ctx.close();$('mic').classList.remove('rec');$('mic').textContent='Hold to talk';auto=false;
+      const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});if(blob.size<2500){$('log').textContent='';return}
+      $('log').textContent='Listening...';try{const j=await api('POST','/api/audio',null,blob);if(j.text){$('goal').value=j.text;send()}else $('log').textContent='I did not catch that.'}catch(e){$('log').textContent=e.message}};
+    recorder.start();let spoke=0,quiet=0,t0=Date.now();
+    const tick=()=>{if(!recorder||recorder.state!=='recording')return;an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));
+      if(m>14){spoke++;quiet=0}else quiet++;
+      const ms=Date.now()-t0;
+      if((spoke>3&&quiet>22)||ms>15000||(spoke<=3&&ms>7000)){recorder.stop();return}
+      setTimeout(tick,50)};tick();
+  }catch(e){auto=false;$('log').textContent='Tap and hold the button to talk.'}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('mic'))autoListen()});
 async function start(){try{await api('GET','/api/me');go('chat')}catch(e){if(e.message==='Not paired')return}}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 const m=location.pathname.match(/^\/p\/(.+)$/);
