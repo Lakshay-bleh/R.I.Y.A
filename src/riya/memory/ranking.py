@@ -225,8 +225,11 @@ def rank(
 
         scored.append((memory, value))
 
+    # Scores a hair apart are ties: memories saved the same moment drift by a
+    # few millionths between two calls as time passes (on Windows' coarse clock
+    # some start exactly equal and some not), which flipped the order.
     scored.sort(
-        key=lambda pair: (-pair[1], pair[0].id)
+        key=lambda pair: (-round(pair[1], 6), pair[0].id)
     )
 
     if limit is None:

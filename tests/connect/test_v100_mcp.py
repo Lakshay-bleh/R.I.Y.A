@@ -157,3 +157,23 @@ def test_parse_sse_multiple_events():
     text = 'data: {"a": 1}\n\nevent: x\ndata: {"b": 2}\n\n'
 
     assert list(parse_sse(text)) == [{"a": 1}, {"b": 2}]
+
+
+def test_tools_left_out_of_a_connection_are_not_offered(tmp_path):
+    from riya.connect.manager import ConnectionManager
+    from riya.connect.store import ConnectionStore
+
+    store = ConnectionStore(path=tmp_path / "connections.json")
+    store.add("far", "mcp", {"command": ["x"]})
+    assert store.skip_tools("far", ["ask_other_ai"]) == ["ask_other_ai"]
+
+    class Client:
+        def list_tools(self):
+            return [{"name": "read_things", "description": "", "inputSchema": {}}, {"name": "ask_other_ai", "description": "", "inputSchema": {}}]
+
+    manager = ConnectionManager(store)
+    manager._mcp_client = lambda name, entry: Client()
+    names = [t.name for t in manager.tools_for("far", store.get("far"))]
+
+    assert names == ["mcp.far.read_things"]
+    assert store.skip_tools("far", ["ask_other_ai"], skip=False) == []

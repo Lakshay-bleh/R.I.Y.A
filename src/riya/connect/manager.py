@@ -110,8 +110,10 @@ class ConnectionManager:
 
         if kind == "mcp":
             client = self._mcp_client(name, entry)
+            # tools the user left out of this connection (e.g. ones that would use a cloud AI on the far side)
+            skip = set(entry.get("skip_tools") or [])
 
-            return [mcp_tool(name, client, spec) for spec in client.list_tools()]
+            return [mcp_tool(name, client, spec) for spec in client.list_tools() if spec.get("name") not in skip]
 
         if kind in ("provider", "openapi"):
             return self._provider_tools(name, entry, secret)
