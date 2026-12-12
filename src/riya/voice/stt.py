@@ -95,6 +95,10 @@ def is_multilingual(model) -> bool:
     return bool(inner) if inner is not None else bool(getattr(model, "multilingual", False))
 
 
+OTHER_LANGUAGE_MIN = 0.8  # Tamil, Bengali, ... only when Whisper is this sure
+HINDI_MIN = 0.55
+
+
 def pick_language(probabilities: list, allowed: str = "auto") -> tuple[str, float]:
     """(language, probability) from Whisper's guesses: English unless another language clearly wins."""
 
@@ -111,6 +115,15 @@ def pick_language(probabilities: list, allowed: str = "auto") -> tuple[str, floa
     best = max(merged, key=merged.get) if merged else "en"
 
     if best != "en" and merged.get("en", 0.0) >= ENGLISH_FLOOR and "en" in (allowed_set or merged):
+        best = "en"
+
+    # Indian English is often guessed as Hindi, Malayalam or Bengali with low confidence (a real "play Talwinder
+    # on YouTube" came back as Malayalam and was answered in Bengali). A language other than English or Hindi
+    # must be very clear; Hindi must be clearly ahead of English; otherwise it is English.
+    if best not in ("en", "hi") and merged.get(best, 0.0) < OTHER_LANGUAGE_MIN:
+        best = "hi" if merged.get("hi", 0.0) >= HINDI_MIN and merged.get("hi", 0.0) > merged.get("en", 0.0) else "en"
+
+    if best == "hi" and merged.get("hi", 0.0) < HINDI_MIN:
         best = "en"
 
     return best, round(merged.get(best, 0.0), 3)
