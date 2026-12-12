@@ -553,3 +553,18 @@ def test_speech_models_load_from_riyas_own_folder_without_the_network_first():
     assert load_whisper("small", loader=loader) == "MODEL"
     assert calls[0]["local_files_only"] and "local_files_only" not in calls[1]
     assert calls[1]["download_root"] == str(riya_home() / "models" / "whisper")
+
+
+def test_embeddings_run_on_the_processor_so_the_answer_model_keeps_the_graphics_card():
+    from riya.local.ollama import OllamaClient
+
+    sent = {}
+
+    class Session:
+        def post(self, url, json=None, timeout=None):
+            sent.update(json)
+
+            return types.SimpleNamespace(status_code=200, json=lambda: {"embeddings": [[0.1]]})
+
+    assert OllamaClient(session=Session()).embed("nomic-embed-text", ["hi"]) == [[0.1]]
+    assert sent["options"] == {"num_gpu": 0} and sent["keep_alive"] == "30m"

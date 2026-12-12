@@ -1,3 +1,10 @@
+# v1.5.2 Spoken answers stay fast
+
+Fixed
+- Recalling memories loaded a small model onto the graphics card, which pushed
+  part of the answer model off it: on a 4 GB card answers became several times
+  slower. Memory lookups now run on the processor (about 0.1 s).
+
 # v1.5.1 Speech models stay put
 
 Fixed

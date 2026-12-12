@@ -132,7 +132,9 @@ class OllamaClient:
                     return
 
     def embed(self, model: str, texts: list[str]) -> list[list[float]]:
-        data = self._post("/api/embed", {"model": model, "input": texts, "keep_alive": "30m"}, 120)
+        # On the processor: it is quick there (0.1 s for a sentence), and on a small graphics card it pushed part of
+        # the answer model off it, which made every spoken answer several times slower.
+        data = self._post("/api/embed", {"model": model, "input": texts, "keep_alive": "30m", "options": {"num_gpu": 0}}, 120)
 
         return data["embeddings"]
 
