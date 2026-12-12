@@ -19,7 +19,7 @@ import time
 import uuid
 
 from riya.connect.secrets import scrub
-from riya.paths import riya_home
+from riya.paths import riya_home, write_text_atomic
 
 HOLD_TTL = 24 * 3600
 _lock = threading.Lock()
@@ -46,7 +46,7 @@ class Guardian:
             return []
 
     def _save_holds(self, holds: list[dict]) -> None:
-        (self._dir() / "holds.json").write_text(json.dumps(holds, indent=2), encoding="utf-8")
+        write_text_atomic(self._dir() / "holds.json", json.dumps(holds, indent=2))
 
     def hold(self, source: str, tool: str, arguments: dict, summary: str = "", preview: str = "") -> str:
         """Park an action until someone approves it. Returns the hold id."""

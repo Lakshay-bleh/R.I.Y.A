@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 
-from riya.paths import riya_home
+from riya.paths import riya_home, write_text_atomic
 
 
 def _hash(token: str) -> str:
@@ -32,7 +32,7 @@ class PhoneStore:
             return {}
 
     def _save(self, data: dict) -> None:
-        self._file().write_text(json.dumps(data, indent=2), encoding="utf-8")
+        write_text_atomic(self._file(), json.dumps(data, indent=2))
 
     def add(self, name: str) -> tuple[str, str]:
         """Register a phone; returns (id, token). The token is shown once, never stored."""

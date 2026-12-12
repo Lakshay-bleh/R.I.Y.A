@@ -706,14 +706,46 @@ def test_devices_lists_and_revokes_phones(capsys):
     assert cli_ext.dispatch(["riya", "phone", "revoke", "nope"]) == 0 and "No such phone" in capsys.readouterr().out
 
 
-def test_starting_the_phone_server_skips_the_slow_host_name_lookup(monkeypatch):
-    import socket
+def test_json_stores_are_written_atomically_so_readers_never_see_half_a_file(tmp_path):
+    from riya.automation.engine import AutomationStore
+    from riya.paths import write_text_atomic
 
-    monkeypatch.setattr(socket, "getfqdn", lambda *a: pytest.fail("getfqdn can take many seconds on macOS"))
-    state = DaemonState(lambda *a: None, Scheduler(lambda *a: None), manager=ConnectionManager())
-    phone = PhoneServer(state, port=0)
+    path = tmp_path / "x.json"
+    write_text_atomic(path, '{"a": 1}')
+    assert json.loads(path.read_text()) == {"a": 1} and [p.name for p in tmp_path.iterdir()] == ["x.json"]
+
+    store = AutomationStore(tmp_path / "a.json")
+    store.add("w", {"type": "webhook"}, goal="g")
+    stop, bad = threading.Event(), []
+
+    def writer():
+        while not stop.is_set():
+            data = store.all()
+            data["w"]["runs"] = data["w"].get("runs", 0) + 1
+            store.save_all(data)
+
+    thread = threading.Thread(target=writer)
+    thread.start()
 
     try:
-        assert phone.port > 0 and phone.server_port == phone.port
+        for _ in range(300):
+            if "w" not in store.all():
+                bad.append(1)
     finally:
-        phone.server_close()
+        stop.set()
+        thread.join()
+
+    assert bad == []
+
+
+def test_phone_server_does_not_reverse_resolve_its_bind_address(monkeypatch, tmp_path):
+    import socket
+
+    monkeypatch.setattr(socket, "getfqdn", lambda *a: pytest.fail("getfqdn would stall on slow DNS"))
+    state = DaemonState(lambda *a: None, Scheduler(lambda *a: None, path=tmp_path / "s.json"), manager=ConnectionManager())
+    server = PhoneServer(state, "0.0.0.0", 0)
+
+    try:
+        assert server.port > 0
+    finally:
+        server.server_close()

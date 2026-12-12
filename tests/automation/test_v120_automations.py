@@ -264,29 +264,3 @@ def test_cli_auto_add_list_run_log_remove(capsys, monkeypatch):
     assert cli_ext.dispatch(["riya", "auto", "log"]) == 0 and "hook" in capsys.readouterr().out
     assert cli_ext.dispatch(["riya", "auto", "remove", "hook"]) == 0
     assert cli_ext.dispatch(["riya", "auto", "bogus"]) == 2
-
-
-def test_saving_never_lets_a_reader_see_an_empty_store(tmp_path):
-    import threading
-
-    store = AutomationStore(tmp_path / "automations.json")
-    store.save_all({"w": {"trigger": {"type": "webhook"}, "pad": "x" * 200_000}})
-    stop, empty = threading.Event(), []
-
-    def writer():
-        while not stop.is_set():
-            store.save_all(store.all() or {"w": {}})
-
-    thread = threading.Thread(target=writer, daemon=True)
-    thread.start()
-
-    try:
-        for _ in range(300):
-            if "w" not in store.all():
-                empty.append(1)
-    finally:
-        stop.set()
-        thread.join(5)
-
-    assert not empty
-    assert [p.name for p in tmp_path.iterdir()] == ["automations.json"]

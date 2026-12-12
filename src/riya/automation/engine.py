@@ -28,7 +28,7 @@ from datetime import datetime
 
 from riya.connect.secrets import scrub
 from riya.daemon.scheduler import cron_matches
-from riya.paths import riya_home
+from riya.paths import riya_home, write_text_atomic
 
 TRIGGERS = ("every", "cron", "file", "webhook", "poll", "site")
 NAME = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
@@ -88,41 +88,14 @@ class AutomationStore:
         return self.path or riya_home() / "automations.json"
 
     def all(self) -> dict:
-        for attempt in range(20):
-            try:
-                return json.loads(self._file().read_text(encoding="utf-8"))
+        try:
+            return json.loads(self._file().read_text(encoding="utf-8"))
 
-            except PermissionError:
-                # Windows refuses the read for a moment while save_all swaps the file in.
-                if attempt == 19:
-                    return {}
-
-                time.sleep(0.01)
-
-            except (OSError, ValueError):
-                return {}
-
-        return {}
+        except (OSError, ValueError):
+            return {}
 
     def save_all(self, data: dict) -> None:
-        # Write then swap: a run saving its result must never let a webhook check read
-        # a half-written (empty) file and answer "no such webhook".
-        path = self._file()
-        tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-
-        for attempt in range(20):
-            try:
-                os.replace(tmp, path)
-
-                return
-
-            except PermissionError:
-                # Windows refuses the swap while a reader has the file open.
-                if attempt == 19:
-                    raise
-
-                time.sleep(0.01)
+        write_text_atomic(self._file(), json.dumps(data, indent=2))
 
     def add(self, name: str, trigger: dict, goal: str = "", chain: list | None = None, autonomous: bool = False,
             speak: bool = False, arguments: dict | None = None) -> dict:
