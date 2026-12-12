@@ -137,6 +137,22 @@ class PhoneHandler(BaseHTTPRequestHandler):
                 return self._send(200, body=app.icon_png(192 if "192" in path else 512), kind="image/png",
                                   headers={"Cache-Control": "public, max-age=86400"})
 
+            if method == "GET" and len(parts) == 2 and parts[0] == "dl":
+                # a one-time file link made by share.send: the unguessable token is the permission
+                from riya.connectivity.share import get_share
+
+                found = get_share(parts[1])
+
+                if found is None or not found.is_file():
+                    return self._send(404, {"error": "expired"})
+
+                import mimetypes
+
+                kind = mimetypes.guess_type(found.name)[0] or "application/octet-stream"
+                safe = found.name.encode("ascii", "replace").decode().replace('"', "")
+
+                return self._send(200, body=found.read_bytes(), kind=kind, headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "no-store"})
+
             if parts[:2] == ["api", "pair"] and method == "POST":
                 return self._pair(srv)
 
