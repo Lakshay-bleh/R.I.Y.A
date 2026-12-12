@@ -534,3 +534,22 @@ def test_failed_runs_are_not_recalled_as_advice():
     memory.remember("Goal 'news today' succeeded: Searched and summarised.", tags=["agent", "outcome"])
 
     assert memory.recall("news today") == ["Goal 'news today' succeeded: Searched and summarised."]
+
+
+def test_speech_models_load_from_riyas_own_folder_without_the_network_first():
+    from riya.paths import riya_home
+    from riya.voice.stt import load_whisper
+
+    calls = []
+
+    def loader(size, **kw):
+        calls.append(kw)
+
+        if kw.get("local_files_only"):
+            raise RuntimeError("not downloaded yet")
+
+        return "MODEL"
+
+    assert load_whisper("small", loader=loader) == "MODEL"
+    assert calls[0]["local_files_only"] and "local_files_only" not in calls[1]
+    assert calls[1]["download_root"] == str(riya_home() / "models" / "whisper")

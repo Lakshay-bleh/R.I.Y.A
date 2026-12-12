@@ -92,10 +92,9 @@ def setup_voice(assume_yes=False, input_fn=input, out=print, fetcher=fetch, hf_d
         if "whisper" in kinds:
             out("  fetching speech recognition model ...")
 
-            if whisper_loader is None:
-                from faster_whisper import WhisperModel as whisper_loader
+            from riya.voice.stt import load_whisper
 
-            whisper_loader(WHISPER_MODEL, device="cpu", compute_type="int8")
+            load_whisper(WHISPER_MODEL, device="cpu", loader=whisper_loader)
 
         if "vosk" in kinds:
             out("  fetching Vosk model ...")

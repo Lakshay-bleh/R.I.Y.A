@@ -10,6 +10,9 @@ import json
 import os
 import shutil
 
+# set before huggingface_hub is imported: its newer download path hangs on some networks
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+
 from riya.local import policy
 from riya.paths import riya_home
 from riya.wake.language import NAMES
@@ -138,12 +141,9 @@ def setup_languages(args=(), assume_yes=False, input_fn=input, out=print, hf_dow
 
     with policy.allow_network():
         out(f"  fetching speech model {model} ...")
-        os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+        from riya.voice.stt import load_whisper
 
-        if whisper_loader is None:
-            from faster_whisper import WhisperModel as whisper_loader
-
-        whisper_loader(model, device="cpu", compute_type="int8")
+        load_whisper(model, device="cpu", loader=whisper_loader)
 
     for choice in plan:
         out(f"  fetching {choice['language']} voice ...")
