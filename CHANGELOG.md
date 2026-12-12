@@ -1,3 +1,15 @@
+# v1.6.2 Leave chosen tools out of a connection
+
+Added
+- `riya connect skip <name> <tool>...` (and `unskip`): tools of a connection the
+  user does not want Riya to use (for example ones that would hand the request to
+  a cloud AI on the far side) are left out of what Riya can call.
+
+Fixed
+- Memory ranking treats scores a hair apart as ties, so memories saved at the
+  same moment keep one order (it flipped on Windows' coarse clock and failed the
+  1.6.0 release build).
+
 # v1.6.1 Screens are read with the Qwen vision model
 
 Changed

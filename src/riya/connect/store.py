@@ -64,5 +64,20 @@ class ConnectionStore:
     def get(self, name: str) -> dict | None:
         return self.load().get(name)
 
+    def skip_tools(self, name: str, tools: list[str], skip: bool = True) -> list[str]:
+        """Leave tools of this connection out (or put them back). Returns the connection's skipped tools."""
+
+        data = self.load()
+
+        if name not in data:
+            raise KeyError(name)
+
+        skipped = set(data[name].get("skip_tools") or [])
+        skipped = skipped | set(tools) if skip else skipped - set(tools)
+        data[name]["skip_tools"] = sorted(skipped)
+        self._save(data)
+
+        return data[name]["skip_tools"]
+
     def secret(self, name: str) -> str | None:
         return get_secret(f"conn.{name}")

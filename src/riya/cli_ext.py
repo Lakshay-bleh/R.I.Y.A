@@ -394,6 +394,24 @@ def cmd_connect(args: list[str]) -> int:
 
         return 0 if ok else 1
 
+    if action in ("skip", "unskip"):
+        if len(rest) < 2:
+            print(f"Usage: riya connect {action} <name> <tool> [<tool> ...]")
+
+            return 2
+
+        try:
+            skipped = store.skip_tools(rest[0], rest[1:], skip=action == "skip")
+
+        except KeyError:
+            print(f"No connection named '{rest[0]}'.")
+
+            return 1
+
+        print(f"Left out of '{rest[0]}': " + (", ".join(skipped) or "nothing"))
+
+        return 0
+
     from riya import cli_more
 
     extra = cli_more.connect_extra(action, rest)
@@ -408,7 +426,7 @@ def cmd_connect(args: list[str]) -> int:
         return _connect_add(store, action, rest[1:], split_command)
 
     print(
-        "Usage: riya connect list | remove <name> | test <name>\n"
+        "Usage: riya connect list | remove <name> | test <name> | skip|unskip <name> <tool>...\n"
         "       riya connect mcp add [--env K=V] <name> <command args...>\n"
         "       riya connect mcp add <name> <url> [--header K=V] [--token T | --token-env VAR]\n"
         "       riya connect http add <name> <base-url> [--auth-header NAME] [--token T | --token-env VAR]\n"
