@@ -468,3 +468,11 @@ def test_vision_prefers_qwen_and_falls_back_to_moondream():
     VisionModel(only).describe(b"\x89PNG\r\n\x1a\n")
     assert both.used == ["qwen3.5:4b-q4_K_M"] and only.used == ["moondream"]
     assert downscale(b"not an image") == b"not an image"
+
+
+def test_close_this_window_is_a_request_not_a_goodbye():
+    from riya.wake.session import PopupSession
+
+    assert not PopupSession._is_closer("close this window")
+    assert not PopupSession._is_closer("Close the calculator window")
+    assert PopupSession._is_closer("close") and PopupSession._is_closer("close it up, thanks")
