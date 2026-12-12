@@ -1,3 +1,21 @@
+# v1.7.0 Connectivity: Wi-Fi, Bluetooth, network, USB, screens, casting, sharing, printing, SSH
+
+Added
+- Wi-Fi: `wifi.scan`, `wifi.status` (name, signal, address), `wifi.connect` (asks for the password when it needs one and keeps it in the vault),
+  `wifi.forget`, `wifi.password` (text and a QR code, asks first), `wifi.hotspot` on/off, `wifi.speed_test` (a 10 MB download, no extra program).
+- Bluetooth: scan (never pairs by itself), pair, connect, disconnect, trust, remove, battery levels, and `bluetooth.audio` which connects a
+  device and moves the sound to it. "earbuds", "headphones" and "speaker" find the right device.
+- Network: `net.status`, `net.who` (who is on my network: ARP table plus names), `net.ports` (what is open, and what the network can reach),
+  `net.public_ip` (asks first, it reaches the internet), `vpn.list/up/down` for WireGuard, OpenVPN (NetworkManager) and Tailscale.
+- USB watcher in the daemon: "A phone was plugged in", "A drive was plugged in" and so on, spoken and shown; `usb.simulate` is the test hook.
+- Screens: `display.list` (works on Wayland through GNOME's display service), `display.mirror/extend` and `display.restore` (the first layout is
+  saved and put back; refused honestly on Wayland without gdctl).
+- Casting: `cast.devices/play/stop` finds DLNA TVs and speakers (no extra package) and Chromecasts (needs `pip install pychromecast`, said plainly when missing).
+- Sharing: `share.send` to the phone (KDE Connect, else adb, else a one-hour download link from the RIYA phone app), `share.receive`, `print.file/list` (CUPS),
+  `scan.page/list` (SANE), `mount.share` (SMB/NFS, asks first), `wol.wake`, `ssh.hosts/save/run/copy` (run and copy ask first; keys only).
+- Spoken: "connect to <wifi>", "turn on hotspot", "connect my earbuds", "who's on my wifi", "what's my IP", "send this to my phone", "print this",
+  "cast <something> to the TV", "how fast is my internet", "what ports are open". Anything that must ask first goes to the agent, not the fast path.
+
 # v1.6.2 Leave chosen tools out of a connection
 
 Added

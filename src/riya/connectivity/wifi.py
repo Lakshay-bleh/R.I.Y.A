@@ -356,7 +356,9 @@ class Wifi(Backend):
 
     # ------------------------------------------------------------------ speed
 
-    def speed_test(self, url: str = "https://speed.cloudflare.com/__down?bytes=12000000", seconds: float = 8.0, limit: int = 12_000_000) -> dict:
+    SPEED_URLS = ("https://speed.cloudflare.com/__down?bytes=10000000", "https://proof.ovh.net/files/10Mb.dat")
+
+    def speed_test(self, url: str | None = None, seconds: float = 8.0, limit: int = 10_000_000) -> dict:
         """Download a few megabytes and time it. A small test, no third-party tool needed."""
 
         get = self._get
@@ -365,31 +367,45 @@ class Wifi(Backend):
             import requests
 
             def get(u):
-                return requests.get(u, stream=True, timeout=10)
+                return requests.get(u, stream=True, timeout=10, headers={"User-Agent": "Mozilla/5.0 (RIYA speed test)"})
 
-        start = self.clock()
-        first = None
-        total = 0
+        last = None
 
-        try:
-            response = get(url)
+        for target in ([url] if url else list(self.SPEED_URLS)):
+            start = self.clock()
+            first = None
+            total = 0
 
-            for chunk in response.iter_content(65536):
-                if first is None:
-                    first = self.clock() - start
+            try:
+                response = get(target)
 
-                total += len(chunk)
+                if getattr(response, "status_code", 200) != 200:
+                    raise ConnError(f"{target} answered {response.status_code}")
 
-                if total >= limit or self.clock() - start > seconds:
-                    break
+                for chunk in response.iter_content(65536):
+                    if first is None:
+                        first = self.clock() - start
 
-            response.close()
+                    total += len(chunk)
 
-        except Exception as error:
-            raise ConnError(f"The speed test could not download anything: {error}") from error
+                    if total >= limit or self.clock() - start > seconds:
+                        break
 
-        elapsed = max(self.clock() - start, 1e-6)
-        mbps = round(total * 8 / elapsed / 1e6, 1)
+                response.close()
+            except Exception as error:
+                last = error
 
-        return {"download_mbps": mbps, "megabytes": round(total / 1e6, 1), "seconds": round(elapsed, 1), "latency_ms": round((first or 0) * 1000),
-                "message": f"Download speed is about {mbps} megabits per second."}
+                continue
+
+            if total < 100_000:
+                last = ConnError("it sent almost nothing")
+
+                continue
+
+            elapsed = max(self.clock() - start - (first or 0), 1e-6)
+            mbps = round((total) * 8 / max(self.clock() - start, 1e-6) / 1e6, 1)
+
+            return {"download_mbps": mbps, "megabytes": round(total / 1e6, 1), "seconds": round(self.clock() - start, 1), "latency_ms": round((first or 0) * 1000),
+                    "message": f"Download speed is about {mbps} megabits per second (first byte in {round((first or 0) * 1000)} milliseconds)."}
+
+        raise ConnError(f"The speed test could not download anything: {last}")

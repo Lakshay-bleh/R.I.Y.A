@@ -29,7 +29,9 @@ connect = [
     "pyserial",
     "keyring",
 ]
-all = ["riya[voice,connect]"]
+# Casting to a Chromecast (TVs and speakers using DLNA work without it).
+cast = ["pychromecast"]
+all = ["riya[voice,connect,cast]"]
 
 [tool.setuptools.dynamic]
 version = { attr = "riya.__version__" }

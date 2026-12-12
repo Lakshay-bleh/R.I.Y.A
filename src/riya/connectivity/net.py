@@ -259,10 +259,10 @@ class Network(Backend):
                 unique.append(r)
 
         unique.sort(key=lambda r: (not r["exposed"], r["port"]))
-        exposed = [r for r in unique if r["exposed"]]
+        exposed = list({(r["proto"], r["port"]): r for r in unique if r["exposed"]}.values())
 
         return {"ports": unique, "count": len(unique), "exposed": len(exposed),
-                "summary": f"{len(unique)} ports are open on this computer; {len(exposed)} can be reached from the network: "
+                "summary": f"{len({(r['proto'], r['port']) for r in unique})} ports are open on this computer; {len(exposed)} can be reached from the network: "
                            + ", ".join(f"{r['port']}" + (f" ({r['process']})" if r["process"] else "") for r in exposed[:10]) + "." if exposed
                 else f"{len(unique)} ports are open on this computer, all only for programs on it."}
 

@@ -27,13 +27,61 @@ class Screens(Backend):
 
         return riya_home() / "display-layout.json"
 
+    def _x(self, cmd: list[str]) -> list[str]:
+        """Run an X11 tool even from a service whose environment lost DISPLAY."""
+
+        if self.env.get("DISPLAY") or self.system != "linux":
+            return cmd
+
+        import glob
+
+        sockets = sorted(glob.glob("/tmp/.X11-unix/X*"))
+
+        return (["env", "DISPLAY=:" + sockets[-1].rsplit("X", 1)[-1]] + cmd) if sockets else cmd
+
     def session(self) -> str:
         return (self.env.get("XDG_SESSION_TYPE") or "").lower()
 
+    def _mutter(self) -> list[dict] | None:
+        """The screens as GNOME (Wayland or X11) sees them, through its display service on the session bus."""
+
+        if not self.which("busctl"):
+            return None
+
+        try:
+            raw = self.run(["busctl", "--user", "--json=short", "call", "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig",
+                            "org.gnome.Mutter.DisplayConfig", "GetCurrentState"], 8)
+            data = json.loads(raw)["data"]
+        except (ConnError, ValueError, KeyError):
+            return None
+
+        placed = {}
+
+        for x, y, scale, _t, primary, mons, _p in data[2]:
+            for mon in mons:
+                placed[mon[0]] = {"x": x, "y": y, "primary": bool(primary), "scale": scale}
+
+        displays = []
+
+        for spec, modes, props in data[1]:
+            current = next((m for m in modes if (m[6].get("is-current") or {}).get("data")), None)
+            pos = placed.get(spec[0], {})
+            label = (props.get("display-name") or {}).get("data") or spec[0]
+            displays.append({"name": spec[0], "label": label, "width": current[1] if current else None, "height": current[2] if current else None,
+                             "refresh": round(current[3]) if current else None, "x": pos.get("x"), "y": pos.get("y"), "primary": pos.get("primary", False),
+                             "builtin": bool((props.get("is-builtin") or {}).get("data")), "on": spec[0] in placed, "mode": f"{current[1]}x{current[2]}" if current else ""})
+
+        return displays
+
     def list(self) -> dict:
         if self.system == "linux":
+            mutter = self._mutter()
+
+            if mutter:
+                return self._answer(mutter)
+
             if self.which("xrandr"):
-                out = self.run(["xrandr", "--query"])
+                out = self.run(self._x(["xrandr", "--query"]))
                 displays = []
 
                 for line in out.splitlines():
@@ -124,7 +172,7 @@ class Screens(Backend):
 
         if tool == "xrandr":
             for d in others:
-                self.run(["xrandr", "--output", d["name"], "--same-as", main["name"], "--auto"] if mode == "mirror" else ["xrandr", "--output", d["name"], "--right-of", main["name"], "--auto"])
+                self.run(self._x(["xrandr", "--output", d["name"], "--same-as", main["name"], "--auto"] if mode == "mirror" else ["xrandr", "--output", d["name"], "--right-of", main["name"], "--auto"]))
         else:
             if mode == "mirror":
                 self.run(["gdctl", "set", "--logical-monitor", "--primary"] + sum([["--monitor", d["name"]] for d in displays], []))
@@ -172,7 +220,7 @@ class Screens(Backend):
                 if d.get("primary"):
                     cmd.append("--primary")
 
-                self.run(cmd)
+                self.run(self._x(cmd))
         else:
             cmd = ["gdctl", "set"]
 

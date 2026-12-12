@@ -85,7 +85,7 @@ class Bluetooth(Backend):
         return [{"name": d["name"], "battery": d["battery"], "connected": d["connected"]} for d in self.devices() if d.get("battery") is not None]
 
     def find(self, name: str) -> dict:
-        wanted = name.strip().lower()
+        wanted = re.sub(r"^(?:my|the|your)\s+", "", name.strip().lower())
         known = self.devices()
 
         if re.fullmatch(MAC, name.strip()):
@@ -93,11 +93,17 @@ class Bluetooth(Backend):
         else:
             hit = [d for d in known if d["name"].lower() == wanted] or [d for d in known if wanted in d["name"].lower()]
 
-            if not hit and wanted in ("earbuds", "buds", "headphones", "headset", "my earbuds", "speaker"):
-                hit = [d for d in known if d.get("audio") or any(w in d["name"].lower() for w in ("bud", "head", "airpod", "speaker"))]
+            generic = {"earbuds": ("bud", "airpod", "earphone"), "buds": ("bud", "airpod", "earphone"), "airpods": ("airpod",), "headphones": ("head", "bud", "airpod"),
+                       "headphone": ("head", "bud", "airpod"), "headset": ("head", "bud"), "speaker": ("speaker", "bar", "boom", "sound")}
+
+            if not hit and wanted in generic:
+                hit = [d for d in known if any(w in d["name"].lower() for w in generic[wanted])] or [d for d in known if d.get("audio")]
 
         if not hit:
             raise ConnError(f"No Bluetooth device matches '{name}'. I know: " + (", ".join(d["name"] for d in known) or "none") + ". Ask me to scan if it is new.")
+
+        if len(hit) > 1 and len({d["name"] for d in hit}) == 1:
+            return next((d for d in hit if d["connected"]), next((d for d in hit if d["paired"]), hit[0]))
 
         if len(hit) > 1 and not any(d["name"].lower() == wanted for d in hit):
             connected = [d for d in hit if d["connected"]]
@@ -110,6 +116,9 @@ class Bluetooth(Backend):
         return hit[0]
 
     def _do(self, verb: str, name: str) -> dict:
+        if self.system == "windows":
+            self.unsupported("Changing Bluetooth devices from here")
+
         d = self.find(name)
 
         if self.system == "mac":

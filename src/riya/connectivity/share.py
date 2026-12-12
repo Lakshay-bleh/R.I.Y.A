@@ -290,7 +290,7 @@ class Sharing(Backend):
     def wake(self, mac: str, broadcast: str = "255.255.255.255", port: int = 9, sock_factory=socket.socket) -> dict:
         """Send a Wake-on-LAN packet (needs the other computer's hardware address)."""
 
-        clean = re.sub(r"[^0-9a-fA-F]", "", mac)
+        clean = re.sub(r"[^0-9a-fA-F]", "", mac).lower()
 
         if len(clean) != 12:
             raise ConnError(f"'{mac}' is not a hardware address (it looks like aa:bb:cc:dd:ee:ff).")

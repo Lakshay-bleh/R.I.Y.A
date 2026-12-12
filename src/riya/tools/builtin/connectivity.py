@@ -10,7 +10,28 @@ def _p(kind: str, description: str) -> dict:
     return {"type": kind, "description": description}
 
 
+LAN_PREFIXES = ("cast.", "share.", "wol.", "ssh.", "mount.", "net.who", "wifi.hotspot")
+
+
+def _lan(handler):
+    """Talking to a TV, the phone or another computer on the home network is what the user asked for: allowed even in offline mode."""
+
+    from functools import wraps
+
+    from riya.local.policy import allow_network
+
+    @wraps(handler)
+    def go(*args, **kwargs):
+        with allow_network():
+            return handler(*args, **kwargs)
+
+    return go
+
+
 def _tool(name, description, handler, props=None, required=(), risk="safe", caps=("read",), category="connectivity"):
+    if name.startswith(LAN_PREFIXES):
+        handler = _lan(handler)
+
     return Tool(
         name=name,
         description=description,

@@ -260,6 +260,120 @@ def _record(seconds: float):
     return go
 
 
+
+# ----------------------------------------------------------------------------------- connectivity
+
+
+def _wifi_connect(ssid: str):
+    def go(run):
+        result = run("wifi.connect", {"ssid": ssid})
+
+        return result["message"]
+
+    return go
+
+
+def _say(tool: str, args: dict | None = None, key: str = "message"):
+    return lambda run: run(tool, args or {}).get(key) or "Done."
+
+
+def _wifi_status(run) -> str:
+    info = run("wifi.status", {})
+
+    if not info.get("connected"):
+        return info["summary"]
+
+    extra = f" Link speed {info['rate']}." if info.get("rate") else ""
+
+    return info["summary"] + extra
+
+
+def _wifi_list(run) -> str:
+    nets = run("wifi.scan", {})["networks"][:6]
+
+    return "Nearby Wi-Fi: " + ", ".join(f"{n['ssid']} ({n['signal']}%)" for n in nets) + "." if nets else "I see no Wi-Fi networks."
+
+
+def _hotspot(on: bool):
+    def go(run):
+        result = run("wifi.hotspot", {"on": on})
+
+        return result["message"]
+
+    return go
+
+
+def _bluetooth_do(tool: str, name: str):
+    def go(run):
+        result = run(tool, {"name": name})
+
+        return result["message"]
+
+    return go
+
+
+def _bluetooth_battery(run) -> str:
+    items = run("bluetooth.battery", {})["batteries"]
+
+    return ", ".join(f"{i['name']} is at {i['battery']} percent" for i in items) + "." if items else "No connected Bluetooth device reports a battery level."
+
+
+def _local_ip(run) -> str:
+    info = run("net.status", {})
+    main = next((i for i in info.get("interfaces", []) if i.get("name") == info.get("main")), None)
+
+    if not main:
+        return "You are not online."
+
+    return f"This computer's address on your network is {main['ipv4'][0].split('/')[0]}. Ask for your public IP to see what the internet sees; I will ask first."
+
+
+def _cast(target: str, device: str):
+    def go(run):
+        url = target
+
+        if not re.match(r"https?://", url):
+            if re.fullmatch(r"(?:youtube|you tube|video|a video|something|netflix)", url):
+                return "What should I play? Say, for example, cast lofi beats to the TV."
+
+            query = re.sub(r"^(?:youtube|you tube|a video of|some|the video|video)\s+", "", url).strip() or url
+            video = first_video(query)
+
+            if video is None:
+                return f"I could not find '{query}' on YouTube."
+
+            url = "https://www.youtube.com/watch?v=" + video
+
+        return run("cast.play", {"url": url, "device": device})["message"]
+
+    return go
+
+
+def _send_phone(what: str):
+    return lambda run: run("share.send", {"what": what})["message"]
+
+
+def _print_clipboard(run) -> str:
+    import os
+
+    from riya.connectivity.base import run as plain
+    from riya.connectivity.share import clipboard_text
+
+    try:
+        text = clipboard_text(sys.platform == "win32" and "windows" or sys.platform == "darwin" and "mac" or "linux", shutil.which, plain).strip().strip("'\"")
+    except Exception:
+        text = ""
+
+    if text and os.path.isfile(os.path.expanduser(text)):
+        return run("print.file", {"path": os.path.expanduser(text)})["message"]
+
+    return "Tell me which file to print, for example: print report dot pdf. Or copy the file's path and say print this."
+
+
+def _print_file(path: str):
+    return lambda run: run("print.file", {"path": path})["message"]
+
+
 def open_url(url: str, opener=None) -> bool:
     if not url.startswith(("http://", "https://")):
         raise ValueError("only web addresses are opened")
@@ -445,8 +559,11 @@ def match(text: str, system: str | None = None) -> Intent | None:
     if re.fullmatch(r"(?:turn |make )?(?:the )?(?:screen |brightness )?(?:down|dimmer|darker)|(?:decrease|lower|reduce) (?:the )?brightness|brightness down|dim (?:the )?screen", t):
         return intent("brightness down", _step("os.brightness_get", "os.brightness_set", "brightness", "Brightness", -15), True)
 
+    if re.fullmatch(r"(?:what(?:'s| is) |how much is )?(?:the )?(?:battery|charge)(?: level| left)? (?:of |in |on )?(?:my )?(?:earbuds|buds|headphones|headset|bluetooth(?: devices?)?)|(?:earbuds|buds|headphones|headset|bluetooth) battery(?: level)?", t):
+        return intent("bluetooth battery", _bluetooth_battery)
+
     # information
-    if re.search(r"\bbattery\b", t) and re.match(r"(?:what|how|check|show|tell|battery|is|do)", t):
+    if re.search(r"\bbattery\b", t) and re.match(r"(?:what|how|check|show|tell|battery|is|do)", t) and not re.search(r"earbuds?|buds|headphones?|headset|bluetooth|airpods|phone|watch", t):
         return intent("battery", _battery)
 
     if re.fullmatch(r"(?:what(?:'s| is) )?(?:the )?(?:current )?time(?: is it| now| please)?|what time is it(?: now)?|tell me the time|time", t):
@@ -545,6 +662,80 @@ def match(text: str, system: str | None = None) -> Intent | None:
             return intent("key", lambda run, k=key: _said_change(run("screen.key", {"combo": k}), f"Pressed {k}."), True)
 
         return intent("click", _click(m.group(1)), True)
+
+
+    # connectivity: Wi-Fi, Bluetooth, network, casting, sharing, printing
+    m = (re.fullmatch(r"(?:connect|join|switch|log in|get on)(?: me)?(?: to| on| onto)? (?:the )?(?:wifi|wireless|network)(?: network)?(?: called| named)? (.+)", t)
+         or re.fullmatch(r"(?:connect|join|switch|get on)(?: me)?(?: to| onto)? (?:the )?(.+?) (?:wifi|network|wireless)", t))
+
+    if m and not re.search(r"bluetooth|earbuds?|buds|headphones?|speaker|headset|phone|printer|tv|vpn", m.group(1)):
+        return intent("wifi connect", _wifi_connect(m.group(1).strip()), True)
+
+    if re.fullmatch(r"(?:list|show|scan|find|what)(?: me)?(?: the| for| are the)?(?: nearby| available| all)? wifi(?: networks)?(?: nearby| around me| near me)?|what wifi (?:networks )?(?:is|are) (?:available|nearby|around(?: me)?)|scan (?:for )?wifi", t):
+        return intent("wifi list", _wifi_list)
+
+    if re.fullmatch(r"(?:which|what) wifi(?: network)? (?:am i|are we|is this computer)(?: connected to| on| using)?|(?:what(?:'s| is) )?(?:my )?(?:wifi )?(?:signal|signal strength)(?: strength)?(?: of (?:my )?wifi)?|how(?:'s| is) (?:my )?wifi(?: signal)?|(?:am i|are we) (?:online|connected)(?: to (?:the )?(?:internet|wifi))?|(?:what(?:'s| is) )?my (?:network|internet|connection) status|network status", t):
+        return intent("wifi status", _wifi_status)
+
+    if re.fullmatch(r"(?:run |do |start )?(?:a |an )?(?:wifi |internet |network |broadband )?speed ?test|how fast is my (?:wifi|internet|network|connection)|(?:check|test|measure) (?:my )?(?:wifi|internet|network)(?: speed)?|what(?:'s| is) my (?:internet|wifi|download) speed", t):
+        return intent("speed test", _say("wifi.speed_test"))
+
+    m = re.fullmatch(r"(?:turn|switch|put) (on|off) (?:the |my )?(?:wifi )?hotspot|(enable|disable|start|stop) (?:the |my )?(?:wifi )?hotspot|(?:start|stop) (?:a |the |my )?(?:wifi )?hotspot", t)
+
+    if m:
+        on = (m.group(1) == "on") or (m.group(2) in ("enable", "start")) or (not m.group(1) and not m.group(2) and t.startswith("start"))
+
+        return intent("hotspot", _hotspot(on), True)
+
+    m = re.fullmatch(r"(connect|disconnect)(?: to| with)? (?:my |the )?(earbuds|buds|headphones?|headset|airpods|bluetooth (?:speaker|headphones?|earbuds)|bluetooth)", t)
+
+    if m:
+        return intent("bluetooth", _bluetooth_do("bluetooth.audio" if m.group(1) == "connect" else "bluetooth.disconnect", m.group(2).replace("bluetooth ", "") if m.group(2) != "bluetooth" else "buds"), True)
+
+    m = re.fullmatch(r"(?:connect|pair)(?: to| with)? (?:my |the )?(.+?)(?: (?:bluetooth|earbuds|buds|speaker|headphones))?", t)
+
+    if m and re.search(r"bluetooth|buds|earbuds|speaker|headphones|airpods|nord|oneplus|boat|kreo|sony", t) and "wifi" not in t:
+        return intent("bluetooth", _bluetooth_do("bluetooth.audio" if t.startswith("connect") else "bluetooth.pair", m.group(1)), True)
+
+    if re.fullmatch(r"(?:who(?:'s| is)|what(?:'s| is)|which devices are) (?:else )?(?:on|connected to|using) (?:my |the |our )?(?:wifi|network|lan|internet|router)(?: right now| now)?|(?:who(?:'s| is) )?(?:on|connected to) my (?:wifi|network)|(?:list|show|scan) (?:the )?(?:devices )?(?:on )?(?:my )?(?:wifi|network|lan)(?: devices)?|who is here", t):
+        return intent("network devices", _say("net.who", key="summary"))
+
+    if re.fullmatch(r"open ports|(?:what|which)(?: ports)?(?: are| is)? open(?: ports)?(?: on (?:this|my) (?:computer|laptop|machine|pc))?|(?:list|show|check) (?:my |the )?open ports|(?:what(?:'s| is) )?listening on (?:this|my) (?:computer|laptop|machine|pc)", t):
+        return intent("open ports", _say("net.ports", key="summary"))
+
+    if re.fullmatch(r"(?:what(?:'s| is)|show|tell me) my (?:ip|ip address|local ip|address)(?: address)?|what(?:'s| is) (?:the |this computer's |this laptop's )?ip(?: address)?", t):
+        return intent("local ip", _local_ip)
+
+    if re.fullmatch(r"(?:list|show|which|what) (?:my |the )?(?:screens|displays|monitors)(?: do i have| are connected| are there)?|how many (?:screens|displays|monitors)(?: do i have| are connected)?", t):
+        return intent("displays", _say("display.list", key="summary"))
+
+    if re.fullmatch(r"(?:list|show|which|what) (?:my |the )?printers(?: do i have| are there)?", t):
+        return intent("printers", _say("print.list", key="summary"))
+
+    m = re.fullmatch(r"(?:cast|play|stream|put|show) (.+?) (?:to|on) (?:the |my )?(tv|television|chromecast|living room tv|[\w ]*tv|[\w ]+ speaker)", t)
+
+    if m and not re.fullmatch(r"(?:it|this|that)", m.group(1)):
+        return intent("cast", _cast(m.group(1).strip(), m.group(2).strip()), True)
+
+    m = re.fullmatch(r"cast (.+)", t)
+
+    if m and not m.group(1).startswith(("a ", "the spell")) and re.match(r"https?://|youtube|video", m.group(1)):
+        return intent("cast", _cast(m.group(1).strip(), ""), True)
+
+    m = re.fullmatch(r"(?:send|share|push|beam|text) (?:this|it|that|the clipboard|my clipboard|what(?:'s| is) on my clipboard|the link|this link|this text)(?: over)? to my phone|(?:send|share) (?:my )?clipboard to (?:my )?phone", t)
+
+    if m:
+        return intent("send to phone", _send_phone("clipboard"), True)
+
+    m = re.fullmatch(r"print (?:this|it|that|the clipboard|this file|the file)", t)
+
+    if m:
+        return intent("print", _print_clipboard, True)
+
+    m = re.fullmatch(r"print (?:the )?(?:file )?(\S+\.(?:pdf|txt|docx?|png|jpe?g|odt|xlsx?|pptx?|md))", t)
+
+    if m:
+        return intent("print", _print_file(m.group(1)), True)
 
     # sound and what is plugged in
     if re.fullmatch(r"(?:what(?:'s| is| are) )?(?:currently )?(?:plugged in|connected(?: to (?:my |the )?(?:computer|laptop|pc))?)(?: right now| now)?"
