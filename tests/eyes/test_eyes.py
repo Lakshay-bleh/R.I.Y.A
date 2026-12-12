@@ -418,3 +418,61 @@ def test_keys_can_name_the_window_they_are_for():
     eyes_for(desktop).key("ctrl+n", window="Notes")
     assert desktop.of("winop")[0] == {"op": "focus", "title": "Notes"}
     assert desktop.of("input")[0]["steps"] == [{"k": "key", "combo": "ctrl+n"}]
+
+
+def test_vision_model_is_the_last_way_to_find_a_button(monkeypatch, tmp_path):
+    class Vision:
+        def locate(self, png, name):
+            return (0.5, 0.25)
+
+    class D(FakeDesktop):
+        def __call__(self, command, args=None, timeout=30):
+            if command == "shot":
+                from PIL import Image
+
+                Image.new("RGB", (200, 100)).save(args["path"])
+
+            return super().__call__(command, args, timeout)
+
+    pytest.importorskip("PIL")
+    desktop = D(clicks=[{"ok": False, "reason": "not found"}])
+    eyes = Eyes(helper=desktop, vision=Vision(), sleep=lambda s: None)
+    monkeypatch.setattr(eyes, "ocr_locate", lambda name: None)
+    monkeypatch.setattr(eyes, "_scale", lambda path: 2.0)
+    assert eyes.click("Mystery")["how"].startswith("pointer")
+    step = desktop.of("input")[0]["steps"][0]
+    assert (step["x"], step["y"]) == (200, 50)
+
+
+def test_vision_prefers_qwen_and_falls_back_to_moondream():
+    from riya.local.vision import VisionModel, downscale
+
+    class Client:
+        def __init__(self, have):
+            self.have, self.used = have, []
+
+        def running(self):
+            return True
+
+        def has(self, name):
+            return name in self.have
+
+        def chat(self, model, messages, **kw):
+            self.used.append(model)
+
+            return {"message": {"content": "ok"}}
+
+    both = Client({"qwen3.5:4b-q4_K_M", "moondream"})
+    VisionModel(both).describe(b"\x89PNG\r\n\x1a\n")
+    only = Client({"moondream"})
+    VisionModel(only).describe(b"\x89PNG\r\n\x1a\n")
+    assert both.used == ["qwen3.5:4b-q4_K_M"] and only.used == ["moondream"]
+    assert downscale(b"not an image") == b"not an image"
+
+
+def test_close_this_window_is_a_request_not_a_goodbye():
+    from riya.wake.session import PopupSession
+
+    assert not PopupSession._is_closer("close this window")
+    assert not PopupSession._is_closer("Close the calculator window")
+    assert PopupSession._is_closer("close") and PopupSession._is_closer("close it up, thanks")

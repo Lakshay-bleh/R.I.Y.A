@@ -8,7 +8,9 @@ import struct
 
 from riya.local.ollama import OllamaClient, OllamaError
 
-VISION_MODEL = "moondream"
+VISION_MODELS = ("qwen3.5:4b-q4_K_M", "moondream")  # the Qwen model reads screens well; moondream is the fallback
+VISION_MODEL = VISION_MODELS[0]
+MAX_WIDTH = 1024
 POINT_SCHEMA = {
     "type": "object",
     "properties": {"found": {"type": "boolean"}, "x": {"type": "number"}, "y": {"type": "number"}},
@@ -27,19 +29,57 @@ def png_size(data: bytes) -> tuple[int, int]:
     return struct.unpack(">II", data[16:24])
 
 
+def downscale(png: bytes, width: int = MAX_WIDTH) -> bytes:
+    """A smaller copy of a screenshot (a big picture costs the model minutes); unchanged if small or unreadable."""
+
+    try:
+        import io
+
+        from PIL import Image
+
+        image = Image.open(io.BytesIO(png))
+
+        if image.width <= width:
+            return png
+
+        image = image.convert("RGB").resize((width, round(image.height * width / image.width)))
+        out = io.BytesIO()
+        image.save(out, "PNG", optimize=True)
+
+        return out.getvalue()
+
+    except Exception:
+        return png
+
+
 class VisionModel:
-    def __init__(self, client: OllamaClient | None = None, model: str = VISION_MODEL):
+    def __init__(self, client: OllamaClient | None = None, model: str | None = None):
         self.client = client or OllamaClient()
         self.model = model
 
-    def _ask(self, png: bytes, prompt: str, fmt=None) -> str:
-        if not self.client.running() or not self.client.has(self.model):
-            raise VisionError(f"The local vision model '{self.model}' is not installed. Run: riya setup local")
+    def _model(self) -> str:
+        if self.model:
+            return self.model
 
-        image = base64.b64encode(png).decode("ascii")
+        for name in VISION_MODELS:
+            if self.client.has(name):
+                return name
+
+        return VISION_MODELS[-1]
+
+    def _ask(self, png: bytes, prompt: str, fmt=None) -> str:
+        if not self.client.running():
+            raise VisionError("The local model server (Ollama) is not running.")
+
+        model = self._model()
+
+        if not self.client.has(model):
+            raise VisionError(f"The local vision model '{model}' is not installed. Run: riya setup local")
+
+        image = base64.b64encode(downscale(png)).decode("ascii")
 
         try:
-            reply = self.client.chat(self.model, [{"role": "user", "content": prompt}], fmt=fmt,
+            reply = self.client.chat(model, [{"role": "user", "content": prompt}], fmt=fmt,
                                      images=[image], options={"temperature": 0, "num_predict": 300}, timeout=300)
 
         except OllamaError as error:

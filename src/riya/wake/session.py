@@ -485,6 +485,9 @@ class PopupSession:
         words = normalize(goal)
         lowered = " ".join(words)
 
+        if re.match(r"close (?:this|that|the|my|current|it)\b.*\bwindow\b|close (?:this|that|it)$|close the (?!popup|box|panel)\w+ window", lowered) and "popup" not in lowered:
+            return False  # a request to close a window of the computer, not a goodbye
+
         if any(lowered == c for c in CLOSERS) or (len(words) <= 6 and any(lowered.startswith(c + " ") for c in CLOSERS)):
             return True
 
