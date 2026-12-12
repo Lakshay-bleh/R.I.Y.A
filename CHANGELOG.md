@@ -16,6 +16,17 @@ Added
 - Spoken: "connect to <wifi>", "turn on hotspot", "connect my earbuds", "who's on my wifi", "what's my IP", "send this to my phone", "print this",
   "cast <something> to the TV", "how fast is my internet", "what ports are open". Anything that must ask first goes to the agent, not the fast path.
 
+# v1.6.3 Closing really closes
+
+Fixed
+- Closing the popup while Riya was speaking let her talk on, and a popup opened
+  in that moment showed the old one and dropped what was typed into it. Closing
+  now stops the voice at once, and a new popup waits for the old one to finish;
+  if the old one is still busy (voicing a long answer), the new one starts the
+  moment it ends, with what was typed into it.
+- Long answers are spoken sentence by sentence: the first words come sooner and
+  a stop takes effect between sentences.
+
 # v1.6.2 Leave chosen tools out of a connection
 
 Added
