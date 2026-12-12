@@ -28,7 +28,7 @@ from datetime import datetime
 
 from riya.connect.secrets import scrub
 from riya.daemon.scheduler import cron_matches
-from riya.paths import riya_home, write_text_atomic
+from riya.paths import read_text, riya_home, write_text_atomic
 
 TRIGGERS = ("every", "cron", "file", "webhook", "poll", "site")
 NAME = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
@@ -89,7 +89,7 @@ class AutomationStore:
 
     def all(self) -> dict:
         try:
-            return json.loads(self._file().read_text(encoding="utf-8"))
+            return json.loads(read_text(self._file()))
 
         except (OSError, ValueError):
             return {}
