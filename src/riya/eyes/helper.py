@@ -272,6 +272,9 @@ def cmd_tree(args: dict) -> dict:
     which = args.get("window", "")
     chosen = []
 
+    if args.get("windows_only"):
+        return {"windows": [{k: v for k, v in w.items() if k != "node"} for w in wins], "elements": [], "text": [], "screen": screen_size()}
+
     for win in wins:
         if which:
             if score(which, win["title"]) >= 0.6 or score(which, win["app"]) >= 0.6:
