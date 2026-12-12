@@ -1,5 +1,4 @@
 import json
-import socket
 import threading
 import time
 
@@ -203,11 +202,9 @@ def test_unknown_peer_and_unreachable_peer_messages(nodes):
 
 
 def test_discovery_answers_on_loopback():
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    free = sock.getsockname()[1]
-    sock.close()
-    responder = serve_discovery({"id": "x1", "name": "kitchen"}, 4242, listen_port=free, host="127.0.0.1")
+    # Let the OS pick the UDP port: a port free for TCP can sit in a reserved UDP range on Windows.
+    responder = serve_discovery({"id": "x1", "name": "kitchen"}, 4242, listen_port=0, host="127.0.0.1")
+    free = responder.getsockname()[1]
 
     try:
         found = scan(timeout=0.5, port=free, target="127.0.0.1")
