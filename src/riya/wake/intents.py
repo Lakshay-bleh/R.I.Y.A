@@ -374,6 +374,149 @@ def _print_file(path: str):
     return lambda run: run("print.file", {"path": path})["message"]
 
 
+# ----------------------------------------------------------------------------------- files and media
+
+KIND_WORDS = {"picture": "image", "pic": "image", "image": "image", "photo": "image", "screenshot": "image", "video": "video", "clip": "video", "movie": "video",
+              "song": "audio", "audio": "audio", "recording": "audio", "track": "audio", "pdf": "pdf", "document": "document", "doc": "document",
+              "spreadsheet": "spreadsheet", "sheet": "spreadsheet", "model": "model", "3d model": "model", "3d file": "model", "stl": "model", "file": "", "folder": ""}
+THING = r"(this|that|the latest|the last|my latest|my last|the newest|it)(?: (?:one|file))?"
+FOLDERS = {"downloads": "~/Downloads", "documents": "~/Documents", "desktop": "~/Desktop", "pictures": "~/Pictures", "videos": "~/Videos", "music": "~/Music", "home": "~"}
+
+
+def _files_say(tool: str, args: dict, key: str = "message"):
+    def go(run):
+        result = run(tool, args)
+
+        return result.get(key) or result.get("summary") or result.get("message") or "Done."
+
+    return go
+
+
+def _find_files(kind: str, words: str):
+    def go(run):
+        result = run("files.search", {"folder": "~", "name": words, "kind": kind, "limit": 5})
+
+        if result["count"]:
+            return result["summary"]
+
+        for folder in ("~/Documents", "~/Downloads", "~/Desktop"):
+            result = run("files.search", {"folder": folder, "content": words, "kind": kind, "limit": 5})
+
+            if result["count"]:
+                return result["summary"]
+
+        return f"I found no {kind or 'file'} about {words}."
+
+    return go
+
+
+def _add_subtitles(run) -> str:
+    result = run("media.subtitles", {"path": "this"})
+
+    return result["message"] + (f' It says: "{result["text"][:160]}".' if result.get("text") else "")
+
+
+def _media_match(t: str):
+    """Spoken file/picture/video/3D requests -> (name, tool, args, says). `this` is the file just talked about, else the newest download."""
+
+    m = re.fullmatch(rf"how (?:big|large|much space)(?: is| does| are)? (?:my |the )?(downloads|documents|desktop|pictures|videos|music|home)(?: folder| directory)?(?: take| use)?", t)
+
+    if m:
+        return "folder size", "files.size", {"path": FOLDERS[m.group(1)]}, "summary"
+
+    m = re.fullmatch(r"(?:what(?:'s| is) in|what do i have in|show me what(?:'s| is) in|list|summari[sz]e) (?:my |the )?(downloads|documents|desktop|pictures|videos|music|home)(?: folder| directory)?", t)
+
+    if m:
+        return "folder contents", "files.describe_folder", {"path": FOLDERS[m.group(1)]}, "summary"
+
+    if re.fullmatch(rf"what(?:'s| is) in {THING} folder|what(?:'s| is) in (?:this|that) (?:folder|directory)", t):
+        return "folder contents", "files.describe_folder", {"path": "this"}, "summary"
+
+    m = re.fullmatch(rf"how (?:big|large|tall|wide|heavy) is (?:{THING}|(?:this|that|the) (?:3d )?(?:model|stl|print|object|3d file))|(?:measure|inspect|check) (?:this|that|the) (?:3d )?(?:model|stl|object|3d file)|(?:info|details) (?:on|about|for) (?:this|that) (?:3d )?(?:model|stl|3d file)", t)
+
+    if m and re.search(r"model|stl|print|object|3d", t):
+        return "3d info", "mesh.info", {"path": "this"}, "summary"
+
+    m = re.fullmatch(r"(?:render|make|show|give me|create) (?:me )?(?:a )?(?:preview|picture|image|photo)(?: of)? (?:this|that|the) (?:3d )?(?:model|stl|object|3d file)", t)
+
+    if m:
+        return "3d preview", "mesh.preview", {"path": "this"}, "message"
+
+    m = re.fullmatch(r"convert (?:this|that|the|my)? ?(?:3d )?(?:model|stl|obj|glb|3d file) (?:in)?to (stl|obj|glb|ply|off)", t)
+
+    if m:
+        return "3d convert", "mesh.convert", {"path": "this", "format": m.group(1)}, "message"
+
+    m = re.fullmatch(r"(?:what(?:'s| is) (?:in|on)|describe|tell me about|look at) (?:this|that|the|my latest|the latest|the last) (?:picture|image|photo|pic|screenshot)(?: file)?", t)
+
+    if m:
+        return "describe image", "image.describe", {"path": "this"}, "description"
+
+    m = re.fullmatch(r"(?:read|ocr|get|extract) (?:the )?text (?:from|in|on|of) (?:this|that|the|my latest) (?:picture|image|photo|pic|screenshot)", t)
+
+    if m:
+        return "image text", "image.ocr", {"path": "this"}, "summary"
+
+    if re.fullmatch(r"(?:add|make|generate|create|write|put) (?:the )?(?:subtitles?|captions?) (?:to|for|on|in) (?:this|that|the|my latest|the latest) (?:video|clip|movie|recording|song|audio)", t):
+        return "subtitles", "media.subtitles", {"path": "this"}, "message"
+
+    m = re.fullmatch(r"(?:convert|change|turn|make) (?:this|that|the|my latest|the latest)? ?(video|clip|movie|audio|song|recording|file)(?: file)? (?:in)?to (mp4|mkv|webm|mov|avi|gif|mp3|wav|m4a|ogg|flac)(?: file)?", t)
+
+    if m:
+        return "convert media", "media.convert", {"path": "this", "format": m.group(2)}, "message"
+
+    if re.fullmatch(r"(?:make|shrink|compress|reduce) (?:the size of )?(?:this|that|the|my latest|the latest) (?:video|clip|movie|recording)(?: file)?(?: smaller| size)?|compress (?:this|that|the) (?:video|clip|movie)", t):
+        return "compress video", "media.compress", {"path": "this"}, "message"
+
+    if re.fullmatch(r"(?:extract|pull out|get|rip|save) (?:the )?(?:audio|sound|music)(?: out)? (?:from|of|in) (?:this|that|the|my latest|the latest) (?:video|clip|movie)", t):
+        return "extract audio", "media.extract_audio", {"path": "this"}, "message"
+
+    if re.fullmatch(r"(?:mute|remove the (?:sound|audio) (?:from|of|in)) (?:this|that|the|my latest|the latest) (?:video|clip|movie)", t):
+        return "mute video", "media.mute", {"path": "this"}, "message"
+
+    if re.fullmatch(r"how long is (?:this|that|the|my latest|the latest) (?:video|clip|movie|song|audio|recording|track)|(?:info|details) (?:on|about|for) (?:this|that) (?:video|clip|song|audio)", t):
+        return "media info", "media.info", {"path": "this"}, "summary"
+
+    m = re.fullmatch(r"(?:make|create|turn (?:this|that|the) (?:video|clip) into) (?:a |an )?gif(?: from| of| out of)?(?: this| that| the)?(?: video| clip)?", t)
+
+    if m:
+        return "gif", "media.gif", {"path": "this"}, "message"
+
+    if re.fullmatch(r"(?:unzip|extract|open up) (?:this|that|the|my latest|the latest) (?:zip|archive|zip file)|unzip (?:this|that|it)", t):
+        return "unzip", "files.unzip", {"path": "this"}, "message"
+
+    if re.fullmatch(r"(?:zip|compress|archive) (?:up )?(?:this|that) (?:folder|file)", t):
+        return "zip", "files.zip", {"paths": ["this"]}, "message"
+
+    if re.fullmatch(r"(?:summari[sz]e|read|what(?:'s| is) in|what does) (?:this|that|the|my latest|the latest) (?:pdf|document|doc|word file|spreadsheet|sheet|powerpoint|presentation|file)(?: say)?", t):
+        return "document summary", "doc.summary", {"path": "this"}, "summary"
+
+    m = re.fullmatch(r"find (?:me )?(?:the |a |my )?(pdf|image|picture|photo|video|document|doc|spreadsheet|song|audio|file|3d model|model|presentation)s?(?: file)? (?:about|on|called|named|with|containing|for|regarding) (.+)", t)
+
+    if m and not m.group(2).startswith(("my ", "me ")):
+        kind = {"picture": "image", "photo": "image", "doc": "document", "song": "audio", "3d model": "model", "file": "", "presentation": "document"}.get(m.group(1), m.group(1))
+
+        return "find files", "__find__", {"kind": kind, "words": m.group(2).strip()}, ""
+
+    return None
+
+
+def _image_words(t: str):
+    """'make this picture brighter and crop it to a square': several steps in one sentence, so it skips the one-request rule."""
+
+    if not re.search(r"\b(?:this|that|the|my latest|the latest|the last) (?:picture|image|photo|pic|screenshot)\b", t):
+        return None
+
+    if re.match(r"(?:what|describe|tell|look|read|how|find|show|send|print|open|play|delete)", t):
+        return None
+
+    if not re.match(r"(?:make|crop|rotate|flip|mirror|resize|blur|sharpen|brighten|darken|convert|turn|compress|shrink|scale|save|lighten|add|put|write|stamp|change)", t):
+        return None
+
+    return t
+
+
+
 def open_url(url: str, opener=None) -> bool:
     if not url.startswith(("http://", "https://")):
         raise ValueError("only web addresses are opened")
@@ -649,7 +792,7 @@ def match(text: str, system: str | None = None) -> Intent | None:
         if target and re.fullmatch(r"(?:headphones?|speakers?|buds|earbuds|bluetooth(?: \w+)?|the buds)", target):
             return intent("sound output", _sound_switch("output", target), True)
 
-        if target and len(target.split()) <= 4 and target not in ("sleep", "light mode", "dark mode") and not re.search(r"\b(?:youtube|google|gmail|website|site|\.com|\.in)\b", target):
+        if target and len(target.split()) <= 4 and not target.startswith(("this ", "that ")) and target not in ("sleep", "light mode", "dark mode") and not re.search(r"\b(?:youtube|google|gmail|website|site|\.com|\.in)\b", target):
             if not (t.startswith("go ") and target.split()[0] in ("to", "back", "home")):
                 return intent("window focus", _window("focus", target), True)
 
@@ -769,6 +912,23 @@ def match(text: str, system: str | None = None) -> Intent | None:
 
     if m and (n := to_number(m.group(1))) is not None and 0 < n <= 120:
         return intent("record", _record(float(n)), True)
+
+    # files and media: "this" is the file just talked about, else the newest download
+    words = _image_words(t)
+
+    if words:
+        return Intent("edit picture", _files_say("image.edit_words", {"path": "this", "instruction": words}), True, heard)
+
+    found = _media_match(t)
+
+    if found:
+        name, tool, args, key = found
+        changes = tool in {"media.convert", "media.compress", "media.extract_audio", "media.mute", "media.gif", "media.subtitles", "mesh.convert", "files.unzip", "files.zip"}
+
+        if tool == "__find__":
+            return intent(name, _find_files(args["kind"], args["words"]))
+
+        return intent(name, _files_say(tool, args, key), changes)
 
     # the web
     m = (re.fullmatch(r"(?:open )?youtube(?: and)? (?:play|search(?: for)?|find) (.+)", t)

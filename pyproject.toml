@@ -31,7 +31,20 @@ connect = [
 ]
 # Casting to a Chromecast (TVs and speakers using DLNA work without it).
 cast = ["pychromecast"]
-all = ["riya[voice,connect,cast]"]
+# Documents, pictures, video and 3D models (ffmpeg is a separate program; rembg is optional for background removal).
+media = [
+    "pillow",
+    "pypdf",
+    "python-docx",
+    "openpyxl",
+    "python-pptx",
+    "trimesh",
+    "numpy",
+    "matplotlib",
+    "fast-simplification",
+    "networkx",
+]
+all = ["riya[voice,connect,cast,media]"]
 
 [tool.setuptools.dynamic]
 version = { attr = "riya.__version__" }

@@ -1,3 +1,17 @@
+# v1.8.0 Files and media: files, documents, pictures, video, audio, 3D
+
+Added
+- Files: create, read, edit (new file by default, or in place with the old one kept), append, move, copy, rename, delete to a trash with undo, search by name,
+  text inside, kind, age and size, folder sizes, duplicates, zip/unzip (refuses paths that escape the folder), open with the default app.
+- Documents: read and outline PDF, Word, Excel, PowerPoint, CSV, text and code; pull tables out of spreadsheets; create a Word, Excel, CSV, PowerPoint, PDF or text file from a description.
+- Pictures: info, describe (local vision model), text (OCR), resize, crop, rotate, flip, convert, compress, brightness, contrast, saturation, black and white, blur, sharpen,
+  text and watermark, collage, thumbnails, whole folders at once, and "edit by words" ("make it brighter and crop to a square"). Background removal needs rembg and says so when it is missing.
+- Video and audio (ffmpeg): info, trim, merge, convert, compress, resize, extract audio, speed, mute, frames, GIF, loudness, subtitles from the local speech model, screen recording.
+- 3D: STL, OBJ, GLB, PLY, OFF info (size in mm, volume, watertight), convert, scale, repair, simplify, centre, measure, preview picture; Blender for FBX and blend when installed.
+- Spoken: "make this picture smaller", "convert this video to mp4", "how big is my Downloads folder", "find the PDF about rent", "what's in this image", "add subtitles to this video",
+  "how big is this 3D model". "This" is the file just talked about, else the newest download, and the answer says which.
+- `pip install riya[media]`. Docs: docs/Media.md.
+
 # v1.7.0 Connectivity: Wi-Fi, Bluetooth, network, USB, screens, casting, sharing, printing, SSH
 
 Added
