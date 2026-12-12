@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import re
 import threading
 
 from riya.wake import config
@@ -19,9 +20,13 @@ class Assistant:
         self.state = state
         self.wake = wake or WakeService(self.on_wake)
         self.wake.on_wake = self.on_wake
+        self.wake.verifier = self.verify_wake
         self.views = views or ViewHost()
         self._stt, self._speaker = stt, speaker
         self._stt_lock = threading.Lock()
+        from riya.wake.chat import QuickChat
+
+        self.quick_chat = QuickChat()
         self.error = ""
         self.hotkey = None
         settings = config.load()
@@ -45,11 +50,20 @@ class Assistant:
     def match_fast(self, goal: str):
         """An intent bound to this daemon's tools, or None (then the agent handles it)."""
 
-        from riya.wake.intents import match
+        from riya.wake.chat import is_question, small_talk
+        from riya.wake.intents import Intent, match
 
         found = match(goal)
 
         if found is None:
+            reply = small_talk(goal)
+
+            if reply is not None:
+                return Intent("chat", lambda _run: reply)
+
+            if is_question(goal):
+                return Intent("answer", lambda _run: self.quick_chat.answer(goal))
+
             return None
 
         run_one = found.run
@@ -104,6 +118,13 @@ class Assistant:
 
         return self.session.start_typed()
 
+    WAKE_START = re.compile(r"^\W*(?:(?:hey|hi|ok|okay)\W+)?(?:riya|riyah|ria|rhea|rya|reya|reeya|ree ya|riyaa)\b", re.I)
+
+    def verify_wake(self, pcm: bytes) -> bool:
+        """Second opinion on a possible "Riya" (see WakeDetector): did the full speech model hear it?"""
+
+        return bool(self.WAKE_START.match(self.transcribe(pcm).get("text", "")))
+
     def warm_up(self) -> None:
         """Load the speech model now, so the first "Riya" is not slow."""
 
@@ -112,6 +133,8 @@ class Assistant:
 
         except Exception:
             pass
+
+        self.quick_chat.warm()  # and the small answer model, so the first question is quick too
 
     def start(self) -> None:
         settings = config.load()

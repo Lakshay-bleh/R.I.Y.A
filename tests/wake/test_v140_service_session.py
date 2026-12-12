@@ -103,8 +103,11 @@ def test_web_actions_open_only_web_addresses_through_the_browser(monkeypatch):
         open_url("javascript:alert(1)")
 
 
-def test_open_app_uses_a_fixed_list_and_never_runs_arbitrary_programs():
+def test_open_app_uses_a_fixed_list_and_never_runs_arbitrary_programs(monkeypatch):
     from riya.wake.intents import _open_thing
+
+    # 1.4.1 also opens installed apps (desktop entries only); none here, so only the fixed list counts
+    monkeypatch.setattr("riya.wake.apps.installed_apps", lambda system=None, env=None: [])
 
     started = []
     go = _open_thing("calculator", "linux", popen=lambda cmd, **kw: started.append(cmd), which=lambda n: "/usr/bin/" + n)

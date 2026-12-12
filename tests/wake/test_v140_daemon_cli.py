@@ -117,7 +117,9 @@ def test_the_fast_path_runs_tools_through_the_daemon_not_a_model(api):
     intent = api.state.assistant.match_fast("set the volume to thirty")
 
     assert intent.run() == "Volume set to 30 percent." and ran == [("os.volume_set", {"level": 30}, "popup")]
-    assert api.state.assistant.match_fast("explain quantum computing simply") is None
+    # 1.4.1: a plain question gets a quick spoken answer; real tasks still go to the agent
+    assert api.state.assistant.match_fast("explain quantum computing simply").name == "answer"
+    assert api.state.assistant.match_fast("organise my downloads folder by file type") is None
 
 
 def test_voice_requests_for_the_agent_use_the_small_model_flag(tmp_path):

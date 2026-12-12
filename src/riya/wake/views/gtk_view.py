@@ -90,11 +90,18 @@ def main(argv: list[str]) -> int:
     def refresh() -> bool:
         try:
             snapshot = api.state()
+            state["failures"] = 0
 
         except Exception:
-            Gtk.main_quit()
+            # a busy daemon can miss a poll: only give up after ~10 s without an answer
+            state["failures"] = state.get("failures", 0) + 1
 
-            return False
+            if state["failures"] > 60:
+                Gtk.main_quit()
+
+                return False
+
+            return True
 
         if snapshot["closed"]:
             Gtk.main_quit()
@@ -148,9 +155,10 @@ def main(argv: list[str]) -> int:
         state["focused"] = True
 
     def focus_out(*_):
-        # a click outside the popup closes it (only once it has really had focus)
-        if state["focused"]:
-            GLib.timeout_add(250, lambda: (api.act("close"), Gtk.main_quit(), False)[2])
+        # Losing focus (a click elsewhere, a browser RIYA just opened) must never cancel the
+        # request: the answer still comes and is spoken. Esc closes; the popup also closes
+        # by itself when the conversation is over.
+        return False
 
     window.connect("key-press-event", key)
     window.connect("focus-in-event", focus_in)

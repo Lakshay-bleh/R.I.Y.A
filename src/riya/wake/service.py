@@ -208,6 +208,9 @@ class WakeService:
             return
 
         self.detector = self._detector_factory()
+
+        if getattr(self, "verifier", None) is not None and hasattr(self.detector, "verify"):
+            self.detector.verify = self.verifier
         self._stop.clear()
         self._thread = threading.Thread(target=self._loop, daemon=True, name="riya-wake")
         self._thread.start()

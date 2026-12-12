@@ -1,3 +1,26 @@
+# v1.4.1 Fixes from the first real use of the voice assistant
+
+Fixed
+- Saying just "Riya" (and waiting) now wakes it. On its own the small wake
+  model hears "Riya" as "Korea" or "area"; when such a look-alike opens what was
+  said, the full speech model now gives a second opinion on the first 2.5 s.
+  Look-alikes in the middle of a sentence are still ignored.
+- "How are you" answered "Done.": losing focus closed the popup and cancelled
+  the request before the answer came. Losing focus no longer cancels anything
+  (Esc still does), and a busy daemon no longer makes the popup vanish.
+- A quiet laptop microphone lost most of a sentence to the voice filter, leaving
+  one word ("video"). Speech is now brought up to a normal level first and the
+  filter is less strict.
+- "Open Slack", "open Chrome", "launch VS Code": any installed app can be
+  opened by name (app menu entries on Linux, Start menu on Windows, .app on
+  macOS), forgiving small mishearings. Only real app entries are ever launched.
+
+Added
+- Small talk ("how are you", "hello", "thank you", "what can you do") is
+  answered at once, and plain questions get one short spoken answer from the
+  small local model, which is kept loaded so it replies in seconds.
+- Voice requests that do go to the agent skip the extra self-check call.
+
 # v1.4.0 Say "Riya" and it opens
 
 Added
