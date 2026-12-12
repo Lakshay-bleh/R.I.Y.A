@@ -136,6 +136,130 @@ def _media(action: str):
     return lambda run: (run("os.media_control", {"action": action}), action.replace("_", " ").capitalize() + ".")[1]
 
 
+# ----------------------------------------------------------------------------------- the screen, windows, sound, devices
+
+
+def say_screen(view: dict) -> str:
+    """A screen.read result as a few spoken sentences."""
+
+    parts = []
+
+    if view.get("window"):
+        parts.append(f"You are in {view['window'][:80]}.")
+
+    text = [line for line in view.get("text", []) if len(line) > 1][:6]
+    seen = view.get("ocr_text") or []
+
+    if text:
+        parts.append("It shows: " + "; ".join(line[:80] for line in text) + ".")
+
+    elif seen:
+        parts.append("I can read: " + " ".join(seen[:25])[:300] + ".")
+
+    buttons = [c["name"] for c in view.get("clickable", []) if c.get("name")][:6]
+
+    if buttons:
+        parts.append("Buttons: " + ", ".join(buttons) + ".")
+
+    return " ".join(parts) or "I can't read anything on the screen right now."
+
+
+def _read_screen(run) -> str:
+    return say_screen(run("screen.read", {}))
+
+
+def _said_change(result: dict, done: str) -> str:
+    """'Clicked 7.' plus what the check after the action found."""
+
+    if result.get("verified") or result.get("changed"):
+        what = "; ".join(result.get("what", [])[:2])
+
+        return f"{done}" + (f" Now: {what}." if what else "")
+
+    return f"{done} I could not see anything change on the screen."
+
+
+def _click(name: str):
+    def go(run):
+        result = run("screen.click", {"name": name})
+
+        return _said_change(result, f"Clicked {result.get('clicked', name)}.")
+
+    return go
+
+
+def _type(text: str, into: str):
+    def go(run):
+        args = {"text": text}
+
+        if into:
+            args["into"] = into
+
+        result = run("screen.type", args)
+
+        return _said_change(result, f"Typed {text[:40]}" + (f" into {into}." if into else "."))
+
+    return go
+
+
+def _scroll(direction: str, amount: int = 3):
+    def go(run):
+        result = run("screen.scroll", {"direction": direction, "amount": amount})
+
+        return _said_change(result, f"Scrolled {direction}.")
+
+    return go
+
+
+def _window(op: str, title: str = ""):
+    def go(run):
+        result = run("window." + op, {"title": title} if title else {})
+        verb = {"close": "Closed", "minimise": "Minimised", "maximise": "Maximised", "focus": "Switched to", "restore": "Restored"}[op]
+        name = result.get("window") or title or "the window"
+
+        if result.get("verified"):
+            return f"{verb} {name[:60]}."
+
+        return f"I tried to {op} {name[:60]} but I cannot confirm it worked."
+
+    return go
+
+
+def _plugged(run) -> str:
+    return run("devices.plugged", {})["summary"]
+
+
+def _sound_list(run) -> str:
+    return run("sound.list", {})["summary"]
+
+
+def _sound_switch(kind: str, name: str):
+    def go(run):
+        result = run("sound.output" if kind == "output" else "sound.input", {"name": name})
+
+        return f"Now using {result['now']}." if result.get("verified") else f"I tried to switch to {name} but it still says {result.get('now')}."
+
+    return go
+
+
+def _mic(muted: bool):
+    def go(run):
+        result = run("sound.mic_mute", {"muted": muted})
+
+        return ("Microphone muted." if muted else "Microphone on.") if result.get("verified") else "I could not change the microphone."
+
+    return go
+
+
+def _record(seconds: float):
+    def go(run):
+        result = run("sound.record", {"seconds": seconds})
+
+        return f"Recorded {result['seconds']} seconds to {result['path']}."
+
+    return go
+
+
 def open_url(url: str, opener=None) -> bool:
     if not url.startswith(("http://", "https://")):
         raise ValueError("only web addresses are opened")
@@ -363,6 +487,97 @@ def match(text: str, system: str | None = None) -> Intent | None:
 
     if t in media:
         return intent("media " + media[t], _media(media[t]))
+
+    # the screen and windows: read it, click, type, scroll, switch
+    raw = re.sub(r"^(?:(?:hey|hi|ok|okay|please|could you|can you|would you|will you|riya|ria|rhea)[ ,]+)+", "", text.strip(), flags=re.I).strip(" .")
+
+    if re.fullmatch(r"(?:what(?:'s| is| do you see| can you see)?(?: that is)? (?:on|in) (?:my |the |this )?(?:screen|window|page)(?: right now| now)?"
+                    r"|what do you see(?: on (?:my |the )?screen)?|what can you see(?: on (?:my |the )?screen)?|what(?:'s| is) on"
+                    r"|read (?:me )?(?:my |the |this )?(?:screen|page|window|text)(?: to me| out| aloud| out loud)?|read out (?:my |the |this )?(?:screen|page|window))", t):
+        return intent("read screen", _read_screen)
+
+    m = re.fullmatch(r"(?:type) (?:in )?(?P<text>.+?)(?: (?:into|in to|in|on) (?:the |my |a )?(?P<into>[\w -]+?))?", raw, re.I)
+
+    if m and not re.match(r"(?:a |an |the |me |my )?(?:email|mail|message|note|letter|code|story|poem)\b", m.group("text"), re.I):
+        typed = m.group("text").strip().strip("\"'")
+
+        if typed:
+            return intent("type", _type(typed, (m.group("into") or "").strip()), True)
+
+    m = re.fullmatch(r"(?:scroll|page) (down|up)(?: (?:a )?(?:bit|little|lot|page|pages))?", t)
+
+    if m:
+        return intent("scroll", _scroll(m.group(1), 3), True)
+
+    m = re.fullmatch(r"(?:scroll |go |jump )?(?:to )?(?:the )?(top|bottom)(?: of (?:the |this )?(?:page|window|document))?", t)
+
+    if m and t not in ("top", "bottom"):
+        return intent("scroll", _scroll(m.group(1)), True)
+
+    m = re.fullmatch(r"(close|minimi[sz]e|maximi[sz]e|restore) (?:this|the|that|current|my|it)(?: window)?|(close|minimi[sz]e|maximi[sz]e|restore) (?:the |my )?(.+?) window", t)
+
+    if m and (m.group(1) or m.group(2)):
+        op = (m.group(1) or m.group(2))
+        op = {"minimize": "minimise", "minimise": "minimise", "maximize": "maximise", "maximise": "maximise"}.get(op, op)
+        title = (m.group(3) or "").strip()
+
+        if title not in ("this", "that", "current") and (m.group(3) or t.endswith("window") or t in (f"{op} this", f"{op} it", f"{op} that")):
+            return intent("window " + op, _window(op, title), True)
+
+    m = re.fullmatch(r"(?:switch|go|jump|change) (?:over )?(?:back )?to (?:the |my )?(.+?)(?: window| app)?|(?:focus|bring up|show me|bring) (?:on |up )?(?:the |my )?(.+?)(?: window| app)?(?: to the front)?", t)
+
+    if m:
+        target = (m.group(1) or m.group(2) or "").strip()
+
+        if target and re.fullmatch(r"(?:headphones?|speakers?|buds|earbuds|bluetooth(?: \w+)?|the buds)", target):
+            return intent("sound output", _sound_switch("output", target), True)
+
+        if target and len(target.split()) <= 4 and target not in ("sleep", "light mode", "dark mode") and not re.search(r"\b(?:youtube|google|gmail|website|site|\.com|\.in)\b", target):
+            if not (t.startswith("go ") and target.split()[0] in ("to", "back", "home")):
+                return intent("window focus", _window("focus", target), True)
+
+    m = re.fullmatch(r"(?:click|tap|press|click on|tap on|press on)(?: on)? (?:the |on |a )*(.+?)(?: button| link| icon| tab| option| checkbox)?", t)
+
+    if m and m.group(1) not in ("play", "pause", "it", "that", "this", "something", "here"):
+        key = {"enter": "enter", "escape": "Escape", "tab": "Tab", "space": "space", "backspace": "BackSpace", "delete": "Delete", "up": "Up", "down": "Down"}.get(m.group(1))
+
+        if key and t.startswith("press"):
+            return intent("key", lambda run, k=key: _said_change(run("screen.key", {"combo": k}), f"Pressed {k}."), True)
+
+        return intent("click", _click(m.group(1)), True)
+
+    # sound and what is plugged in
+    if re.fullmatch(r"(?:what(?:'s| is| are) )?(?:currently )?(?:plugged in|connected(?: to (?:my |the )?(?:computer|laptop|pc))?)(?: right now| now)?"
+                    r"|what (?:devices|things|usb devices) are (?:plugged in|connected)(?: to (?:my |the )?(?:computer|laptop|pc))?(?: right now| now)?"
+                    r"|(?:list|show|check) (?:my |the |all )?(?:usb |connected |plugged in )?devices|any usb devices|what usb devices do i have", t):
+        return intent("plugged in", _plugged)
+
+    if re.fullmatch(r"(?:list|show|what are|which are) (?:my |the |all )?(?:audio |sound )?(?:outputs?|speakers|output devices|audio devices|sound devices|microphones|mics)"
+                    r"|what (?:speakers|audio outputs?|audio devices|microphones|mics|sound devices) do i have|where is (?:the )?sound (?:going|playing|coming out)"
+                    r"|which (?:speaker|speakers|output|microphone|mic) (?:is|am i) (?:in use|using|selected)", t):
+        return intent("sound devices", _sound_list)
+
+    m = (re.fullmatch(r"(?:switch|change|set|move|send|route) (?:the )?(?:sound|audio|output|speakers?)(?: output)? (?:to|over to|through) (?:the |my )?(.+)", t)
+         or re.fullmatch(r"(?:use|play (?:sound |audio )?(?:on|through)|output (?:to|on)) (?:the |my )?(headphones?|speakers?|buds|earbuds|bluetooth.*|headset|laptop speakers?)", t))
+
+    if m:
+        return intent("sound output", _sound_switch("output", m.group(1).strip()), True)
+
+    m = re.fullmatch(r"(?:switch|change|set|use) (?:the )?(?:mic|microphone|input)(?: input)? (?:to|over to) (?:the |my )?(.+)|use (?:the |my )?(.+?) (?:mic|microphone) (?:instead|now)", t)
+
+    if m:
+        return intent("sound input", _sound_switch("input", (m.group(1) or m.group(2)).strip()), True)
+
+    if re.fullmatch(r"(?:mute|turn off|silence|disable) (?:the |my )?(?:mic|microphone)", t):
+        return intent("mic off", _mic(True), True)
+
+    if re.fullmatch(r"unmute (?:the |my )?(?:mic|microphone)|(?:turn on|enable|unsilence) (?:the |my )?(?:mic|microphone)", t):
+        return intent("mic on", _mic(False), True)
+
+    m = re.fullmatch(r"record (?:for )?([\w-]+) seconds?(?: of (?:audio|sound))?(?: (?:from|on|with) (?:the |my )?(?:mic|microphone))?", t)
+
+    if m and (n := to_number(m.group(1))) is not None and 0 < n <= 120:
+        return intent("record", _record(float(n)), True)
 
     # the web
     m = (re.fullmatch(r"(?:open )?youtube(?: and)? (?:play|search(?: for)?|find) (.+)", t)

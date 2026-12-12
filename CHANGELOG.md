@@ -1,3 +1,24 @@
+# v1.6.0 Eyes and hands: Riya reads the screen, presses buttons, controls sound and devices, and makes her own tools
+
+Added
+- Reading the screen (`screen.read`): the active window, its visible text, text fields and clickable buttons, from
+  the desktop's accessibility tree, plus OCR of a screenshot when a page exposes nothing (Chrome). `screen.describe`
+  uses the vision model only for pictures. Works on Wayland (GNOME): screenshots through the screenshot portal.
+- Hands: `screen.click` (by name, spoken names like "plus" work; accessibility action first, then the pointer), `screen.type`,
+  `screen.scroll`, `screen.key`, and `window.list / focus / close / minimise / maximise`. Every action re-reads the screen
+  and says whether anything changed (or whether the expected text appeared), so Riya never claims success she did not see.
+- Voice: "what's on my screen", "read this page", "click Log in", "type hello into the search box", "scroll down",
+  "close this window", "switch to Chrome", "press enter". Multi-step interface jobs go to the agent, which now gets the whole
+  screen/window tool set whenever the goal is about an app or window.
+- Sound (`sound.*`): list and switch speakers/headphones/Bluetooth and microphones, volume per app, mute the microphone,
+  record N seconds, play a file, speak text to a file. "list audio outputs", "switch to headphones", "mute the mic",
+  "record five seconds". Windows and macOS backends are included.
+- Local devices (`devices.*`): "what's plugged in" (USB, drives, cameras, phones over adb, Bluetooth devices with battery),
+  mount / unmount / eject drives (asks first; never the system drive).
+- Build unlimited tools: when no tool fits, the agent writes a small Python tool (`forge.create_tool`), it is tested in a
+  sandbox (no network and no writing unless declared, time and memory limits), registered as `mine.<name>` for this and every
+  later goal, and asks for approval on its first real run. `riya tools mine` lists them.
+
 # v1.5.3 Hears you faster, and in the right language
 
 Fixed

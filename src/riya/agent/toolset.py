@@ -6,6 +6,8 @@ from riya.ai.tool_service import ToolService
 from riya.connect.manager import ConnectionManager
 from riya.devices.phone import create_phone_tools
 from riya.tools.api import ToolAPI
+from riya.tools.builtin.hardware import create_device_tools, create_sound_tools
+from riya.tools.builtin.screen import create_screen_tools
 from riya.tools.builtin.web import create_web_tools
 from riya.tools.builtin import (
     create_application_tools,
@@ -79,12 +81,24 @@ def build_tool_service(memory=None, connections: ConnectionManager | None = None
         if tool.name != "process.kill":
             registry.register(tool)
 
-    for factory in (create_system_info_tools, create_network_tools, create_web_tools, create_filesystem_tools, create_oscontrol_tools):
+    for factory in (create_system_info_tools, create_network_tools, create_web_tools, create_filesystem_tools, create_oscontrol_tools, create_screen_tools,
+                    create_sound_tools, create_device_tools):
         for tool in factory():
             registry.register(tool)
 
     for tool in create_phone_tools():
         registry.register(tool)
+
+    # tools RIYA made for itself, and the tools to make more
+    from riya.forge import Forge, forge_tools
+
+    forge = Forge()
+
+    for tool in forge_tools(forge, lambda made: registry.register(made, replace=True)):
+        registry.register(tool)
+
+    for tool in forge.tools():
+        registry.register(tool, replace=True)
 
     if memory is not None:
         for tool in memory_tools(memory):

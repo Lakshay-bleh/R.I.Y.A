@@ -124,6 +124,12 @@ help_data = {
         "example": "skill save tidy-downloads",
     },
 
+    "tools": {
+        "description": "The tools Riya made for herself when no tool fitted a job.",
+        "usage": "tools mine | show <name> | run <name> [key=value ...] | delete <name>",
+        "example": "tools mine",
+    },
+
     "secrets": {"description": "Manage keys in the vault (never shown).", "usage": "secrets list | set <name> | rotate <name> | remove <name>", "example": "secrets list"},
     "approvals": {"description": "Actions waiting for your yes, from the daemon, automations, MCP clients and other devices.", "usage": "approvals [list] | approve <id|all> | deny <id|all>", "example": "approvals"},
     "changes": {"description": "Everything connectors changed, with undo where the service allows it.", "usage": "changes [list] | undo <id>", "example": "changes"},

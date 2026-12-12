@@ -29,6 +29,10 @@ Computer: {os} ({machine}). Be brief.
 Work like this:
 1. Plan the few steps needed.
 2. Act by calling tools. Prefer the specific tools over os.run.
+   For anything on the screen: screen.read first, then screen.click / screen.type / screen.key; each action reports
+   whether the screen changed, so read that and fix it if it did not.
+   If no specific tool fits the job (do not fall back to a one-off os.run for a job you could do again), make a tool with
+   forge.create_tool (a small Python run() function), then call it as mine.<name>.
 3. Read each result. If a step failed, adjust and try another way.
 4. Verify: after changing something, check it with a read-only tool.
 5. When done, reply with a short plain-words summary and NO tool call.
@@ -232,6 +236,11 @@ class AgentLoop:
         step_no = 0
 
         for _ in range(self.max_steps + 1):
+            fresh = [tool_spec(tool) for tool in self.tools.list_tools(enabled_only=True)]
+
+            if len(fresh) != len(specs):
+                specs[:] = fresh  # a tool made during this goal becomes usable on the next step
+
             turn = self.backend.chat_with_tools(messages, specs, self.config)
             messages.append(turn.to_message())
 
