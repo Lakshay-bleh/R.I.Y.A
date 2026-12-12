@@ -56,8 +56,9 @@ def _fields(spec: str, where: str = "body") -> list[Param]:
     out = []
 
     for token in spec.split():
-        required = token.endswith("*")
-        token = token.rstrip("*")
+        # `name*` or `name:type*` or `name*:type` all mean "required".
+        required = "*" in token
+        token = token.replace("*", "")
         name, _, kind = token.partition(":")
         out.append(Param(name, where, TYPES.get(kind, kind or "string"), required))
 

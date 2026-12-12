@@ -521,3 +521,28 @@ def test_cli_openapi_import_from_a_file_then_calls_it(tmp_path, capsys, monkeypa
 
     assert "shop.list_pets" in {t.name for t in manager.tools()}
     assert cli_ext.dispatch(["riya", "connect", "openapi", str(tmp_path / "missing.json")]) == 1
+
+
+def test_every_field_name_in_every_spec_is_clean():
+    # Regression: `posts*:list` once produced a parameter literally named "posts*".
+    for provider in ALL.values():
+        for op in provider.ops:
+            for param in op.params:
+                assert param.name.replace("_", "").replace("-", "").replace("$", "").replace(".", "").isalnum(), (provider.id, op.name, param.name)
+                assert param.type in ("string", "integer", "number", "boolean", "array", "object"), (provider.id, op.name, param.type)
+
+
+def test_field_syntax_accepts_star_before_or_after_the_type():
+    ops = R("t", "/t", fields="a*:obj b:int* c")
+
+    assert [(p.name, p.type, p.required) for p in ops[2].params] == [("a", "object", True), ("b", "integer", True), ("c", "string", False)]
+
+
+def test_connectors_doc_is_up_to_date():
+    from pathlib import Path
+
+    from riya.connectors.docs import render
+
+    doc = Path(__file__).resolve().parents[2] / "docs" / "Connectors.md"
+
+    assert doc.read_text(encoding="utf-8") == render(), "run: python -m riya.connectors.docs > docs/Connectors.md"

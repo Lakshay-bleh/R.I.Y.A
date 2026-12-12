@@ -6,6 +6,75 @@ Windows 10/11 first, plus Linux and macOS.
 
 Where this is going: [ROADMAP.md](ROADMAP.md).
 
+## Connect everything (v1.2)
+
+RIYA connects to hundreds of services the same way Escanor does: key or token
+login first (OAuth later), full read and write tools for every function, every
+service also reachable as MCP tools, a vault for the keys, approvals with
+history and undo, automations, and devices that control each other. All of it
+works with a fully local brain; only the connectors themselves talk to their
+services. The complete list is in [docs/Connectors.md](docs/Connectors.md).
+
+**MCP servers** (69 in the catalogue)
+
+```bash
+riya connect mcp catalog database          # search
+riya connect mcp install filesystem --arg path=~/Documents
+riya connect mcp install github            # asks for the token, keeps it in the vault
+riya connect mcp status                    # health; `restart <name>` if one is stuck
+```
+
+Installed servers start with `riya daemon`, are health-checked and restarted
+automatically, and their tools appear to the agent like any other.
+
+**Service connectors** (213 specs, 1,100+ operations)
+
+```bash
+riya connect providers payments            # browse
+riya connect add stripe --token sk_live_...        # or leave --token off to be asked (hidden)
+riya connect add zendesk --set subdomain=acme --token ...
+riya connect test stripe                   # a real read with the stored key
+riya connect openapi https://petstore3.swagger.io/api/v3/openapi.json --name petstore
+riya do "list my open GitHub issues and close the duplicate one"
+```
+
+Every operation becomes a tool (`stripe.customers_list`, `github.issues_update`...)
+with list, get, create, update and delete where the service has them. Add your own
+spec as JSON/YAML in `~/.riya/providers/` or import an OpenAPI document.
+
+**Vault.** `riya secrets list|set|rotate|remove`. Keys live in the OS keyring, or an
+encrypted file (set `RIYA_VAULT_PASSPHRASE` to protect it with a passphrase instead
+of a key file). Values are never printed and are scrubbed from logs.
+
+**Approvals and undo (Guardian).** Reads just run. A write shows what will change
+(`name: 'old' -> 'new'`), asks, and is recorded: `riya changes`, then `riya changes
+undo <id>` puts the old values back (creations are deleted, deletions recreated).
+When nobody can be asked (the daemon, an automation, an MCP client, another device)
+the action waits as a hold: `riya approvals`, `riya approvals approve <id>`, say
+"approve" to the voice loop, or use the web UI.
+
+**Automations.** Run a goal or a fixed chain on a trigger:
+
+```bash
+riya auto add tidy --trigger every:60 --goal "clean up my downloads folder"
+riya auto add invoices --trigger "file:~/Downloads::*.pdf" --goal "file {event.file} in the right folder"
+riya auto add new-issues --trigger "poll:github.issues_list@number" --goal "summarise issue {event.key}"
+riya auto add up --trigger site:https://example.com --goal "tell me the site is {event.status}" --speak
+riya auto add deploy --trigger webhook --chain '[{"tool":"vercel.deployments_list","arguments":{}}]'
+```
+
+**Devices.** On one machine `riya devices code`, on the other `riya devices add <host>
+--port N --code C`. Then `riya devices run laptop "back up my notes"` or `riya devices
+tool laptop os.battery`. Requests are signed; dangerous ones wait for approval on the
+target. Phones: `riya devices phone` (KDE Connect or ADB).
+
+**RIYA as an MCP server.** In Claude Desktop/Code add the command `riya mcp serve`
+(or `riya mcp serve --http`). Everything RIYA can do is then available there; anything
+dangerous is held for your approval on this computer.
+
+**Web UI.** `riya daemon` then `riya ui`: Connections, Approvals, Changes, Automations,
+Devices and Chat on `127.0.0.1`.
+
 ## Runs fully offline
 
 RIYA needs no cloud and no API key. Everything below works with the network
