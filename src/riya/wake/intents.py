@@ -135,11 +135,11 @@ def _media(action: str):
     return lambda run: (run("os.media_control", {"action": action}), action.replace("_", " ").capitalize() + ".")[1]
 
 
-def open_url(url: str, opener=webbrowser.open) -> bool:
+def open_url(url: str, opener=None) -> bool:
     if not url.startswith(("http://", "https://")):
         raise ValueError("only web addresses are opened")
 
-    return bool(opener(url))
+    return bool((opener or webbrowser.open)(url))
 
 
 def _url(url: str, said: str):
@@ -160,7 +160,7 @@ SITES = {"youtube": "https://www.youtube.com", "gmail": "https://mail.google.com
          "spotify": "https://open.spotify.com", "whatsapp": "https://web.whatsapp.com", "chatgpt": "https://chatgpt.com"}
 
 
-def _open_thing(name: str, system: str | None = None, popen=subprocess.Popen, which=shutil.which, opener=webbrowser.open):
+def _open_thing(name: str, system: str | None = None, popen=subprocess.Popen, which=shutil.which, opener=None):
     name = name.strip().strip(".")
     system = system or sys.platform
     table = APPS["linux" if system.startswith("linux") else system] if (system.startswith("linux") or system in APPS) else {}

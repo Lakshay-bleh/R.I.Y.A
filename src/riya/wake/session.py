@@ -17,6 +17,7 @@ Rules it enforces:
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 
@@ -314,9 +315,18 @@ class PopupSession:
 
         return None
 
-    @staticmethod
-    def _strip_wake(text: str) -> str:
+    LEADING_WAKE = re.compile(r"^\W*(?:(?:hey|hi|ok|okay)\W+)?(?:riya|riyah|ria|rhea|rya|reya)\b\W*", re.I)
+
+    @classmethod
+    def _strip_wake(cls, text: str) -> str:
+        """Drop a leading "Riya" / "Hey Riya", keeping the rest exactly as heard (capital letters and all)."""
+
         text = (text or "").strip()
+        cleaned = cls.LEADING_WAKE.sub("", text, count=1).strip()
+
+        if cleaned != text:
+            return cleaned
+
         woke, rest = split_wake_word(text, WAKE_WORDS)
 
         return rest if woke else text
