@@ -300,9 +300,9 @@ def cmd_secrets(args: list[str]) -> int:
 
 
 def cmd_approvals(args: list[str]) -> int:
-    from riya.guardian import guardian
+    from riya.approvals import approvals
 
-    guard = guardian()
+    guard = approvals()
     action = args[0] if args else "list"
 
     if action == "list":
@@ -347,9 +347,9 @@ def cmd_approvals(args: list[str]) -> int:
 
 
 def cmd_changes(args: list[str]) -> int:
-    from riya.guardian import guardian
+    from riya.approvals import approvals
 
-    guard = guardian()
+    guard = approvals()
     action = args[0] if args else "list"
 
     if action == "list":
@@ -431,18 +431,18 @@ def cmd_auto(args: list[str]) -> int:
             from riya.automation.engine import AutomationEngine
 
             def goal(text, autonomous, event):
-                from riya.guardian import guardian
+                from riya.approvals import approvals
 
-                return run_agent(text, guardian().hold_confirm("automation"), autonomous, on_event=None).summary
+                return run_agent(text, approvals().hold_confirm("automation"), autonomous, on_event=None).summary
 
             def tool(name, arguments, autonomous):
                 from riya.guarded import run_tool
-                from riya.guardian import guardian
+                from riya.approvals import approvals
 
                 service, manager = _service()
 
                 try:
-                    return run_tool(service, guardian(), name, arguments, "automation", autonomous)
+                    return run_tool(service, approvals(), name, arguments, "automation", autonomous)
 
                 finally:
                     manager.close()
@@ -581,7 +581,7 @@ def cmd_mcp(args: list[str]) -> int:
     from riya.agent.runtime import run_agent
     from riya.agent.toolset import build_tool_service
     from riya.connect.manager import ConnectionManager
-    from riya.guardian import guardian
+    from riya.approvals import approvals
     from riya.mcpserver import HttpMcpServer, RiyaMcpServer, serve_stdio
 
     if not args or args[0] != "serve":
@@ -592,7 +592,7 @@ def cmd_mcp(args: list[str]) -> int:
     options, _ = _flags(args[1:], ["--port"], ["--http"])
     manager = ConnectionManager()
     service = build_tool_service(connections=manager)
-    guard = guardian()
+    guard = approvals()
 
     def agent(goal: str) -> str:
         return run_agent(goal, guard.hold_confirm("mcp"), None, on_event=None, connections=manager).summary

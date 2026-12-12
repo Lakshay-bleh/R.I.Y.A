@@ -12,7 +12,7 @@ from riya.ai.tool_service import ToolService
 from riya.daemon.client import DaemonClient
 from riya.daemon.scheduler import Scheduler
 from riya.daemon.server import DaemonServer, DaemonState
-from riya.guardian import Guardian
+from riya.approvals import Approvals
 from riya.mcpserver import HttpMcpServer, RiyaMcpServer, serve_stdio, wire_name
 from riya.tools.api import ToolAPI
 from riya.tools.definition import Tool
@@ -35,7 +35,7 @@ def make_service(calls=None):
 @pytest.fixture
 def server(tmp_path):
     service, calls = make_service()
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
 
     return RiyaMcpServer(service, lambda goal: f"agent did: {goal}", guard), calls, guard
 
@@ -150,7 +150,7 @@ def daemon(tmp_path):
     from riya.connect.manager import ConnectionManager
 
     service, calls = make_service()
-    guard = Guardian(tmp_path / "g")
+    guard = Approvals(tmp_path / "g")
     (tmp_path / "g").mkdir()
     state = DaemonState(lambda *a: types.SimpleNamespace(summary="ok", success=True),
                         Scheduler(lambda *a: None, path=tmp_path / "s.json"), manager=ConnectionManager(), guard=guard,

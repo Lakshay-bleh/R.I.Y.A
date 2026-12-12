@@ -11,7 +11,7 @@ Actions
     goal   an agent goal (runs through the normal safety rules)
     chain  a fixed list of {tool, arguments} steps; {event.x} fills from the event
 
-Unattended runs cannot ask for approval, so writes become holds (see Guardian)
+Unattended runs cannot ask for approval, so writes become holds (see Approvals)
 unless the automation is marked autonomous.
 """
 

@@ -2,7 +2,7 @@ import types
 
 import pytest
 
-from riya.guardian import Guardian
+from riya.approvals import Approvals
 from riya.voice.assistant import HoldAnnouncer, VoiceAssistant, describe_hold
 
 
@@ -15,7 +15,7 @@ class STT:
 
 
 def make(tmp_path, phrase, approved=None, undone=None, agent=None):
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
     said = []
     bot = VoiceAssistant(
         STT("riya " + phrase), types.SimpleNamespace(speak=said.append), types.SimpleNamespace(record=lambda: b"x"),
@@ -136,7 +136,7 @@ def test_failed_approval_is_spoken_not_raised(tmp_path):
 
 
 def test_announcer_speaks_each_new_hold_once_and_skips_old_ones(tmp_path):
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
     old = hold(guard)
     said = []
     announcer = HoldAnnouncer(guard, said.append)

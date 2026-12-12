@@ -8,7 +8,7 @@ from riya.connectors.engine import Client, ConnectorError, build_tools, dig, par
 from riya.connectors.openapi import load_document, to_provider
 from riya.connectors.spec import Auth, Operation, Param, Provider, SpecError
 from riya.connectors.spec_io import from_dict, to_dict
-from riya.guardian import Guardian
+from riya.approvals import Approvals
 
 ALL = catalog.builtin()
 
@@ -46,12 +46,12 @@ def tools_for(provider, session=None, secret="K3Y-secret-value", settings=None, 
                             for k in provider.settings_needed()}
     client = Client(provider, settings, secret, session or Session())
 
-    return {t.name: t for t in build_tools(provider, client, guard=guard or Guardian())}, client
+    return {t.name: t for t in build_tools(provider, client, guard=guard or Approvals())}, client
 
 
 @pytest.fixture
 def home_guard(tmp_path):
-    return Guardian(tmp_path)
+    return Approvals(tmp_path)
 
 
 # ---------------------------------------------------------------- the shipped catalogue
@@ -126,7 +126,7 @@ def fill(op):
 @pytest.mark.parametrize("provider,resource", crud_resources(), ids=lambda x: getattr(x, "id", x))
 def test_full_crud_round_trip_per_resource(provider, resource, tmp_path):
     session = Session(default=Resp({"id": 9, "name": "n", "items": [{"id": 1}]}))
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
     tools, _ = tools_for(provider, session, guard=guard)
     roles = provider.resource_ops(resource)
 
@@ -297,7 +297,7 @@ def test_request_error_wrapping_and_scrub():
     assert "K3Y-secret-value" not in str(error.value)
 
 
-# --------------------------------------------------------------------- guardian: preview, history, undo
+# --------------------------------------------------------------------- approvals: preview, history, undo
 
 
 def widgets_provider():

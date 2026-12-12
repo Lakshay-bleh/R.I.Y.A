@@ -2,7 +2,7 @@
 
 This file is generated (`python -m riya.connectors.docs`). Do not edit it by hand.
 
-- **69 MCP servers** in the catalogue (`riya connect mcp catalog`)
+- **68 MCP servers** in the catalogue (`riya connect mcp catalog`)
 - **213 provider specs**, 208 with tools, **1138 operations** (`riya connect providers`)
 - Any OpenAPI 3 document becomes a provider with `riya connect openapi <url-or-file>`
 - Your own specs: JSON or YAML files in `~/.riya/providers/` (same shape as `riya.connectors.spec`)
@@ -491,7 +491,6 @@ Every provider operation is a tool named `<connection>.<operation>`; reads run, 
 | --- | --- | --- | --- |
 | `memory` | Memory (knowledge graph) - A persistent knowledge-graph memory. | npx |  |
 | `sequential-thinking` | Sequential thinking - Structured step-by-step reasoning scratchpad. | npx |  |
-| `escanor` | Escanor - Hundreds of connected services, vault and approvals. | remote (HTTP) | ESCANOR_API_KEY |
 | `n8n` | n8n - Workflows and nodes. | npx | N8N_API_URL, N8N_API_KEY |
 | `zapier` | Zapier - Thousands of app actions through Zapier. | remote (HTTP) | ZAPIER_MCP_KEY |
 | `google-calendar` | Google Calendar - Events and availability. | npx |  |

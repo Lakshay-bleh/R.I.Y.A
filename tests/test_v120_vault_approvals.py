@@ -6,7 +6,7 @@ import pytest
 
 from riya.connect import secrets
 from riya.connect.secrets import ScopedVault, delete_secret, get_secret, list_secrets, rotate_secret, scrub, set_secret
-from riya.guardian import Guardian
+from riya.approvals import Approvals
 from riya.paths import riya_home
 
 SECRET = "sk-live-ABCDEFGH12345678"
@@ -134,7 +134,7 @@ def test_cli_secrets_never_prints_values(monkeypatch, capsys):
     assert cli_ext.dispatch(["riya", "secrets", "bogus"]) == 2
 
 
-# -- guardian: holds -----------------------------------------------------------------------
+# -- approvals: holds -----------------------------------------------------------------------
 
 
 class Service:
@@ -154,7 +154,7 @@ class Service:
 
 
 def test_hold_lifecycle_approve_runs_once_through_the_safety_gate(tmp_path):
-    guard, service = Guardian(tmp_path), Service()
+    guard, service = Approvals(tmp_path), Service()
     hold_id = guard.hold("mcp", "os.power", {"action": "restart"}, "os.power(restart)", "preview text")
     pending = guard.holds("pending")
 
@@ -170,7 +170,7 @@ def test_hold_lifecycle_approve_runs_once_through_the_safety_gate(tmp_path):
 
 
 def test_failed_hold_is_recorded_and_deny_blocks_running(tmp_path):
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
     failing = guard.hold("daemon", "x.y", {}, "x")
 
     assert guard.approve(failing, Service(success=False))["status"] == "failed"
@@ -184,18 +184,18 @@ def test_failed_hold_is_recorded_and_deny_blocks_running(tmp_path):
 
 
 def test_old_holds_expire(tmp_path, monkeypatch):
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
     hold_id = guard.hold("daemon", "x.y", {}, "x")
     import time
 
     real = time.time
-    monkeypatch.setattr("riya.guardian.time.time", lambda: real() + 25 * 3600)
+    monkeypatch.setattr("riya.approvals.time.time", lambda: real() + 25 * 3600)
 
     assert guard.get_hold(hold_id)["status"] == "expired" and guard.holds("pending") == []
 
 
 def test_hold_confirm_callback_parks_the_call_with_its_preview(tmp_path):
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
     tool = types.SimpleNamespace(name="demo.widgets_update", preview=lambda args: f"PATCH /w/{args['id']}")
     hold_id = guard.hold_confirm("automation")(tool, {"id": 4})
     hold = guard.get_hold(hold_id)
@@ -205,7 +205,7 @@ def test_hold_confirm_callback_parks_the_call_with_its_preview(tmp_path):
 
 def test_hold_text_is_scrubbed_of_secrets(tmp_path):
     set_secret("k", SECRET)
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
     hold_id = guard.hold("x", "t", {"a": 1}, f"using {SECRET}", f"header {SECRET}")
 
     assert SECRET not in json.dumps(guard.get_hold(hold_id))
@@ -220,7 +220,7 @@ def test_agent_reports_a_hold_back_to_the_model(tmp_path):
     from riya.tools.registry import ToolRegistry
     from riya.tools.safety import SafetyPolicy
 
-    guard, ran = Guardian(tmp_path), []
+    guard, ran = Approvals(tmp_path), []
     registry = ToolRegistry()
     registry.register(Tool(name="t.write", description="w", handler=lambda: ran.append(1), metadata={"risk": "dangerous"}))
     service = ToolService(api=ToolAPI(registry=registry, safety=SafetyPolicy()))
@@ -258,7 +258,7 @@ def test_run_tool_helper_runs_safe_holds_dangerous_and_blocks_never_allowed(tmp_
     registry.register(Tool(name="t.write", description="w", handler=lambda: "wrote", metadata={"risk": "dangerous"}))
     registry.register_all([t for t in create_oscontrol_tools(OSControlTool(object())) if t.name == "os.run"])
     service = ToolService(api=ToolAPI(registry=registry, safety=SafetyPolicy()))
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
 
     assert run_tool(service, guard, "t.read", {}, "x") == "v"
     held = run_tool(service, guard, "t.write", {}, "device:abc")
@@ -270,11 +270,11 @@ def test_run_tool_helper_runs_safe_holds_dangerous_and_blocks_never_allowed(tmp_
         run_tool(service, guard, "ghost", {}, "x")
 
 
-# -- guardian: changes ------------------------------------------------------------------------
+# -- approvals: changes ------------------------------------------------------------------------
 
 
 def test_changes_log_status_and_undo_runs_the_recipe(tmp_path):
-    guard, service = Guardian(tmp_path), Service()
+    guard, service = Approvals(tmp_path), Service()
     cid = guard.record_change("demo", "demo.widgets_update", "update widgets", "id=1", {"name": "old"}, {"name": "new"},
                               {"tool": "demo.widgets_update", "arguments": {"id": 1, "name": "old"}})
 
@@ -287,7 +287,7 @@ def test_changes_log_status_and_undo_runs_the_recipe(tmp_path):
 
 
 def test_undo_is_refused_when_there_is_no_way_back_or_it_fails(tmp_path):
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
     no_way = guard.record_change("demo", "t", "post x", "/x", None, {"a": 1}, None)
 
     with pytest.raises(ValueError, match="cannot be undone"):

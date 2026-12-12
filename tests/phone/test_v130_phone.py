@@ -13,7 +13,7 @@ import requests
 from riya.connect.manager import ConnectionManager
 from riya.daemon.scheduler import Scheduler
 from riya.daemon.server import DaemonServer, DaemonState
-from riya.guardian import Guardian
+from riya.approvals import Approvals
 from riya.phone import app, audio, certs, tunnel
 from riya.phone.server import PhoneServer
 from riya.phone.service import PhoneService, load_config
@@ -87,7 +87,7 @@ def rig(tmp_path):
     tool("os.lock", lambda: calls.append("lock") or "locked", "moderate")
     tool("demo.w_update", lambda id: calls.append(("upd", id)) or "updated", "dangerous")
     service = ToolService(api=ToolAPI(registry=registry, safety=SafetyPolicy()))
-    guard = Guardian(tmp_path)
+    guard = Approvals(tmp_path)
 
     def runner(goal, confirm, autonomous, on_event):
         on_event("call", step=1, tool="os.battery", arguments={})

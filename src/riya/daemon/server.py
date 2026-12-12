@@ -102,10 +102,10 @@ class DaemonState:
         from riya.automation.engine import AutomationEngine
         from riya.connect.manager import ConnectionManager
         from riya.devices.registry import DeviceStore, Pairing
-        from riya.guardian import Guardian
+        from riya.approvals import Approvals
 
         self.manager = manager or ConnectionManager()
-        self.guard = guard or Guardian()
+        self.guard = guard or Approvals()
         self._service_factory = tool_service_factory
         self.devices = DeviceStore()
         self.pairing = Pairing()

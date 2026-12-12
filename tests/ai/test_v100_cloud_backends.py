@@ -318,8 +318,14 @@ def test_autopick_runs_local_ollama_then_gguf():
     assert local.provider == "local" and local.backend == "LOCAL"
 
 
-def test_autopick_prefers_fast_ollama_model():
-    assert pick(ollama=["escanor-code:latest", "escanor-fast:latest"]).model == "escanor-fast:latest"
+def test_autopick_prefers_known_model_families_over_unknown_tags():
+    assert pick(ollama=["custom-thing:latest", "llama3.2:3b", "gemma3:4b"]).model == "llama3.2:3b"
+    assert pick(ollama=["acme-tuned:1b", "qwen3.5:2b-q4_K_M"]).model == "qwen3.5:2b-q4_K_M"
+
+
+def test_autopick_never_requires_any_particular_custom_model():
+    assert pick(ollama=["some-custom-tag:latest"]).model == "some-custom-tag:latest"
+    assert pick(ollama=["nomic-embed-text:latest"]).provider == "local"
 
 
 def test_local_planner_makes_a_two_tier_brain():

@@ -20,14 +20,14 @@ Away from home: `riya phone --anywhere` (off unless you ask; uses Tailscale if y
 
 ## Connect everything (v1.2)
 
-RIYA connects to hundreds of services the same way Escanor does: key or token
+RIYA connects to hundreds of services: key or token
 login first (OAuth later), full read and write tools for every function, every
 service also reachable as MCP tools, a vault for the keys, approvals with
 history and undo, automations, and devices that control each other. All of it
 works with a fully local brain; only the connectors themselves talk to their
 services. The complete list is in [docs/Connectors.md](docs/Connectors.md).
 
-**MCP servers** (69 in the catalogue)
+**MCP servers** (68 in the catalogue)
 
 ```bash
 riya connect mcp catalog database          # search
@@ -58,7 +58,7 @@ spec as JSON/YAML in `~/.riya/providers/` or import an OpenAPI document.
 encrypted file (set `RIYA_VAULT_PASSPHRASE` to protect it with a passphrase instead
 of a key file). Values are never printed and are scrubbed from logs.
 
-**Approvals and undo (Guardian).** Reads just run. A write shows what will change
+**Approvals and undo.** Reads just run. A write shows what will change
 (`name: 'old' -> 'new'`), asks, and is recorded: `riya changes`, then `riya changes
 undo <id>` puts the old values back (creations are deleted, deletions recreated).
 When nobody can be asked (the daemon, an automation, an MCP client, another device)
