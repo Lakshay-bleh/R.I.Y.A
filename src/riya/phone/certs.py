@@ -10,22 +10,40 @@ import socket
 from riya.paths import riya_home
 
 
+_cache = {"ip": None, "at": 0.0}
+
+
 def lan_ip() -> str:
     """This machine's address on the local network (no packet is sent)."""
 
+    import time
+
     from riya.local.policy import allow_network
+
+    if _cache["ip"] and time.monotonic() - _cache["at"] < 30:
+        return _cache["ip"]
+
+    address = "127.0.0.1"
 
     try:
         with allow_network():
             probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            probe.connect(("10.255.255.255", 1))
-            address = probe.getsockname()[0]
-            probe.close()
+            probe.settimeout(1.0)
 
-            return address
+            try:
+                # A UDP "connect" only asks the OS which interface it would use.
+                probe.connect(("8.8.8.8", 80))
+                address = probe.getsockname()[0]
+
+            finally:
+                probe.close()
 
     except OSError:
-        return "127.0.0.1"
+        pass
+
+    _cache.update(ip=address, at=time.monotonic())
+
+    return address
 
 
 def ensure_cert(ip: str, hostname: str | None = None):

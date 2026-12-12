@@ -46,9 +46,13 @@ def find_cloudflared(which=shutil.which) -> str | None:
     if found:
         return found
 
-    local = riya_home() / "bin" / ("cloudflared.exe" if os.name == "nt" else "cloudflared")
+    for name in ("cloudflared", "cloudflared.exe"):
+        local = riya_home() / "bin" / name
 
-    return str(local) if local.exists() else None
+        if local.exists():
+            return str(local)
+
+    return None
 
 
 def download_cloudflared(fetch=None, system: str | None = None, machine: str | None = None) -> str:

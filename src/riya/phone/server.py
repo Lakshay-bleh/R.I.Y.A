@@ -103,6 +103,19 @@ class PhoneHandler(BaseHTTPRequestHandler):
             length = 0
 
         if length > limit:
+            # Read (and discard) a bounded amount first: answering while the client
+            # is still sending makes some systems reset the connection before it
+            # can read the 413.
+            remaining = min(length, 16 * 1024 * 1024)
+
+            while remaining > 0:
+                chunk = self.rfile.read(min(65536, remaining))
+
+                if not chunk:
+                    break
+
+                remaining -= len(chunk)
+
             self.close_connection = True
 
             return self._send(413, {"error": "too large"}, headers={"Connection": "close"})
