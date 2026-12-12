@@ -431,6 +431,8 @@ def parse_edit(text: str):
     t = " " + re.sub(r"[.!?]+$", "", text.lower().strip()) + " "
     t = re.sub(r"\b(please|can you|could you|make it|make the picture|make this|make the image|the picture|the image|photo|it|this)\b", " ", t)
     ops, fmt, left = [], None, []
+    t = re.sub(r"black (?:and|&) white", "black-and-white", t)
+    text = re.sub(r"(?i)black (?:and|&) white", "black-and-white", text)
 
     for clause in re.split(r"\s*(?:,| and then | then | and | also | & )\s*", t):
         c = " " + clause.strip() + " "
@@ -458,7 +460,7 @@ def parse_edit(text: str):
         elif re.search(r"\b(less colou?r|muted|desaturate|less saturated|washed)\b", c):
             ops.append({"op": "saturation", "factor": 0.5})
 
-        elif re.search(r"\b(black and white|black & white|grayscale|greyscale|monochrome|b&w|gray|grey)\b", c):
+        elif re.search(r"\b(black-and-white|black and white|black & white|grayscale|greyscale|monochrome|b&w|gray|grey)\b", c):
             ops.append({"op": "grayscale"})
 
         elif re.search(r"\b(blur|blurry|blurred|soften)\b", c):

@@ -142,7 +142,12 @@ class Meshes:
         mesh.remove_unreferenced_vertices()
         tm.repair.fix_inversion(mesh)
         tm.repair.fix_normals(mesh)
-        tm.repair.fill_holes(mesh)
+        try:
+            tm.repair.fill_holes(mesh)
+
+        except ImportError as error:
+            raise MediaError("Filling holes needs the networkx package: pip install networkx") from error
+
         out = self._save(mesh, src, "repaired", None, dest or None)
         after = bool(mesh.is_watertight)
         said = "Now it is a closed, printable shape." if after else "Some holes are still open (too complex to fill automatically)."

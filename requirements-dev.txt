@@ -2,3 +2,15 @@
 
 pyinstaller>=6.0
 pytest>=8.0
+
+# files and media tests
+pillow
+pypdf
+python-docx
+openpyxl
+python-pptx
+trimesh
+numpy
+matplotlib
+networkx
+fast-simplification
