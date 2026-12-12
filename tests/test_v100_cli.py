@@ -10,8 +10,8 @@ from riya.ai.providers import BackendChoice
 from riya.ai.toolturn import ToolCall, ToolTurn
 
 
-def test_version_is_1_2_1_and_matches_changelog():
-    assert __version__ == "1.2.1"
+def test_version_is_1_3_0_and_matches_changelog():
+    assert __version__ == "1.3.0"
 
 
 def test_dispatch_ignores_non_subcommands():

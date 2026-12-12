@@ -101,6 +101,7 @@ commands = {
     "devices": shell_command("devices"),
     "mcp": shell_command("mcp"),
     "ui": shell_command("ui"),
+    "phone": shell_command("phone"),
 }
 
 

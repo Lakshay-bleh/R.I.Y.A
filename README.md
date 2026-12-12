@@ -6,6 +6,18 @@ Windows 10/11 first, plus Linux and macOS.
 
 Where this is going: [ROADMAP.md](ROADMAP.md).
 
+## Use RIYA from your phone
+
+1. On the computer: `riya autostart on` (once), then `riya phone`. It shows a QR code, a web address and a 6-digit code.
+2. On the phone (same Wi-Fi): scan the QR code with the camera, or open the address and type the code.
+3. The first visit shows a certificate warning, because the certificate is made by your own computer. Tap Advanced, then continue. This is expected and only happens on your home network.
+4. Tap the browser menu and choose Add to Home screen. RIYA is now an app icon.
+5. Chat by typing, or hold the big button and speak. The computer understands you locally and RIYA answers in text and in the phone's voice.
+
+Approvals, undo, automations and quick actions (volume, lock, battery, a live screenshot of the computer) are in the tabs at the bottom. `riya phone list` shows paired phones and `riya phone revoke <id>` removes one instantly. `riya phone off` turns the phone app off.
+
+Away from home: `riya phone --anywhere` (off unless you ask; uses Tailscale if you have it, otherwise a Cloudflare tunnel after asking before it downloads anything; pairing is still required). Running RIYA on the phone itself with Termux: [docs/Phone.md](docs/Phone.md).
+
 ## Connect everything (v1.2)
 
 RIYA connects to hundreds of services the same way Escanor does: key or token

@@ -128,6 +128,42 @@ def handle(state, method: str, parts: list[str], body: dict, query: dict):
         if len(route) == 2 and route[0] == "automations" and method == "DELETE":
             return 200, {"removed": state.autos.store.remove(route[1])}
 
+        if len(route) == 3 and route[0] == "automations" and route[2] in ("pause", "resume") and method == "POST":
+            data = state.autos.store.all()
+
+            if route[1] not in data:
+                return 404, {"error": "no such automation"}
+
+            data[route[1]]["enabled"] = route[2] == "resume"
+            state.autos.store.save_all(data)
+
+            return 200, {"enabled": data[route[1]]["enabled"]}
+
+        # -------------------------------------------------------------- phone
+        if method == "GET" and route == ["phone"]:
+            return 200, state.phone.info()
+
+        if method == "POST" and route == ["phone", "start"]:
+            info = state.phone.start(https=bool(body.get("https", True)))
+
+            if body.get("anywhere"):
+                state.phone.open_tunnel(lambda question: bool(body.get("download_ok")))
+
+                info = state.phone.info()
+
+            return 200, info
+
+        if method == "POST" and route == ["phone", "stop"]:
+            state.phone.stop()
+
+            return 200, {"running": False}
+
+        if method == "POST" and route == ["phone", "pair-code"]:
+            return 200, state.phone.pair_code()
+
+        if len(route) == 3 and route[:2] == ["phone", "phones"] and method == "DELETE":
+            return 200, {"revoked": state.phone.store.revoke(route[2])}
+
         # ------------------------------------------------------------ devices
         if method == "GET" and route == ["devices"]:
             return 200, {"me": state.devices.identity(), "peers": state.devices.peers(), "device_port": state.device_port}
@@ -150,7 +186,7 @@ def handle(state, method: str, parts: list[str], body: dict, query: dict):
         if method == "GET" and route == ["secrets"]:
             return 200, list_secrets()
 
-    except (KeyError, ValueError, TypeError, AutomationError, InstallError, DeviceError) as error:
+    except (KeyError, ValueError, TypeError, RuntimeError, AutomationError, InstallError, DeviceError) as error:
         return 400, {"error": str(error)}
 
     except PermissionError as error:

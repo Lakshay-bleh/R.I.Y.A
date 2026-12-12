@@ -1,3 +1,37 @@
+# v1.3.0 Use RIYA from your phone
+
+Added
+- `riya phone` serves a phone web app from the daemon on your Wi-Fi (its own
+  port, 8723 by default; the rest of RIYA stays on 127.0.0.1) and prints a QR
+  code and a 6-digit pairing code. The phone scans once, pairs, and keeps a
+  long-lived device cookie (HttpOnly, SameSite=Strict, Secure over HTTPS).
+  Pairing codes work once, expire in 5 minutes, and five wrong guesses lock
+  that address out for 5 minutes. Only a hash of each phone's token is stored;
+  `riya phone list|revoke <id>` (also in `riya devices`) cuts a phone off at once.
+  HTTPS with a self-signed certificate is the default (browsers need it for the
+  microphone and for installing the app); `--http` turns it off.
+- The phone app: installable (manifest, service worker, offline shell), calm and
+  text first. Chat with RIYA that streams the steps of each goal, answers
+  approvals mid-goal, and speaks the reply with the phone's own voice; a big
+  hold-to-talk button that records in the browser, uploads the clip to the laptop
+  (5 MB limit) and transcribes it with the local speech model (PyAV or ffmpeg
+  decode); optionally also speaks the reply on the laptop. Approvals
+  (approve/reject holds), Changes with undo, Automations (run now, pause,
+  resume), Devices, and Quick tiles: volume up/down, mute, lock, battery, and a
+  live screenshot of the computer.
+- `riya phone --anywhere`: for use away from home. Off by default and says so.
+  Uses Tailscale (`tailscale serve`, a real HTTPS name) if it is installed and
+  signed in, otherwise a Cloudflare quick tunnel; the official `cloudflared`
+  binary is downloaded to ~/.riya/bin only after you say yes. Pairing is still
+  required.
+- Devices page of the web UI has the phone toggle, pairing code and revoke buttons.
+- docs/Phone.md: using the phone app, and running RIYA inside Termux on Android.
+- qrcode joins requirements.txt.
+
+Fixed
+- The phone server reads every request body before answering, so a refused
+  request can no longer corrupt the next one on a kept-alive connection.
+
 # v1.2.1 Voice approvals
 
 Added

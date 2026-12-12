@@ -6,4 +6,5 @@ psutil
 llama-cpp-python
 huggingface_hub
 requests
+qrcode
 cryptography
