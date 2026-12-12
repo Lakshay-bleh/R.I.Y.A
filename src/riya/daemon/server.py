@@ -162,34 +162,9 @@ class DaemonState:
     def run_tool(self, name: str, arguments: dict, source: str, autonomous: bool = False):
         """Run a tool for a non-interactive caller: dangerous ones become holds."""
 
-        from riya.tools.never_allowed import check_call
-        from riya.tools.safety import RiskLevel, risk_of
+        from riya.guarded import run_tool
 
-        blocked = check_call(name, arguments)
-
-        if blocked:
-            raise PermissionError(f"'{blocked}' is never allowed")
-
-        service = self.tool_service()
-        tool = service.get_tool(name)
-
-        if tool is None:
-            raise KeyError(f"no tool '{name}'")
-
-        if risk_of(tool) == RiskLevel.DANGEROUS and not autonomous:
-            hold = self.guard.hold_confirm(source)(tool, arguments)
-
-            return {"held": hold}
-
-        if autonomous:
-            service.api.safety.approvals.approve(name, once=True)
-
-        outcome = service.execute_tool(name, **arguments)
-
-        if not outcome.success:
-            raise RuntimeError(str(outcome.error))
-
-        return outcome.value
+        return run_tool(self.tool_service(), self.guard, name, arguments, source, autonomous)
 
     def submit(self, goal: str, autonomous: bool = False, interactive: bool = True, source: str = "daemon") -> Job:
         job = Job(goal, autonomous)

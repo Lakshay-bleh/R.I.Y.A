@@ -431,15 +431,18 @@ def cmd_auto(args: list[str]) -> int:
             from riya.automation.engine import AutomationEngine
 
             def goal(text, autonomous, event):
-                return run_agent(text, None, autonomous, on_event=None).summary
+                from riya.guardian import guardian
+
+                return run_agent(text, guardian().hold_confirm("automation"), autonomous, on_event=None).summary
 
             def tool(name, arguments, autonomous):
+                from riya.guarded import run_tool
+                from riya.guardian import guardian
+
                 service, manager = _service()
 
                 try:
-                    outcome = service.execute_tool(name, **arguments)
-
-                    return outcome.value if outcome.success else f"ERROR: {outcome.error}"
+                    return run_tool(service, guardian(), name, arguments, "automation", autonomous)
 
                 finally:
                     manager.close()

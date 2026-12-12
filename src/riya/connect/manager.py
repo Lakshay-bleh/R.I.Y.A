@@ -198,7 +198,7 @@ class ConnectionManager:
                 return real_test(provider, client)
 
             if kind == "http":
-                get = next(t for t in tools if t.name.endswith(".get"))
+                get = next(t for t in tools if t.name.endswith(".get") and not t.name.endswith("raw_get"))
                 reply = get.execute(path=entry.get("test_path", "/"))
 
                 return reply["status"] < 500, f"HTTP {reply['status']} from {entry['base_url']}"

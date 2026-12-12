@@ -84,6 +84,12 @@ class Client:
 
         return PLACEHOLDER.sub(lambda m: str(self.settings[m.group(1)]), self.provider.base).rstrip("/")
 
+    def _clean(self, text: str) -> str:
+        if self.secret:
+            text = text.replace(self.secret, "***")
+
+        return scrub(text)
+
     def _throttle(self) -> None:
         if self.provider.rps <= 0:
             return
@@ -144,12 +150,12 @@ class Client:
             response = self.session.request(method.upper(), target, **kwargs)
 
         except Exception as error:
-            raise ConnectorError(scrub(f"{type(error).__name__}: {error}")) from error
+            raise ConnectorError(self._clean(f"{type(error).__name__}: {error}")) from error
 
         text = response.text or ""
 
         if response.status_code >= 400:
-            raise ConnectorError(f"{self.provider.name} replied {response.status_code}: {scrub(text[:300])}")
+            raise ConnectorError(f"{self.provider.name} replied {response.status_code}: {self._clean(text[:300])}")
 
         try:
             parsed = response.json() if text.strip() else None
@@ -382,18 +388,18 @@ def build_tools(provider: Provider, client: Client, name: str | None = None, gua
         parsed = client.request(method, path, query, body)[0]
 
         if method.upper() != "GET":
-            guard.record_change(name, f"{name}.request", method.upper(), path, None, body, None)
+            guard.record_change(name, f"{name}.raw_request", method.upper(), path, None, body, None)
 
         return parsed
 
     path_prop = {"type": "string", "description": f"Path under the {provider.name} API"}
-    tools.append(Tool(name=f"{name}.get", description=f"GET any path of the {provider.name} API.", handler=get_any,
+    tools.append(Tool(name=f"{name}.raw_get", description=f"GET any path of the {provider.name} API.", handler=get_any,
                       input_schema={"type": "object", "properties": {"path": path_prop, "query": {"type": "object"}},
                                     "required": ["path"]},
                       metadata={"version": "1.0.0", "author": f"connector:{provider.id}", "category": "connector",
                                 "tags": ["connector", provider.id], "capabilities": ["network", "read"],
                                 "input_description": "path, query", "output_description": "reply", "risk": "safe"}))
-    tools.append(Tool(name=f"{name}.request",
+    tools.append(Tool(name=f"{name}.raw_request",
                       description=f"Any request to the {provider.name} API (writes are recorded and asked first).",
                       handler=request_any,
                       input_schema={"type": "object", "properties": {
