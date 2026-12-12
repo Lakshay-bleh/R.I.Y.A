@@ -97,6 +97,40 @@ class OllamaClient:
 
         return self._post("/api/chat", body, timeout)
 
+    def chat_stream(self, model: str, messages: list[dict], options=None, timeout: float | None = None, keep_alive: str = "10m"):
+        """The reply piece by piece as the model writes it (so it can be shown and spoken before it is finished)."""
+
+        import json
+
+        body = {"model": model, "messages": messages, "stream": True, "think": False, "keep_alive": keep_alive, "options": options or {}}
+
+        try:
+            response = self.session.post(self.base + "/api/chat", json=body, stream=True, timeout=(5, timeout or self.timeout))
+
+        except Exception as error:
+            raise OllamaError(f"Could not reach Ollama at {self.base}: {error}") from error
+
+        with response:
+            if response.status_code >= 400:
+                raise OllamaError(f"Ollama {response.status_code}: {response.text[:200]}")
+
+            for line in response.iter_lines():
+                if not line:
+                    continue
+
+                data = json.loads(line)
+
+                if data.get("error"):
+                    raise OllamaError(str(data["error"]))
+
+                piece = (data.get("message") or {}).get("content") or ""
+
+                if piece:
+                    yield piece
+
+                if data.get("done"):
+                    return
+
     def embed(self, model: str, texts: list[str]) -> list[list[float]]:
         data = self._post("/api/embed", {"model": model, "input": texts}, 120)
 
