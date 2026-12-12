@@ -209,8 +209,10 @@ def test_reset_calls_restores_budget():
 
 
 def test_timeout_rejects_slow_tool():
+    # The tool sleeps far longer than the limit, so the margin is wide enough
+    # for a slow CI machine (a 0.15 s ceiling failed once at 0.187 s on macOS).
     def slow():
-        time.sleep(0.2)
+        time.sleep(2)
         return "finished"
 
     tool = make_tool(
@@ -219,7 +221,7 @@ def test_timeout_rejects_slow_tool():
 
     executor = make_executor(
         tool,
-        timeout=0.05,
+        timeout=0.2,
     )
 
     started = time.monotonic()
@@ -232,7 +234,7 @@ def test_timeout_rejects_slow_tool():
 
     assert result.success is False
     assert "timed out" in result.error.lower()
-    assert elapsed < 0.15
+    assert elapsed < 1.5  # returned at the limit, long before the 2 s tool finished
 
 
 # ============================================================

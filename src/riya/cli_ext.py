@@ -263,10 +263,35 @@ def cmd_voice(args: list[str]) -> int:
 
         return run_agent(goal, confirm, autonomous, on_event=quiet, cloud=cloud)
 
+    from riya.guardian import guardian
+    from riya.voice.assistant import HoldAnnouncer
+
+    guard = guardian()
+
+    def with_service(action):
+        from riya.agent.toolset import build_tool_service
+        from riya.connect.manager import ConnectionManager
+
+        manager = ConnectionManager()
+
+        try:
+            return action(build_tool_service(connections=manager))
+
+        finally:
+            manager.close()
+
+    def approver(hold_id):
+        hold = with_service(lambda service: guard.approve(hold_id, service))
+
+        return "Done." if hold["status"] == "applied" else f"It {hold['status']}: {hold['result'][:80]}"
+
     assistant = VoiceAssistant(
         stt, tts, mic, run_goal, wake_words=wake, hotkey_wait=hotkey, wake_required=not options.get("no-wake"),
-        wake_detector=detector,
+        wake_detector=detector, guard=guard, approver=approver,
+        undoer=lambda change_id: with_service(lambda service: guard.undo(change_id, service)),
     )
+    announcer = HoldAnnouncer(guard, assistant.say)
+    announcer.start()
     print(f"Speech recognition: {stt.name}; wake word: {'offline keyword spotter' if detector else 'speech recogniser'}")
 
     try:
@@ -279,6 +304,9 @@ def cmd_voice(args: list[str]) -> int:
         print(error)
 
         return 1
+
+    finally:
+        announcer.stop()
 
     return 0
 
