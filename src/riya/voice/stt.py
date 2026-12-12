@@ -22,23 +22,36 @@ class SpeechToText:
         raise NotImplementedError
 
 
+def whisper_dir() -> str:
+    """Speech models live in ~/.riya/models/whisper: a shared download cache can be cleared by disk cleaners."""
+
+    from riya.paths import riya_home
+
+    return str(riya_home() / "models" / "whisper")
+
+
+def load_whisper(size: str, device: str = "auto", loader=None):
+    """A faster-whisper model: from RIYA's own folder when it is there (no network), else downloaded into it."""
+
+    # The hub's newer download path hangs on some networks; the plain one always finishes.
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+
+    if loader is None:
+        from faster_whisper import WhisperModel as loader
+
+    try:
+        return loader(size, device=device, compute_type="int8", download_root=whisper_dir(), local_files_only=True)
+
+    except Exception:
+        return loader(size, device=device, compute_type="int8", download_root=whisper_dir())
+
+
 class FasterWhisperSTT(SpeechToText):
     name = "faster-whisper"
 
     def __init__(self, model_size: str | None = None, model=None, languages: str = "auto"):
         if model is None:
-            # The hub's newer download path hangs on some networks; the plain one always finishes.
-            os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
-            from faster_whisper import WhisperModel
-
-            size = model_size or os.environ.get("RIYA_WHISPER_MODEL", "base.en")
-
-            try:
-                # a model already on disk loads without asking the hub (that check alone took 80 s on a slow link)
-                model = WhisperModel(size, device="auto", compute_type="int8", local_files_only=True)
-
-            except Exception:
-                model = WhisperModel(size, device="auto", compute_type="int8")
+            model = load_whisper(model_size or os.environ.get("RIYA_WHISPER_MODEL", "base.en"))
 
         self.model = model
         self.languages = languages  # "auto" (any language), "en", or "en,hi" (only these)

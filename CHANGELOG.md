@@ -1,3 +1,11 @@
+# v1.5.1 Speech models stay put
+
+Fixed
+- Speech models now live in ~/.riya/models/whisper and load from there without
+  asking the internet first. They used to sit in a shared download cache that
+  disk cleaners empty, so Riya re-downloaded half a gigabyte (and could hang
+  doing it) after a restart.
+
 # v1.5.0 Riya looks things up, remembers you, answers faster, in your language
 
 Added
