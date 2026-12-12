@@ -94,11 +94,28 @@ def probe_ollama(session=None, timeout: float = 1.0) -> list[str] | None:
         return None
 
 
-def _pick_ollama_model(names: list[str]) -> str | None:
-    usable = [name for name in names if "embed" not in name.lower()]
+# Model families RIYA knows how to drive, best first. Anything else (a custom or
+# project-specific tag someone made for another purpose) is only used when nothing
+# known is installed, and never preferred.
+KNOWN_FAMILIES = ("qwen3.5", "qwen3", "qwen2.5", "llama3", "gemma", "phi", "mistral", "deepseek", "smollm")
 
-    # A fast model keeps the agent loop snappy; code models are a poor fit.
-    usable.sort(key=lambda n: (0 if "fast" in n.lower() else 2 if "code" in n.lower() else 1))
+
+def _family_rank(name: str) -> int:
+    lowered = name.lower()
+
+    for rank, family in enumerate(KNOWN_FAMILIES):
+        if lowered.startswith(family):
+            return rank
+
+    return len(KNOWN_FAMILIES)
+
+
+def _pick_ollama_model(names: list[str]) -> str | None:
+    usable = [name for name in names if "embed" not in name.lower() and "code" not in name.lower().split(":")[0]]
+    usable = usable or [name for name in names if "embed" not in name.lower()]
+
+    # stable: among equally known families the first installed one wins
+    usable.sort(key=_family_rank)
 
     return usable[0] if usable else None
 

@@ -3,7 +3,7 @@ import sys
 
 from riya import cli_ext
 from riya.connect.store import ConnectionStore
-from riya.guardian import guardian
+from riya.approvals import approvals
 
 
 def test_providers_listing_and_search(capsys):
@@ -59,7 +59,7 @@ def test_connect_test_runs_a_real_style_read_through_the_engine(monkeypatch, cap
 
 
 def test_approvals_cli_lists_approves_and_denies(capsys, monkeypatch):
-    guard = guardian()
+    guard = approvals()
     ran = []
     first = guard.hold("mcp", "demo.t", {"a": 1}, "demo.t(a=1)", "preview line")
     second = guard.hold("mcp", "demo.t", {"a": 2}, "demo.t(a=2)")
@@ -90,7 +90,7 @@ def test_approvals_cli_lists_approves_and_denies(capsys, monkeypatch):
 
 
 def test_changes_cli_lists_and_undoes(capsys, monkeypatch):
-    guard = guardian()
+    guard = approvals()
     cid = guard.record_change("demo", "demo.w_update", "update w", "id=1", {"n": 1}, {"n": 2}, {"tool": "demo.w_update", "arguments": {"id": 1, "n": 1}})
     guard.record_change("demo", "demo.raw_request", "POST", "/x", None, {}, None)
 

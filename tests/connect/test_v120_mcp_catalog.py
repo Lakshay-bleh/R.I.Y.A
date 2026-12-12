@@ -24,7 +24,7 @@ def test_catalogue_covers_the_requested_servers():
               "sqlite", "postgres", "mysql", "mongodb", "redis", "slack", "discord", "telegram", "gmail", "gdrive",
               "google-calendar", "google-sheets", "notion", "linear", "atlassian", "sentry", "stripe", "cloudflare", "aws",
               "azure", "gcloud", "kubernetes", "docker", "vercel", "netlify", "supabase", "firebase", "figma", "obsidian",
-              "home-assistant", "spotify", "youtube-transcript", "brave-search", "duckduckgo", "zapier", "n8n", "escanor"]
+              "home-assistant", "spotify", "youtube-transcript", "brave-search", "duckduckgo", "zapier", "n8n"]
 
     assert [w for w in wanted if catalog.get(w) is None] == []
     assert len(catalog.CATALOG) >= 60
@@ -46,12 +46,6 @@ def test_every_entry_is_runnable_somehow_and_well_formed():
 
         placeholders = {p for part in (e.npx + e.uvx + e.docker) for p in __import__("re").findall(r"\{(\w+)\}", part)}
         assert placeholders - {a.name for a in e.args} <= {"env"} or all(p.startswith("env") for p in placeholders - {a.name for a in e.args})
-
-
-def test_escanor_is_listed_as_a_remote_server():
-    entry = catalog.get("escanor")
-
-    assert entry.transport == "http" and entry.url == "https://mcp.escanor.in/"
 
 
 def test_search_matches_names_descriptions_and_categories():

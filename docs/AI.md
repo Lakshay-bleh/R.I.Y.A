@@ -511,11 +511,11 @@ always-on memory tools. `riya.local.index.FileIndex` backs `riya index` and
 `riya.connectors` holds the provider spec format (`spec.py`), a compact DSL
 (`dsl.py`), the engine that turns a spec into tools (`engine.py`), the OpenAPI
 importer (`openapi.py`) and the shipped specs (`catalog/`). `riya.mcpcat` is the MCP
-server catalogue and installer. `riya.guardian` stores holds and the change history.
+server catalogue and installer. `riya.approvals` stores holds and the change history.
 
 Dangerous tools reach the user in one of two ways: an interactive confirm callback
 (the CLI shows the tool's `preview` first), or, when nobody can answer, a hold. A
-confirm callback may return a hold id (`Guardian.hold_confirm`); the agent loop then
+confirm callback may return a hold id (`Approvals.hold_confirm`); the agent loop then
 tells the model the call is waiting for approval and carries on.
 
 Connector tools join the same shortlist as every other tool, so a local model only

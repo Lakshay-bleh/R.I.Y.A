@@ -155,8 +155,6 @@ CATALOG: list[McpEntry] = [
     S("spotify", "Spotify", "Playback and playlists.", "media", uvx=("spotify-mcp",), env=(E("SPOTIFY_CLIENT_ID", "", True, False), E("SPOTIFY_CLIENT_SECRET")), note="Community server."),
     S("zapier", "Zapier", "Thousands of app actions through Zapier.", "automation", transport="http", url="https://mcp.zapier.com/api/mcp/mcp", env=(E("ZAPIER_MCP_KEY", "mcp.zapier.com"),)),
     S("n8n", "n8n", "Workflows and nodes.", "automation", npx=("n8n-mcp",), env=(E("N8N_API_URL", "", True, False), E("N8N_API_KEY"))),
-    S("escanor", "Escanor", "Hundreds of connected services, vault and approvals.", "automation", transport="http", url="https://mcp.escanor.in/",
-      env=(E("ESCANOR_API_KEY", "your Escanor MCP key"),)),
 ]
 
 BY_ID = {entry.id: entry for entry in CATALOG}

@@ -3,12 +3,12 @@ daemon): safe tools run, dangerous ones are held for approval."""
 
 from __future__ import annotations
 
-from riya.guardian import Guardian
+from riya.approvals import Approvals
 from riya.tools.never_allowed import check_call
 from riya.tools.safety import RiskLevel, risk_of
 
 
-def run_tool(service, guard: Guardian, name: str, arguments: dict, source: str, autonomous: bool = False):
+def run_tool(service, guard: Approvals, name: str, arguments: dict, source: str, autonomous: bool = False):
     blocked = check_call(name, arguments)
 
     if blocked:

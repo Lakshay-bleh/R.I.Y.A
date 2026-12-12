@@ -263,10 +263,10 @@ def cmd_voice(args: list[str]) -> int:
 
         return run_agent(goal, confirm, autonomous, on_event=quiet, cloud=cloud)
 
-    from riya.guardian import guardian
+    from riya.approvals import approvals
     from riya.voice.assistant import HoldAnnouncer
 
-    guard = guardian()
+    guard = approvals()
 
     def with_service(action):
         from riya.agent.toolset import build_tool_service

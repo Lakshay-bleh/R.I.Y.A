@@ -1,5 +1,5 @@
 """Turns a Provider spec into RIYA tools: full CRUD, pagination, auth, rate
-limits, and Guardian history with undo for every write."""
+limits, and Approvals history with undo for every write."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import time
 
 from riya.connect.secrets import scrub
 from riya.connectors.spec import PLACEHOLDER, Operation, Param, Provider
-from riya.guardian import Guardian, guardian as default_guardian
+from riya.approvals import Approvals, approvals as default_approvals
 from riya.tools.definition import Tool
 
 MAX_BODY = 20000
@@ -215,11 +215,11 @@ def _split(op: Operation, args: dict):
     return path, query, body
 
 
-def build_tools(provider: Provider, client: Client, name: str | None = None, guard: Guardian | None = None) -> list[Tool]:
+def build_tools(provider: Provider, client: Client, name: str | None = None, guard: Approvals | None = None) -> list[Tool]:
     """All tools of one connection. `name` is the connection name (tool prefix)."""
 
     name = name or provider.id
-    guard = guard or default_guardian()
+    guard = guard or default_approvals()
     tools: list[Tool] = []
 
     def run_op(op: Operation, args: dict):

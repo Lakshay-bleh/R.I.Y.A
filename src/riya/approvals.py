@@ -1,4 +1,4 @@
-"""Guardian: approvals, holds and a history of changes with undo.
+"""Approvals: holds waiting for a yes, and a history of changes with undo.
 
 Two stores in ~/.riya:
 
@@ -29,7 +29,7 @@ def _jsonable(value):
     return json.loads(json.dumps(value, default=str))
 
 
-class Guardian:
+class Approvals:
     def __init__(self, home=None):
         self.home = home
 
@@ -223,8 +223,8 @@ class Guardian:
         return f"Undone: {change['op']} on {change['target']}"
 
 
-_default = Guardian()
+_default = Approvals()
 
 
-def guardian() -> Guardian:
+def approvals() -> Approvals:
     return _default

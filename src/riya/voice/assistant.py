@@ -92,7 +92,7 @@ class VoiceAssistant:
         self.hotkey_wait = hotkey_wait
         self.wake_required = wake_required
         self.wake_detector = wake_detector
-        # Guardian pieces: pending holds, a function that runs one, one that undoes a change.
+        # Approvals pieces: pending holds, a function that runs one, one that undoes a change.
         self.guard, self.approver, self.undoer = guard, approver, undoer
         self.running = True
 
@@ -143,7 +143,7 @@ class VoiceAssistant:
 
             return
 
-        if self.guard is not None and self.handle_guardian(lowered):
+        if self.guard is not None and self.handle_approvals(lowered):
             return
 
         try:
@@ -153,7 +153,7 @@ class VoiceAssistant:
         except Exception as error:
             self.say(f"Sorry, that failed: {error}")
 
-    def handle_guardian(self, lowered: str) -> bool:
+    def handle_approvals(self, lowered: str) -> bool:
         """Spoken approvals. True when the phrase was about approvals/undo."""
 
         words = normalize(lowered)

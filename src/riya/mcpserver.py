@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from riya import __version__
 from riya.ai.toolturn import tool_spec
-from riya.guardian import Guardian, guardian as default_guardian
+from riya.approvals import Approvals, approvals as default_approvals
 from riya.tools.safety import RiskLevel, risk_of
 
 PROTOCOL = "2025-03-26"
@@ -30,12 +30,12 @@ def wire_name(name: str) -> str:
 
 
 class RiyaMcpServer:
-    def __init__(self, service, agent=None, guard: Guardian | None = None, source: str = "mcp"):
+    def __init__(self, service, agent=None, guard: Approvals | None = None, source: str = "mcp"):
         """agent(goal) -> str runs an agent goal (its own safety rules apply)."""
 
         self.service = service
         self.agent = agent
-        self.guard = guard or default_guardian()
+        self.guard = guard or default_approvals()
         self.source = source
 
     def _tools(self) -> dict:

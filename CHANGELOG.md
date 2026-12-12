@@ -1,3 +1,23 @@
+# v1.3.1 RIYA stands on its own
+
+Changed
+- RIYA no longer mentions, depends on, or borrows from any other product. The
+  MCP catalogue entry and key variable for another vendor's service are gone;
+  the README, CHANGELOG and docs describe RIYA's features in RIYA's own words.
+- The approvals feature (holds, change history, undo) is now plainly named
+  Approvals: module `riya.approvals`, class `Approvals`. The commands
+  (`riya approvals`, `riya changes`), files (holds.json, changes.jsonl) and
+  settings are unchanged, so nothing needs migrating.
+- Choosing a local model no longer prefers models by nickname. RIYA picks the
+  model `riya setup local` installs (qwen3.5), then known families (qwen,
+  llama, gemma, phi, mistral, deepseek), and only uses an unknown custom tag
+  when nothing known is installed.
+- Catalogue: 68 MCP servers.
+
+Added
+- A test that fails if another project's name appears anywhere in the source,
+  docs, tests, README or CHANGELOG.
+
 # v1.3.0 Use RIYA from your phone
 
 Added
@@ -51,18 +71,18 @@ Fixed
 # v1.2.0 Connect everything: MCP catalogue, 200+ service connectors, vault, approvals, automations, devices
 
 Added
-- MCP catalogue: 69 well-known MCP servers (filesystem, git, GitHub, GitLab,
+- MCP catalogue: 68 well-known MCP servers (filesystem, git, GitHub, GitLab,
   fetch, memory, Playwright, Puppeteer, SQLite, Postgres, MySQL, MongoDB, Redis,
   Slack, Discord, Telegram, Gmail, Google Drive/Calendar/Sheets, Notion, Linear,
   Jira/Confluence, Sentry, Stripe, Cloudflare, AWS, Azure, GCP, Kubernetes,
   Docker, Vercel, Netlify, Supabase, Firebase, Figma, Obsidian, Home Assistant,
-  Spotify, Brave/DuckDuckGo search, Zapier, n8n, Escanor and more), each with
+  Spotify, Brave/DuckDuckGo search, Zapier, n8n and more), each with
   its npx/uvx/docker command, keys and arguments. `riya connect mcp catalog
   [search]`, `riya connect mcp install <name>` (asks for keys, stores them in
   the vault, starts the server, lists its tools), `riya connect mcp
   status|restart`. Installed servers start with the daemon, are pinged every 30
   seconds and restarted when they die. Their tools join the agent's shortlist.
-- Provider connectors "the Escanor way": a declarative spec (base URL, auth
+- Service connectors: a declarative spec (base URL, auth
   style, resources with list/get/create/update/delete, pagination, rate limit)
   and one engine that turns every spec into tools with full CRUD. 213 specs
   (208 with tools, 1,138 operations) across source control, CI/CD, hosting,
@@ -79,7 +99,7 @@ Added
   file). `riya secrets list|set|rotate|remove` never prints a value. Values are
   scrubbed from the audit log, change history, holds and errors. Each connector
   only reaches its own entries. cryptography joins requirements.txt.
-- Guardian approvals: every connector write is classed read/write/destructive,
+- Approvals: every connector write is classed read/write/destructive,
   previewed as old -> new where the API lets RIYA read the current state,
   recorded in `riya changes` (with the old values) and undoable: updates are
   put back, creations deleted, deletions recreated. Where nobody can be asked
