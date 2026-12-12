@@ -520,3 +520,18 @@ tells the model the call is waiting for approval and carries on.
 
 Connector tools join the same shortlist as every other tool, so a local model only
 sees the few relevant ones for each goal.
+
+
+---
+
+## Wake word and popup (v1.4)
+
+`riya.wake` is the always-on voice assistant that lives in the daemon.
+
+- `mic.py`: microphone sources that follow the default input (pw-record, parec, arecord, or sounddevice).
+- `detector.py`: a loudness gate, then Vosk with a keyword grammar (the wake word, "hey", and look-alike words as decoys). It returns the utterance that contained the wake word.
+- `service.py`: the loop that owns the microphone: pause (closes it), reopen after a stall or failure, mute while RIYA speaks, and `Capture`, the voice-activity-based command recorder that starts the instant the wake word is heard.
+- `session.py`: the popup state machine (listening, thinking, heard, working, answer, follow-up) with the rules: never act on a fragment or a low-confidence guess, show "I heard" before changes, fast path first, then the agent.
+- `intents.py`: the fast path, patterns that run OS tools or open web addresses and a fixed list of apps directly.
+- `views/`: the popup windows (`gtk_view.py`, `tk_view.py`), which only talk to the daemon's local API.
+- `hotkey.py`, `launcher.py`, `voicelog.py`, `chime.py`, `config.py`, `assistant.py` (wires it all together).

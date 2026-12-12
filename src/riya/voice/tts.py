@@ -206,6 +206,7 @@ def play_audio(path: str, runner=_run, which=shutil.which, system: str | None = 
         return runner(["powershell", "-NoProfile", "-Command", script])
 
     for tool, cmd in (
+        ("pw-play", ["pw-play", path]),
         ("ffplay", ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", path]),
         ("mpv", ["mpv", "--no-video", "--really-quiet", path]),
         ("paplay", ["paplay", path]),

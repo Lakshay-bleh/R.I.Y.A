@@ -21,6 +21,7 @@ voice = [
     "numpy",
     "edge-tts",
     "pynput",
+    "webrtcvad-wheels",
 ]
 # Optional connectors: MQTT, serial devices, OS keyring for secrets.
 connect = [

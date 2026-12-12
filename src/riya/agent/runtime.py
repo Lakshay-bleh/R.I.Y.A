@@ -53,7 +53,7 @@ def is_local(choice) -> bool:
 
 
 def run_agent(goal, confirm=None, autonomous=None, on_event=print_event, max_steps=12, choice=None,
-              memory=None, connections=None, cloud=None, self_check=None):
+              memory=None, connections=None, cloud=None, self_check=None, small=False):
     """Build everything and run one goal in this process."""
 
     from riya.agent.skills import SkillStore
@@ -64,7 +64,7 @@ def run_agent(goal, confirm=None, autonomous=None, on_event=print_event, max_ste
     from riya.local.shortlist import shortlist
 
     policy.enforce()
-    choice = choice or resolve_backend(cloud=cloud)
+    choice = choice or resolve_backend(cloud=cloud, small=small)
     local = is_local(choice)
     memory = memory if memory is not None else get_memory()
     owns_connections = connections is None

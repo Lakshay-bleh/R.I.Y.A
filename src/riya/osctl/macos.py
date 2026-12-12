@@ -389,6 +389,17 @@ class MacBackend(OSBackend):
 
         return path
 
+    def media(self, action: str) -> str:
+        from riya.osctl.base import MEDIA_ACTIONS
+
+        if action not in MEDIA_ACTIONS:
+            raise OSControlError(f"action must be one of {', '.join(MEDIA_ACTIONS)}")
+
+        verb = {"play": "play", "pause": "pause", "play_pause": "playpause", "stop": "pause", "next": "next track", "previous": "previous track"}[action]
+        self.osa(f'tell application "Music" to {verb}')
+
+        return action
+
     # -- scheduled tasks (cron) -----------------------------------------
 
     def _crontab(self) -> list[str]:

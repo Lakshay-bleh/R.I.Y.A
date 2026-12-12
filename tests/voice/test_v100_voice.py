@@ -106,20 +106,37 @@ def test_empty_text_is_not_spoken():
 # -- STT --------------------------------------------------------------------------
 
 
-def test_faster_whisper_transcribes_int16_pcm():
+def test_faster_whisper_transcribes_int16_pcm_and_reports_confidence():
     np = pytest.importorskip("numpy")
     seen = {}
 
     class Model:
-        def transcribe(self, audio, language, vad_filter):
-            seen["dtype"], seen["max"] = audio.dtype, float(abs(audio).max())
+        def transcribe(self, audio, **kwargs):
+            seen["dtype"], seen["max"], seen["kwargs"] = audio.dtype, float(abs(audio).max()), kwargs
+            segment = lambda text, start, end, lp, ns: types.SimpleNamespace(text=text, start=start, end=end, avg_logprob=lp, no_speech_prob=ns)
 
-            return [types.SimpleNamespace(text=" open "), types.SimpleNamespace(text="notepad ")], None
+            return [segment(" open ", 0.0, 1.0, -0.2, 0.01), segment("notepad ", 1.0, 2.0, -0.4, 0.03)], None
 
     pcm = struct.pack("<2h", 16384, -16384)
+    result = FasterWhisperSTT(model=Model()).transcribe_detailed(pcm)
 
     assert FasterWhisperSTT(model=Model()).transcribe(pcm) == "open notepad"
+    assert result["text"] == "open notepad" and result["avg_logprob"] == pytest.approx(-0.3) and result["no_speech_prob"] == 0.03
     assert str(seen["dtype"]) == "float32" and seen["max"] == 0.5
+    # the voice filter and a prompt of common commands are always on
+    assert seen["kwargs"]["vad_filter"] is True and "volume" in seen["kwargs"]["initial_prompt"] and seen["kwargs"]["language"] == "en"
+
+
+def test_silence_reads_as_not_speech_so_it_is_never_acted_on():
+    pytest.importorskip("numpy")
+
+    class Model:
+        def transcribe(self, audio, **kwargs):
+            return [], None
+
+    result = FasterWhisperSTT(model=Model()).transcribe_detailed(b"\x00\x00" * 100)
+
+    assert result["text"] == "" and result["no_speech_prob"] == 1.0 and result["avg_logprob"] < -1.0
 
 
 def test_vosk_transcribes():

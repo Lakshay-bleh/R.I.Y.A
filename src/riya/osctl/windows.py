@@ -641,6 +641,17 @@ class WindowsBackend(OSBackend):
 
         return path
 
+    def media(self, action: str) -> str:
+        from riya.osctl.base import MEDIA_ACTIONS
+
+        if action not in MEDIA_ACTIONS:
+            raise OSControlError(f"action must be one of {', '.join(MEDIA_ACTIONS)}")
+
+        key = {"play": 179, "pause": 179, "play_pause": 179, "stop": 178, "next": 176, "previous": 177}[action]
+        self.ps(f"(New-Object -ComObject WScript.Shell).SendKeys([char]{key})", timeout=15)
+
+        return action
+
     # -- scheduled tasks ---------------------------------------------------
 
     def task_list(self) -> list:

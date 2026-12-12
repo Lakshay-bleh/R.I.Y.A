@@ -15,7 +15,7 @@ from riya import __version__
 
 SUBCOMMANDS = {"do", "voice", "speak", "connect", "daemon", "autostart", "schedule", "brain", "audit",
                "setup", "models", "index", "ask", "skill", "secrets", "approvals", "changes", "auto", "devices",
-               "mcp", "ui", "phone"}
+               "mcp", "ui", "phone", "wake", "popup"}
 
 
 def _init_config() -> None:
@@ -538,8 +538,8 @@ def cmd_daemon(args: list[str]) -> int:
 
     manager = ConnectionManager()
 
-    def runner(goal, confirm, autonomous, on_event):
-        return run_agent(goal, confirm, autonomous, on_event=on_event, connections=manager)
+    def runner(goal, confirm, autonomous, on_event, fast=False):
+        return run_agent(goal, confirm, autonomous, on_event=on_event, connections=manager, small=fast)
 
     serve(runner, lan=lan, manager=manager)
 
@@ -888,6 +888,8 @@ HANDLERS = {
     "mcp": _more("cmd_mcp"),
     "ui": _more("cmd_ui"),
     "phone": _more("cmd_phone"),
+    "wake": _more("cmd_wake"),
+    "popup": _more("cmd_popup"),
     "setup": cmd_setup,
     "models": cmd_models,
     "index": cmd_index,

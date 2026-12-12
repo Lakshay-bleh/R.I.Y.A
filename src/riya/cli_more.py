@@ -755,3 +755,163 @@ def tunnel_has_tailscale() -> bool:
     import shutil
 
     return shutil.which("tailscale") is not None
+
+
+# ------------------------------------------------------------ wake + popup
+
+
+def cmd_wake(args: list[str]) -> int:
+    from riya.daemon.client import DaemonClient, DaemonError
+    from riya.wake import config
+
+    action = args[0] if args else "status"
+
+    if action == "test":
+        return _wake_test(args[1:])
+
+    client = DaemonClient()
+    routes = {"status": ("GET", "/api/wake", None), "pause": ("POST", "/api/wake/pause", {}), "resume": ("POST", "/api/wake/resume", {})}
+
+    if action == "sensitivity" and len(args) >= 2:
+        try:
+            value = float(args[1])
+
+        except ValueError:
+            print("sensitivity is a number between 0 (strict) and 1 (eager)")
+
+            return 2
+
+        if not 0 <= value <= 1:
+            print("sensitivity is a number between 0 (strict) and 1 (eager)")
+
+            return 2
+
+        config.save(sensitivity=value)
+        routes["sensitivity"] = ("POST", "/api/wake/sensitivity", {"value": value})
+
+    if action not in routes:
+        print("Usage: riya wake [status|pause|resume|sensitivity <0-1>|test <file.wav>]")
+
+        return 2
+
+    if action in ("pause", "resume"):
+        config.save(paused=action == "pause")
+
+    if not (client.info and client.is_running()):
+        print("Saved. The daemon is not running; start it with: riya daemon" if action != "status" else "The daemon is not running (riya daemon).")
+
+        return 0 if action != "status" else 1
+
+    try:
+        method, path, body = routes[action]
+        info = client.request(method, path, body)
+
+    except DaemonError as error:
+        print(f"Error: {error}")
+
+        return 1
+
+    state = "paused (microphone closed)" if info["paused"] else "listening" if info.get("listening") else "not listening"
+    print(f"Wake word: {state}; sensitivity {info['sensitivity']}; microphone {info.get('microphone') or '-'}; wakes {info['wakes']}")
+
+    if info.get("last_hit"):
+        print(f"Last wake: {info['last_hit']}")
+
+    if info.get("error"):
+        print(f"Note: {info['error']}")
+
+    return 0
+
+
+def _wake_test(args: list[str]) -> int:
+    """Run the detector on a WAV file: `riya wake test clip.wav`."""
+
+    import os
+    import wave
+
+    from riya.local.voice_setup import vosk_path
+    from riya.wake.detector import BLOCK_BYTES, WakeDetector, build_recognizer
+
+    if not args:
+        print("Usage: riya wake test <16 kHz mono .wav>")
+
+        return 2
+
+    model = os.environ.get("RIYA_VOSK_MODEL") or vosk_path()
+
+    if not os.path.isdir(model):
+        print("The wake word model is missing. Run: riya setup voice")
+
+        return 1
+
+    with wave.open(args[0]) as handle:
+        if handle.getframerate() != 16000 or handle.getnchannels() != 1:
+            print("The file must be 16 kHz mono.")
+
+            return 2
+
+        audio = b"\0\0" * 16000 + handle.readframes(handle.getnframes()) + b"\0\0" * 24000
+
+    detector = WakeDetector(build_recognizer(model))
+    hit = None
+
+    for i in range(0, len(audio) - BLOCK_BYTES + 1, BLOCK_BYTES):
+        hit = detector.feed(audio[i:i + BLOCK_BYTES])
+
+        if hit:
+            break
+
+    print("WAKE WORD HEARD" if hit else "no wake word")
+
+    return 0 if hit else 1
+
+
+def cmd_popup(args: list[str]) -> int:
+    from riya.daemon.client import DaemonClient, DaemonError
+    from riya.wake import config, hotkey
+
+    options, rest = _flags(args, ["--hotkey"], ["--install-hotkey", "--remove-hotkey", "--hotkey-status", "--voice"])
+    binding = options.get("hotkey", [config.load()["popup_hotkey"]])[0]
+
+    if options.get("install-hotkey"):
+        try:
+            config.save(popup_hotkey=binding)
+            command = "riya popup"
+            import shutil
+
+            command = (shutil.which("riya") or command) + " popup"
+            print(hotkey.install_gnome(binding, command))
+
+            return 0
+
+        except hotkey.HotkeyError as error:
+            print(f"Could not set the hotkey: {error}")
+
+            return 1
+
+    if options.get("remove-hotkey"):
+        print("Hotkey removed." if hotkey.remove_gnome() else "No RIYA hotkey was set.")
+
+        return 0
+
+    if options.get("hotkey-status"):
+        print(json.dumps(hotkey.gnome_status(), indent=2))
+
+        return 0
+
+    client = DaemonClient()
+
+    if not (client.info and client.is_running()):
+        print("The RIYA daemon is not running, and the popup lives inside it. Start it with: riya daemon")
+
+        return 1
+
+    try:
+        client.request("POST", "/api/popup/open", {"mode": "voice" if options.get("voice") else "type"})
+
+    except DaemonError as error:
+        print(f"Error: {error}")
+
+        return 1
+
+    return 0

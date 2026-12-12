@@ -553,6 +553,34 @@ class LinuxBackend(OSBackend):
 
         return super().screenshot(path)
 
+    def media(self, action: str) -> str:
+        from riya.osctl.base import MEDIA_ACTIONS
+
+        if action not in MEDIA_ACTIONS:
+            raise OSControlError(f"action must be one of {', '.join(MEDIA_ACTIONS)}")
+
+        verbs = {"play": "play", "pause": "pause", "play_pause": "play-pause", "next": "next", "previous": "previous", "stop": "stop"}
+
+        if self.which("playerctl"):
+            self.exec(["playerctl", verbs[action]])
+
+            return action
+
+        # No playerctl: talk MPRIS (what media players and browsers speak on the session bus) directly.
+        self.need("gdbus", "Install playerctl for media keys.")
+        names = re.findall(r"org\.mpris\.MediaPlayer2\.[\w.-]+", self.exec(
+            ["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+             "--method", "org.freedesktop.DBus.ListNames"]))
+
+        if not names:
+            raise OSControlError("No media player is running.")
+
+        method = {"play": "Play", "pause": "Pause", "play_pause": "PlayPause", "next": "Next", "previous": "Previous", "stop": "Stop"}[action]
+        self.exec(["gdbus", "call", "--session", "--dest", names[0], "--object-path", "/org/mpris/MediaPlayer2",
+                   "--method", f"org.mpris.MediaPlayer2.Player.{method}"])
+
+        return action
+
     # -- scheduled tasks (cron) -----------------------------------------
 
     def _crontab(self) -> list[str]:
