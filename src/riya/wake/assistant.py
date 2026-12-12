@@ -86,6 +86,14 @@ class Assistant:
             if reply is not None:
                 return Intent("chat", lambda: reply)  # the popup calls run() with no arguments
 
+            try:
+                known = self.memories.direct_answer(goal)
+            except Exception:
+                known = None
+
+            if known:
+                return Intent("remembered", lambda: known)
+
             if is_question(goal) or (needs_web(goal) and not looks_like_task(goal)) or self._about_me(goal):
                 return self.answer_intent(goal, language)
 

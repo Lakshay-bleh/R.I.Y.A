@@ -143,6 +143,28 @@ class Memories:
 
         return [text for _, text in ranked[:limit]]
 
+    ASK_MINE = re.compile(r"^\s*(?:what|who|where|which|when)(?:'s| is| are| was| were)\s+my\s+([\w' -]{2,40}?)\s*\??\s*$", re.I)
+
+    def direct_answer(self, question: str) -> str | None:
+        """ "What is my favourite colour?" answered straight from what the user said ("Your favourite colour is blue."),
+        with no model in between: exact, instant, and it cannot ramble."""
+
+        asked = self.ASK_MINE.match(question or "")
+
+        if not asked:
+            return None
+
+        thing = _clean(asked.group(1))
+
+        for memory in reversed(self._with_tag(USER)):  # the newest statement wins
+            said = str(memory.value)
+            found = re.match(rf"^\s*(?:the user'?s|my|your)\s+{re.escape(thing)}\s+(?:is|are|was)\s+(.+?)\.?\s*$", said, re.I)
+
+            if found:
+                return f"Your {thing} is {found.group(1).strip()}."
+
+        return None
+
     @staticmethod
     def describe(memory) -> str:
         if WEB in (memory.tags or []):

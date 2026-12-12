@@ -71,3 +71,19 @@ def test_indian_english_guessed_as_hindi_stays_english_when_the_english_reading_
 
     out = transcribe_with_details(Model(), b"\x10\x00" * 16000)
     assert out["language"] == "en" and out["text"] == "What's my favourite colour?" and Model.calls == ["en"]
+
+
+def test_what_is_my_x_is_answered_from_what_the_user_said(tmp_path, monkeypatch):
+    from riya.wake.learn import USER, Memories
+
+    class Memory:
+        def __init__(self, value):
+            self.value, self.tags = value, [USER]
+
+    memories = Memories.__new__(Memories)
+    monkeypatch.setattr(Memories, "_with_tag", lambda self, tag: [Memory("my favourite colour is red"), Memory("my favourite colour is blue")])
+
+    assert memories.direct_answer("what is my favourite colour") == "Your favourite colour is blue."
+    assert memories.direct_answer("What's my favourite colour?") == "Your favourite colour is blue."
+    assert memories.direct_answer("what is my car") is None
+    assert memories.direct_answer("what is the capital of Japan") is None
