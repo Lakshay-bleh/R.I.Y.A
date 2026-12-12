@@ -146,6 +146,45 @@ def _url(url: str, said: str):
     return lambda run: (open_url(url), said)[1]
 
 
+def first_video(query: str, get=None) -> str | None:
+    """The first YouTube result for a search (its video id), or None. Reaching YouTube is the user's request."""
+
+    from riya.local.policy import allow_network
+
+    try:
+        with allow_network():
+            if get is None:
+                import requests
+
+                text = requests.get("https://www.youtube.com/results", params={"search_query": query}, timeout=6,
+                                    headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en"}).text
+            else:
+                text = get(query)
+
+    except Exception:
+        return None
+
+    found = re.search(r'"videoId":"([A-Za-z0-9_-]{11})"', text or "")
+
+    return found.group(1) if found else None
+
+
+def _play_youtube(query: str, get=None):
+    def go(run):
+        video = first_video(query, get)
+
+        if video:
+            open_url(f"https://www.youtube.com/watch?v={video}")
+
+            return f"Playing {query} on YouTube."
+
+        open_url("https://www.youtube.com/results?search_query=" + quote_plus(query))
+
+        return f"Here are YouTube results for {query}."
+
+    return go
+
+
 APPS = {
     "linux": {"terminal": ["gnome-terminal"], "calculator": ["gnome-calculator"], "files": ["nautilus"], "file manager": ["nautilus"],
               "settings": ["gnome-control-center"], "text editor": ["gedit"]},
@@ -320,13 +359,23 @@ def match(text: str, system: str | None = None) -> Intent | None:
 
     # the web
     m = (re.fullmatch(r"(?:open )?youtube(?: and)? (?:play|search(?: for)?|find) (.+)", t)
-         or re.fullmatch(r"(?:play|search(?: for)?|find) (.+?) (?:on|in) youtube", t)
+         # "on" is often heard glued to the word before it ("takon youtube"), so it is optional here
+         or re.fullmatch(r"(?:play|search(?: for)?|find) (.+?)(?: (?:on|in|at|from))? youtube", t)
          or re.fullmatch(r"(?:open youtube and |go to youtube and )(?:play|search(?: for)?) (.+)", t))
 
     if m:
-        query = m.group(1).strip()
+        query = re.sub(r"(on|in)$", "", m.group(1).strip()).strip() or m.group(1).strip()
 
-        return intent("youtube", _url("https://www.youtube.com/results?search_query=" + quote_plus(query), f"Searching YouTube for {query}."))
+        if t.startswith(("search", "find")) or " search" in t[:20]:
+            return intent("youtube", _url("https://www.youtube.com/results?search_query=" + quote_plus(query), f"Searching YouTube for {query}."))
+
+        return intent("youtube", _play_youtube(query))
+
+    # "play <song>" with no app named: play it on YouTube
+    m = re.fullmatch(r"play (?:the )?(?:song |music |video )?(.+)", t)
+
+    if m and m.group(1).strip() not in ("music", "something", "it", "that"):
+        return intent("youtube", _play_youtube(m.group(1).strip()))
 
     m = re.fullmatch(r"(?:search|google|look up|search for|search google for|google search for) (?:for )?(.+)", t)
 

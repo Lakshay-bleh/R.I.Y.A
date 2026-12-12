@@ -1,3 +1,21 @@
+# v1.4.3 "Riya, play <song>" plays it; the popup closes properly
+
+Fixed
+- "Can you play music on YouTube? ... Riya? Riya." (the speech model repeated
+  itself) went to the agent, which pressed the media key four times. Repeated
+  sentences, "can you", "please" and a trailing "Riya" are tidied away first.
+- After an answer the popup kept listening (a playing video kept it busy). It now
+  says "Anything else? Closing in 8 s", unclear sound just closes it, and "bye",
+  "thanks" or "that's all" anywhere in a short sentence closes it with "Bye!".
+- A close button (✕) on the popup, and live progress while it works
+  ("Searching the web", "Working on it... 12 s  (Esc to stop)").
+
+Added
+- "Play <song>", "play <song> on YouTube" and "open YouTube and play <song>"
+  start the first YouTube result straight away (falls back to the results page
+  when YouTube cannot be reached). "On" heard glued to the word before it
+  ("takon YouTube") no longer sends the request to the slow agent.
+
 # v1.4.2 Small talk answers again
 
 Fixed

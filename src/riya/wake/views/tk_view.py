@@ -35,6 +35,9 @@ def main(argv: list[str]) -> int:
     reject = tk.Button(row, text="Reject", bg=colors["button"], fg=colors["button_fg"], relief="flat", command=lambda: api.act("reject"))
     approve.pack(side="left", padx=(0, 8))
     reject.pack(side="left")
+    closer = tk.Button(root, text="✕", bg=colors["bg"], fg=colors["muted"], relief="flat", bd=0,
+                       command=lambda: (api.act("close"), root.destroy()))
+    closer.place(relx=1.0, x=8, y=-8, anchor="ne")
     seen = {"seq": -1}
 
     def place() -> None:
