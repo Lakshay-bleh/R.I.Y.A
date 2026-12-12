@@ -34,6 +34,24 @@ ONE_WORD_OK = {"mute", "unmute", "pause", "play", "resume", "next", "previous", 
                "cancel", "yes", "no", "louder", "quieter", "thanks", "bye", "goodbye", "hello", "hi", "hey", "okay", "ok"}
 
 
+STEP_WORDS = {"web": "Searching the web", "search": "Searching", "fetch": "Reading a page", "screen": "Looking at the screen",
+              "click": "Clicking", "type": "Typing", "volume": "Changing the volume", "battery": "Checking the battery",
+              "media": "Controlling the music", "open": "Opening", "file": "Working with files", "memory": "Remembering",
+              "run": "Running a command", "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "app": "Working with apps"}
+
+
+def friendly_step(tool: str) -> str:
+    """os.media_control -> "Controlling the music" (falls back to the tool name in plain words)."""
+
+    name = tool.split(".")[-1]
+
+    for key, words in STEP_WORDS.items():
+        if key in tool.lower():
+            return words
+
+    return name.replace("_", " ").capitalize()
+
+
 class PopupSession:
     def __init__(self, listen, transcribe, submit, speak, chime, open_view, fast=None, log=None, follow_up_seconds: float = 8.0,
                  speak_enabled: bool = True, busy=None, release=None, heard_seconds: float = HEARD_SECONDS, clock=time.monotonic):
@@ -166,6 +184,8 @@ class PopupSession:
                 goal, meta = turn
 
                 if self._is_closer(goal):
+                    self._say("Bye!", hold=0.6)
+
                     break
 
                 self._handle(goal, meta)
@@ -173,7 +193,7 @@ class PopupSession:
                 if self._closed_event.is_set() or not self.follow_up_seconds:
                     break
 
-                self._set(state="listening", hint="Listening for a follow-up...", transcript="")
+                self._set(state="listening", hint=f"Anything else? Closing in {int(self.follow_up_seconds)} s", transcript="")
 
             self._set(state="closed", closed=True, hint="")
 
@@ -207,7 +227,7 @@ class PopupSession:
             if self._closed_event.is_set():
                 return None
 
-            self._set(state="listening", hint="Listening..." if first else "Listening for a follow-up...")
+            self._set(state="listening", hint="Listening..." if first else f"Anything else? Closing in {int(self.follow_up_seconds)} s")
             started = self.clock()
             speech_seconds = None
 
@@ -254,6 +274,10 @@ class PopupSession:
 
             if problem:
                 self.log(event="rejected", reason=problem, text=text, **meta)
+
+                if source == "follow-up":
+                    return None  # after an answer, unclear sound (a video, the room) just ends the conversation
+
                 self._say(AGAIN, hold=0.3)
 
                 continue
@@ -318,11 +342,32 @@ class PopupSession:
 
     LEADING_WAKE = re.compile(r"^\W*(?:(?:hey|hi|ok|okay)\W+)?(?:riya|riyah|ria|rhea|rya|reya)\b\W*", re.I)
 
+    TRAILING_WAKE = re.compile(r"(?:\W+(?:riya|riyah|ria|rhea|rya|reya))+\W*$", re.I)
+    POLITE = re.compile(r"^(?:(?:hey|hi|ok|okay|please|so|um|uh|could you|can you|would you|will you|i want you to|i need you to)\W+)+", re.I)
+
+    @classmethod
+    def tidy(cls, text: str) -> str:
+        """What the person asked, once: "Can you play music on YouTube? Can you play music on YouTube Riya? Riya."
+        becomes "play music on YouTube" (the speech model sometimes repeats a sentence, and people add "Riya")."""
+
+        seen, kept = set(), []
+
+        for sentence in re.split(r"(?<=[.?!])\s+", (text or "").strip()):
+            sentence = cls.TRAILING_WAKE.sub("", cls.LEADING_WAKE.sub("", sentence.strip(), count=1)).strip()
+            sentence = cls.POLITE.sub("", sentence).strip()
+            key = " ".join(normalize(sentence))
+
+            if key and key not in seen:
+                seen.add(key)
+                kept.append(sentence.rstrip(".?! "))
+
+        return ". ".join(kept)
+
     @classmethod
     def _strip_wake(cls, text: str) -> str:
         """Drop a leading "Riya" / "Hey Riya", keeping the rest exactly as heard (capital letters and all)."""
 
-        text = (text or "").strip()
+        text = cls.tidy(text) if text and len(normalize(text)) > 1 else (text or "").strip()
         cleaned = cls.LEADING_WAKE.sub("", text, count=1).strip()
 
         if cleaned != text:
@@ -334,9 +379,14 @@ class PopupSession:
 
     @staticmethod
     def _is_closer(goal: str) -> bool:
-        lowered = " ".join(normalize(goal))
+        words = normalize(goal)
+        lowered = " ".join(words)
 
-        return any(lowered == c or lowered.startswith(c + " ") for c in CLOSERS)
+        if any(lowered == c for c in CLOSERS) or (len(words) <= 6 and any(lowered.startswith(c + " ") for c in CLOSERS)):
+            return True
+
+        # "okay goodbye Riya, thank you" and the like: a short goodbye anywhere in a short sentence
+        return len(words) <= 6 and bool(re.search(r"\b(bye|goodbye|good night|that's all|that is all|thank you|thanks|stop listening|go to sleep)\b", lowered))
 
     # -- doing it ----------------------------------------------------------------------------------------
 
@@ -412,13 +462,17 @@ class PopupSession:
         self._job = job
         seen = 0
 
+        started = self.clock()
+
         while job.status == "running" and not self._closed_event.is_set():
             data = job.to_dict(seen)
             seen = data["event_count"]
 
             for event in data["events"]:
                 if event["kind"] == "call":
-                    self._set(steps=self.steps + [f"{event['tool']}"])
+                    self._set(steps=self.steps + [friendly_step(event["tool"])])
+
+            self._set(hint=f"Working on it... {int(self.clock() - started)} s  (Esc to stop)")
 
             if data["pending"]:
                 self._ask_yes_no(job, data["pending"]["prompt"])

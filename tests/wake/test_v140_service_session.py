@@ -89,6 +89,8 @@ def test_time_and_date_need_no_tool():
 def test_web_actions_open_only_web_addresses_through_the_browser(monkeypatch):
     opened = []
     monkeypatch.setattr("riya.wake.intents.webbrowser.open", lambda url: opened.append(url) or True)
+    # 1.4.3: "play" starts the first result; with YouTube unreachable it falls back to the results page
+    monkeypatch.setattr("riya.wake.intents.first_video", lambda query, get=None: None)
     said, _ = run_intent("open youtube and play lofi music")
 
     assert opened == ["https://www.youtube.com/results?search_query=lofi+music"] and "lofi music" in said
@@ -547,7 +549,7 @@ def test_follow_up_turns_need_no_wake_word_and_a_closer_ends_the_session():
               fast={"what time is it": ("time", "Noon.", False), "what's my battery level": ("battery", "80 percent.", False)})
     rig.run(capture=FakeCapture())
 
-    assert rig.spoken == ["Noon.", "80 percent."] and rig.session.snapshot()["closed"]
+    assert rig.spoken == ["Noon.", "80 percent.", "Bye!"] and rig.session.snapshot()["closed"]  # 1.4.3: a goodbye is answered
 
 
 def test_silence_after_wake_closes_politely():

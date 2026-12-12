@@ -60,12 +60,24 @@ def main(argv: list[str]) -> int:
     card.get_style_context().add_class("card")
     status, heard, steps, answer = Gtk.Label(xalign=0), Gtk.Label(xalign=0), Gtk.Label(xalign=0), Gtk.Label(xalign=0)
 
+    header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    close = Gtk.Button(label="✕")
+    close.set_relief(Gtk.ReliefStyle.NONE)
+    close.set_tooltip_text("Close (Esc)")
+    close.connect("clicked", lambda w: (api.act("close"), Gtk.main_quit()))
+    card.pack_start(header, False, False, 0)
+
     for label, klass in ((status, "muted"), (heard, "heard"), (steps, "muted"), (answer, "answer")):
         label.set_line_wrap(True)
         label.set_max_width_chars(60)
         label.set_selectable(False)
         label.get_style_context().add_class(klass)
-        card.pack_start(label, False, False, 0)
+
+        if label is status:
+            header.pack_start(label, True, True, 0)
+            header.pack_end(close, False, False, 0)
+        else:
+            card.pack_start(label, False, False, 0)
 
     entry = Gtk.Entry()
     entry.set_placeholder_text("Ask RIYA...")

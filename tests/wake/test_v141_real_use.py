@@ -172,3 +172,43 @@ def test_bye_closes_the_popup_instead_of_asking_again():
 
     assert PopupSession._is_closer("Bye!") and PopupSession._is_closer("ok bye")
     assert PopupSession._doubt("Bye!", {"avg_logprob": -0.5, "no_speech_prob": 0.1}) == ""
+
+
+def test_play_a_song_plays_the_first_youtube_result(monkeypatch):
+    from riya.wake import intents
+
+    opened = []
+    monkeypatch.setattr(intents, "open_url", lambda url, opener=None: opened.append(url) or True)
+    monkeypatch.setattr(intents, "first_video", lambda query, get=None: "abcdefghijk" if query == "tum se hi" else None)
+
+    # the owner's real attempt: "on" was heard glued to the word before it
+    assert intents.match("play tum se hi takon YouTube.").name == "youtube"
+    intent = intents.match("play tum se hi on YouTube")
+    assert intent.run(None) == "Playing tum se hi on YouTube."
+    assert opened[-1] == "https://www.youtube.com/watch?v=abcdefghijk"
+    assert intents.match("play shape of you").name == "youtube"
+    assert intents.match("play music").name == "media play"  # still the media key
+    assert intents.match("play something else entirely").run(None).startswith("Here are YouTube results")
+
+
+def test_first_video_reads_the_id_and_fails_softly():
+    from riya.wake.intents import first_video
+
+    assert first_video("x", get=lambda q: '... "videoId":"Cb6wuzOurPc" ...') == "Cb6wuzOurPc"
+    assert first_video("x", get=lambda q: "no results") is None
+    assert first_video("x", get=lambda q: (_ for _ in ()).throw(OSError("offline"))) is None
+
+
+def test_repeated_sentences_and_trailing_riya_are_tidied_into_one_request():
+    from riya.wake.session import PopupSession
+
+    assert PopupSession._strip_wake("Can you play music on YouTube? Can you play music on YouTube Riya? Riya.") == "play music on YouTube"
+    assert PopupSession._is_closer("okay goodbye Riya, thank you")
+    assert not PopupSession._is_closer("thank you for opening chrome, now play some music on youtube please")
+
+
+def test_progress_steps_are_plain_words():
+    from riya.wake.session import friendly_step
+
+    assert friendly_step("os.media_control") == "Controlling the music"
+    assert friendly_step("web.search") == "Searching the web"
