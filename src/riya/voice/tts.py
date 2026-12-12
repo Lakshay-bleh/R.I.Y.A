@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 import platform
+import re
+import threading
 import shutil
 import subprocess
 import tempfile
@@ -44,8 +46,31 @@ def _run(cmd: list[str], input: str | None = None, timeout: float = 120) -> bool
         _PLAYING.discard(proc)
 
 
+_STOP = threading.Event()  # set by stop_all(); cleared when the next speech starts
+
+
+def split_sentences(text: str, longest: int = 220) -> list[str]:
+    """Spoken pieces: sentences (and the parts of a long list), never cut mid-word."""
+
+    pieces = [p.strip() for p in re.split(r"(?<=[.!?;।])\s+", text.strip()) if p.strip()]
+    out: list[str] = []
+
+    for piece in pieces:
+        while len(piece) > longest:
+            cut = piece.rfind(", ", 0, longest)
+            cut = cut if cut > 40 else piece.rfind(" ", 0, longest)
+            out.append(piece[: cut + 1].strip())
+            piece = piece[cut + 1:].strip()
+
+        out.append(piece)
+
+    return out
+
+
 def stop_all() -> None:
     """Stop speaking now (the popup was closed): ends every running speech/playback process."""
+
+    _STOP.set()
 
     for proc in list(_PLAYING):
         try:
@@ -137,11 +162,27 @@ class TextToSpeech:
             return False
 
     def _piper(self, text: str) -> bool:
+        """Sentence by sentence: the first one is heard sooner, and a stop (the popup was closed) takes effect
+        between sentences instead of after the whole answer has been made into sound."""
+
         path = os.path.join(tempfile.gettempdir(), "riya-piper.wav")
+        spoke = False
 
-        made = self.synthesize_to_file(text, path, self.language) if self.language else self.synthesize_to_file(text, path)
+        for sentence in split_sentences(text):
+            if _STOP.is_set():
+                return True
 
-        return made and play_audio(path, self._run, self._which, self._system)
+            made = self.synthesize_to_file(sentence, path, self.language) if self.language else self.synthesize_to_file(sentence, path)
+
+            if not made:
+                return spoke
+
+            if _STOP.is_set():
+                return True
+
+            spoke = play_audio(path, self._run, self._which, self._system) or spoke
+
+        return spoke
 
     def _pyttsx3(self, text: str) -> bool:
         if (self.language or "en").split("_")[0] != "en":
@@ -233,6 +274,7 @@ class TextToSpeech:
 
         self.language = language
         text = (text or "").strip()
+        _STOP.clear()
 
         if not text:
             return "none"

@@ -6,6 +6,8 @@ Fixed
   now stops the voice at once, and a new popup waits for the old one to finish;
   if the old one is still busy (voicing a long answer), the new one starts the
   moment it ends, with what was typed into it.
+- Long answers are spoken sentence by sentence: the first words come sooner and
+  a stop takes effect between sentences.
 
 # v1.6.2 Leave chosen tools out of a connection
 

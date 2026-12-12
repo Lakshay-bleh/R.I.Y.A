@@ -407,3 +407,18 @@ def test_hotkey_combo_translation_and_wait():
 
     threading.Timer(0.1, registered["<ctrl>+<alt>+<space>"]).start()
     wait()  # returns once the hotkey callback fires
+
+
+def test_piper_speaks_sentence_by_sentence_and_stops_between_them(monkeypatch):
+    from riya.voice import tts as T
+
+    made, played = [], []
+    speaker = T.TextToSpeech(engine="piper", runner=lambda cmd, **k: played.append(cmd) or True, which=lambda n: "/usr/bin/" + n, system="Linux")
+    monkeypatch.setattr(speaker, "synthesize_to_file", lambda text, path, *a: made.append(text) or True)
+
+    assert speaker._piper("One. Two. Three.") and made == ["One.", "Two.", "Three."] and len(played) == 3
+
+    made.clear()
+    monkeypatch.setattr(speaker, "synthesize_to_file", lambda text, path, *a: (made.append(text), T.stop_all())[0] is None)
+    speaker._piper("One. Two. Three.")
+    assert made == ["One."]  # stopped after the first sentence was made
