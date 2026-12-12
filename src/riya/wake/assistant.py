@@ -14,6 +14,12 @@ from riya.wake.session import PopupSession
 from riya.wake.voicelog import log_turn
 
 
+def _stop_speaking() -> None:
+    from riya.voice.tts import stop_all
+
+    stop_all()
+
+
 class Assistant:
     def __init__(self, state, wake: WakeService | None = None, views: ViewHost | None = None, stt=None, speaker=None,
                  chime=play_chime, logger=log_turn):
@@ -51,6 +57,7 @@ class Assistant:
             busy=self.wake.busy,
             release=self.wake.release,
             wake_had_command=self.wake_had_command,
+            stop_speaking=_stop_speaking,
             translate=self.translator.to_english,
             localize=self.translator.to_language,
             notify=self.notify,
