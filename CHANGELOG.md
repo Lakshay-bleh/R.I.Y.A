@@ -3,7 +3,9 @@
 Fixed
 - Closing the popup while Riya was speaking let her talk on, and a popup opened
   in that moment showed the old one and dropped what was typed into it. Closing
-  now stops the voice at once, and a new popup waits for the old one to finish.
+  now stops the voice at once, and a new popup waits for the old one to finish;
+  if the old one is still busy (voicing a long answer), the new one starts the
+  moment it ends, with what was typed into it.
 
 # v1.6.2 Leave chosen tools out of a connection
 

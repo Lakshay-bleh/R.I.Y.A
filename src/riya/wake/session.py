@@ -131,6 +131,7 @@ class PopupSession:
         self.listen = listen              # listen(timeout, cancel_event) -> pcm bytes (b'' if nobody spoke)
         self.wake_had_command = wake_had_command  # () -> True/False: words after "Riya" in the wake utterance (None = unknown)
         self.stop_speaking = stop_speaking or (lambda: None)
+        self._restart: str | None = None
         self.transcribe = transcribe      # transcribe(pcm) -> {"text", "avg_logprob", "no_speech_prob", "seconds"}
         self.submit = submit              # submit(goal) -> job (status, summary, to_dict(), answer())
         self.speak = speak                # speak(text), blocking
@@ -259,6 +260,9 @@ class PopupSession:
         self._wait_closing()
 
         if self.active:
+            if self.closed:
+                self._restart = "type"  # still closing (finishing a long answer): start again the moment it ends
+
             self.open_view("type")
 
             return False
@@ -270,11 +274,13 @@ class PopupSession:
 
     # -- the conversation ---------------------------------------------------------------------------
 
-    def _run(self, mode: str, utterance: bytes | None, capture) -> None:
+    def _run(self, mode: str, utterance: bytes | None, capture, keep_typed: bool = False) -> None:
         self.busy(True)
         self._closed_event.clear()
         self._poke.clear()
-        self._typed.clear()
+
+        if not keep_typed:
+            self._typed.clear()
         woke = self.clock()
         self._set(mode=mode, state="listening", transcript="", steps=[], answer="", partial="", sources=[], pending=None, closed=False,
                   hint="Listening..." if mode == "voice" else "Type what you want and press Enter")
@@ -318,7 +324,13 @@ class PopupSession:
         finally:
             self.release(capture)
             self.busy(False)
-            self.active = False
+            restart, self._restart = self._restart, None
+
+            if restart is not None:
+                # a popup was opened while this one was still closing: it starts now, with whatever was typed into it
+                threading.Thread(target=self._run, args=(restart, None, None, True), daemon=True, name="riya-popup-session").start()
+            else:
+                self.active = False
 
     # -- getting a goal -----------------------------------------------------------------------------
 

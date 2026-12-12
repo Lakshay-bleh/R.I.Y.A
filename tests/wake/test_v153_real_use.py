@@ -116,3 +116,28 @@ def test_closing_while_it_speaks_stops_the_voice_and_the_next_popup_gets_the_typ
         _time.sleep(0.05)
 
     assert stop.is_set() and answers == ["first", "second"]
+
+
+def test_a_popup_opened_while_a_long_answer_is_still_being_voiced_keeps_its_typing():
+    import time as _time
+
+    from riya.wake.intents import Intent
+
+    answers = []
+    session = PopupSession(listen=lambda t, c=None: b"", transcribe=lambda pcm: {"text": ""}, submit=None,
+                           speak=lambda text: _time.sleep(1.5) if text.startswith("did first") else None,  # voicing that ignores stop
+                           chime=lambda: None, open_view=lambda mode: None, follow_up_seconds=0, heard_seconds=0,
+                           fast=lambda goal: Intent("x", lambda: answers.append(goal) or f"did {goal}"))
+    session._wait_closing = lambda seconds=3.0: None  # don't wait: the old session is certainly still busy here
+    session.start_typed()
+    session.act("submit", "first")
+    _time.sleep(0.3)
+    session.close()
+    session.start_typed()
+    session.act("submit", "second")
+    deadline = _time.time() + 6
+
+    while "second" not in answers and _time.time() < deadline:
+        _time.sleep(0.05)
+
+    assert answers == ["first", "second"]
