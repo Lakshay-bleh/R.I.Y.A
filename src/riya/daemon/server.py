@@ -33,20 +33,44 @@ def info_path():
     return riya_home() / "daemon.json"
 
 
+class JobCancelled(Exception):
+    """Raised inside a running job's thread once the owner has stopped it."""
+
+
 class Job:
     def __init__(self, goal: str, autonomous: bool):
         self.id = uuid.uuid4().hex[:12]
         self.goal = goal
         self.autonomous = autonomous
-        self.status = "running"  # running | done | error
+        self.status = "running"  # running | done | error | cancelled
         self.events: list[dict] = []
         self.summary = ""
         self.success = False
         self.pending: dict | None = None
         self._answer: bool | None = None
+        self.cancelled = False
         self._cond = threading.Condition()
 
+    def cancel(self) -> bool:
+        """Stop the job: it ends now as far as everyone watching is concerned, any waiting question is
+        declined, and its worker is told to stop at the next step."""
+
+        with self._cond:
+            if self.status != "running":
+                return False
+
+            self.cancelled = True
+            self.status, self.summary, self.success = "cancelled", "Stopped.", False
+            self._answer = False
+            self.pending = None
+            self._cond.notify_all()
+
+            return True
+
     def event(self, kind: str, **data) -> None:
+        if self.cancelled:
+            raise JobCancelled("stopped")
+
         with self._cond:
             self.events.append({"kind": kind, **data})
             del self.events[:-MAX_EVENTS]
@@ -183,6 +207,9 @@ class DaemonState:
             self.jobs.pop(old.id, None)
 
         def confirm(tool, arguments):
+            if job.cancelled:
+                return False
+
             if not interactive:
                 # Nobody to ask: park it for approval instead of refusing.
                 return self.guard.hold_confirm(source)(tool, arguments)
@@ -198,7 +225,12 @@ class DaemonState:
                 if intent is not None:
                     job.event("call", tool=intent.name)
                     stream = getattr(intent, "stream", None)
-                    job.summary = ("".join(v for k, v in stream() if k == "text").strip() if stream is not None else intent.run()) or "Done."
+                    text = ("".join(v for k, v in stream() if k == "text").strip() if stream is not None else intent.run()) or "Done."
+
+                    if job.cancelled:
+                        return
+
+                    job.summary = text
                     job.event("result", ok=True)
                     job.success, job.status = True, "done"
 
@@ -206,11 +238,18 @@ class DaemonState:
 
                 kwargs = {"fast": True} if fast and _accepts(self.agent_runner, "fast") else {}
                 result = self.agent_runner(goal, confirm, autonomous, job.event, **kwargs)
+
+                if job.cancelled:
+                    return
+
                 job.summary = result.summary
                 job.success = bool(result.success)
                 job.status = "done"
 
             except Exception as error:
+                if job.cancelled:
+                    return
+
                 job.summary = f"Failed: {error}"
                 job.status = "error"
 
@@ -404,6 +443,9 @@ class Handler(BaseHTTPRequestHandler):
 
                 if method == "POST" and parts[2:] == ["confirm"]:
                     return self._send(200, {"ok": job.answer(bool(body.get("approve")))})
+
+                if method == "POST" and parts[2:] == ["cancel"]:
+                    return self._send(200, {"ok": job.cancel()})
 
             if method == "GET" and parts == ["schedules"]:
                 return self._send(200, state.scheduler.load())

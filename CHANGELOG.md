@@ -1,3 +1,11 @@
+# v1.13.0 Say "Riya stop" while it works
+
+Added
+- While RIYA is working on a task you can speak to it without touching anything: "Riya stop" / "stop" / "cancel" / "that's enough" stops the task at once and it says "Stopped."; "approve" or "deny" (also "yes" / "no", "go ahead", "don't") answers a waiting question; "also ..." or "add ..." saves an extra note, shown in the popup.
+- Stopping is real: the task is cancelled (not just the window), any question it was waiting on is declined, and Esc now stops the task too.
+- Short, strict phrases only, and approve/deny only count while something is waiting, so chatter in the room cannot approve anything.
+- API: `POST /api/jobs/<id>/cancel`.
+
 # v1.12.1 Plain-words error messages
 
 - When something cannot be done, RIYA now says it in plain words ("No players found", "No home assistant connected") instead of a technical error name. Board detection also no longer breaks when esptool is installed.

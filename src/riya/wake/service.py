@@ -178,10 +178,11 @@ class WakeService:
         return SpeechVAD(lambda: self.detector.floor if self.detector else 0.0)
 
     def capture(self, start_timeout: float = 8.0, silence: float = 1.2, max_seconds: float = 15.0,
-                cancel: threading.Event | None = None) -> bytes:
-        """Record the next thing the user says (for follow-ups). Returns b'' if nobody spoke."""
+                cancel: threading.Event | None = None, min_speech: float = 0.6) -> bytes:
+        """Record the next thing the user says (for follow-ups). Returns b'' if nobody spoke.
+        A small `min_speech` also catches a one-word command such as "stop"."""
 
-        request = Capture(self.vad(), start_timeout, silence, max_seconds)
+        request = Capture(self.vad(), start_timeout, silence, max_seconds, min_speech)
         self._capture = request
         request.wait(cancel=cancel)
         self._capture = None
