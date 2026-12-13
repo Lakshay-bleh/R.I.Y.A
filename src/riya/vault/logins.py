@@ -1,10 +1,9 @@
-"""The login store: a thin layer over the encrypted vault (riya.connect.secrets).
+"""The login store: ONE encrypted vault secret, `logins/store`, holding {"records": [{site, domain, url, username, password, note, updated}]}.
 
-Each login is one vault entry `login/<site>` holding JSON {site, url, username, password, note, updated}.
-Listing and finding return the site, username and note only; the password leaves this module through
-get() alone, and callers that talk to the owner (tools, voice) never repeat it.
-
-Two accounts on one site are kept apart as `login/<site>~<username>`.
+It sits on the encrypted vault (riya.connect.secrets: OS keyring, else an encrypted file). A passwords-removed index
+(`~/.riya/logins-index.json`: site, username, url) is kept in step for fast listing. Listing and finding return the
+site, username and note only; the password leaves this module through get() alone, and callers that talk to the owner
+(tools, voice) never repeat it.
 """
 
 from __future__ import annotations
@@ -15,8 +14,9 @@ import time
 from urllib.parse import urlparse
 
 from riya.connect import secrets
+from riya.paths import riya_home
 
-PREFIX = "login/"
+STORE = "logins/store"
 PUBLIC = ("site", "url", "username", "note", "updated")
 
 
@@ -35,109 +35,140 @@ def site_of(site: str = "", url: str = "") -> str:
         if host:
             return re.sub(r"[^a-z0-9.\-]", "", host)
 
-    name = re.sub(r"[^a-z0-9.\-]+", "-", (site or "").strip().lower()).strip("-")
-
-    return name
+    return re.sub(r"[^a-z0-9.\-]+", "-", (site or "").strip().lower()).strip("-")
 
 
-def _slug_user(username: str) -> str:
-    return re.sub(r"[^a-z0-9@.\-_]+", "", username.strip().lower())
+# ------------------------------------------------------------------ the blob
 
 
-def _names(site: str) -> list[str]:
-    return [i["name"] for i in secrets.list_secrets() if i["name"] == PREFIX + site or i["name"].startswith(PREFIX + site + "~")]
-
-
-def _load(name: str) -> dict | None:
-    raw = secrets.get_secret(name)
+def _load() -> list[dict]:
+    raw = secrets.get_secret(STORE)
 
     if not raw:
-        return None
+        return []
 
     try:
-        record = json.loads(raw)
+        records = json.loads(raw).get("records", [])
 
-    except ValueError:
-        return None
+    except (ValueError, AttributeError):
+        return []
 
-    return record if isinstance(record, dict) else None
+    for record in records:
+        secrets._remember(record.get("password"))
+
+    return [r for r in records if isinstance(r, dict)]
+
+
+def _index_file():
+    return riya_home() / "logins-index.json"
+
+
+def _save(records: list[dict]) -> None:
+    secrets.set_secret(STORE, json.dumps({"records": records}))
+    index = [{"site": r.get("site", ""), "username": r.get("username", ""), "url": r.get("url", "")} for r in records]
+    _index_file().write_text(json.dumps(index, indent=1), encoding="utf-8")
+
+
+def _domain(record: dict) -> str:
+    return (record.get("domain") or site_of(record.get("site", ""), record.get("url", ""))).lower()
 
 
 def _public(record: dict) -> dict:
-    return {key: record.get(key, "") for key in PUBLIC}
+    return {"site": record.get("site") or _domain(record), "url": record.get("url", ""), "username": record.get("username", ""),
+            "note": record.get("note", ""), "updated": record.get("updated", "")}
+
+
+# ---------------------------------------------------------------------- API
 
 
 def add(site: str, username: str, password: str, url: str = "", note: str = "") -> str:
-    """Add a login, or update it when that site and username are already there. Returns "added" or "updated"."""
+    """Add a login, or replace it when that site and username are already there. Returns "added", "updated" or "unchanged"."""
 
-    key = site_of(site, url)
+    domain = site_of(site, url)
 
-    if not key:
+    if not domain:
         raise ValueError("A login needs a site name or address.")
 
     username = (username or "").strip()
-    target, state = PREFIX + key, "added"
-
-    for name in _names(key):
-        record = _load(name)
-
-        if record and record.get("username", "").strip().lower() == username.lower():
-            target, state = name, "updated"
-
-            break
-
-    else:
-        if _names(key):
-            target = f"{PREFIX}{key}~{_slug_user(username) or 'other'}"
-
-    record = {"site": key, "url": url or "", "username": username, "password": password or "", "note": note or "", "updated": time.strftime("%Y-%m-%d")}
-    secrets.set_secret(target, json.dumps(record))
     secrets._remember(password)
+    records = _load()
+    fresh = {"site": domain if "." in (site or "") or not site else site, "domain": domain, "url": url or "", "username": username,
+             "password": password or "", "note": note or "", "updated": time.strftime("%Y-%m-%d")}
 
-    return state
+    for i, record in enumerate(records):
+        if _domain(record) == domain and record.get("username", "").strip().lower() == username.lower():
+            if record.get("password") == password:
+                return "unchanged"
+
+            records[i] = {**record, **fresh, "site": record.get("site") or fresh["site"], "url": url or record.get("url", ""), "note": note or record.get("note", "")}
+            _save(records)
+
+            return "updated"
+
+    records.append(fresh)
+    _save(records)
+
+    return "added"
 
 
-def _records() -> list[dict]:
-    found = []
+def add_many(rows: list[dict]) -> dict:
+    """Many logins with one write (an import of hundreds). Rows are {site, url, username, password, note}."""
 
-    for item in secrets.list_secrets():
-        if item["name"].startswith(PREFIX):
-            record = _load(item["name"])
+    records = _load()
+    counts = {"added": 0, "updated": 0, "unchanged": 0, "skipped": 0}
+    today = time.strftime("%Y-%m-%d")
 
-            if record:
-                record["_name"] = item["name"]
-                found.append(record)
+    for row in rows:
+        domain = site_of(row.get("site", ""), row.get("url", ""))
+        username, password = (row.get("username") or "").strip(), row.get("password") or ""
 
-    return found
+        if not domain or not password:
+            counts["skipped"] += 1
 
+            continue
 
-def get(site: str, username: str = "") -> dict | None:
-    """The full record (password included) for one site, or None. The best match wins; a username picks between accounts."""
+        secrets._remember(password)
 
-    hits = _match(site, username)
+        for i, record in enumerate(records):
+            if _domain(record) == domain and record.get("username", "").strip().lower() == username.lower():
+                if record.get("password") == password:
+                    counts["unchanged"] += 1
+                else:
+                    records[i] = {**record, "password": password, "updated": today}
+                    counts["updated"] += 1
 
-    return hits[0] if hits else None
+                break
+
+        else:
+            records.append({"site": row.get("site") or domain, "domain": domain, "url": row.get("url", ""), "username": username, "password": password,
+                            "note": row.get("note", ""), "updated": today})
+            counts["added"] += 1
+
+    _save(records)
+
+    return counts
 
 
 def _score(record: dict, query: str) -> int:
     q = query.strip().lower()
-    host = record.get("site", "").lower()
+    host = _domain(record)
     bare = host.split(".")[0] if host else ""
     user = record.get("username", "").lower()
+    name = record.get("site", "").lower()
 
     if not q:
         return 0
 
-    if q == host:
+    if q in (host, name):
         return 100
 
     if q == bare:
         return 90
 
-    if host.startswith(q) or bare.startswith(q):
+    if host.startswith(q) or bare.startswith(q) or name.startswith(q):
         return 70
 
-    if q in host or q in record.get("url", "").lower():
+    if q in host or q in name or q in record.get("url", "").lower():
         return 55
 
     if q in user or q in record.get("note", "").lower():
@@ -151,7 +182,7 @@ def _match(query: str, username: str = "") -> list[dict]:
     query = re.sub(r"^(?:my |the )", "", query)
     query = re.sub(r"\s+(?:login|password|account)$", "", query)
     host = site_of(query) if "." in query else query
-    scored = [(_score(r, host), r) for r in _records()]
+    scored = [(_score(r, host), r) for r in _load()]
 
     if username:
         scored = [(s, r) for s, r in scored if r.get("username", "").lower() == username.strip().lower()]
@@ -163,6 +194,17 @@ def _match(query: str, username: str = "") -> list[dict]:
     return [r for _, r in scored]
 
 
+def get(site: str, username: str = "") -> dict | None:
+    """The full record (password included) for one site, or None. The best match wins; a username picks between accounts."""
+
+    hits = _match(site, username)
+
+    if not hits:
+        return None
+
+    return {**hits[0], "site": hits[0].get("site") or _domain(hits[0])}
+
+
 def find(query: str) -> list[dict]:
     """Logins whose site, address, username or note matches, without passwords."""
 
@@ -170,26 +212,24 @@ def find(query: str) -> list[dict]:
 
 
 def list_all() -> list[dict]:
-    return sorted((_public(r) for r in _records()), key=lambda r: (r["site"], r["username"]))
+    return sorted((_public(r) for r in _load()), key=lambda r: (r["site"].lower(), r["username"].lower()))
 
 
 def delete(site: str, username: str = "") -> int:
-    """Remove the matching login(s) and return how many went. Several accounts need the username."""
+    """Remove the login(s) for a site (exact domain or name) and return how many went. A username narrows it."""
 
     key = site_of(site)
-    removed = 0
+    records = _load()
+    keep = [r for r in records
+            if not ((_domain(r) == key or r.get("site", "").lower() == (site or "").strip().lower())
+                    and (not username or r.get("username", "").lower() == username.strip().lower()))]
+    removed = len(records) - len(keep)
 
-    for name in _names(key):
-        record = _load(name)
-
-        if username and (not record or record.get("username", "").lower() != username.strip().lower()):
-            continue
-
-        if secrets.delete_secret(name):
-            removed += 1
+    if removed:
+        _save(keep)
 
     return removed
 
 
 def count() -> int:
-    return sum(1 for item in secrets.list_secrets() if item["name"].startswith(PREFIX))
+    return len(_load())

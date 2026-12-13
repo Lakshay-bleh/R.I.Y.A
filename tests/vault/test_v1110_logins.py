@@ -60,7 +60,8 @@ def test_list_and_find_hide_passwords():
     for rows in (logins.list_all(), logins.find("github")):
         assert rows and "password" not in rows[0] and PW not in json.dumps(rows)
 
-    assert PW not in (riya_home() / "secrets-index.json").read_text()
+    assert PW not in (riya_home() / "secrets-index.json").read_text() and PW not in (riya_home() / "logins-index.json").read_text()
+    assert json.loads((riya_home() / "logins-index.json").read_text()) == [{"site": "github.com", "username": "lakshay", "url": ""}]
     assert PW.encode() not in (riya_home() / "vault.enc").read_bytes()
 
 
@@ -123,7 +124,7 @@ def test_bad_rows_do_not_stop_the_import_and_file_is_still_shredded(tmp_path):
 
 def test_vault_failure_keeps_the_csv(tmp_path, monkeypatch):
     f = write_csv(tmp_path / "p.csv", "name,url,username,password\nok.test,https://ok.test,u,pw-ok-fake\n")
-    monkeypatch.setattr(logins, "add", lambda *a, **k: (_ for _ in ()).throw(OSError("disk")))
+    monkeypatch.setattr(logins, "add_many", lambda *a, **k: (_ for _ in ()).throw(OSError("disk")))
     result = import_csv(f)
 
     assert result.failed == 1 and not result.shredded and f.exists() and "NOT deleted" in result.summary()
@@ -402,3 +403,12 @@ def test_cli_and_agent_know_about_vault():
     names = set(build_tool_service().api.registry.names())
 
     assert {"logins.get", "logins.fill", "logins.list"} <= names
+
+
+def test_reads_the_existing_single_store_blob_and_keeps_it_in_one_secret():
+    secrets.set_secret("logins/store", json.dumps({"records": [{"site": "GitHub", "domain": "github.com", "url": "https://github.com/login", "username": "lak", "password": "real-ish-pw-fake", "note": ""}]}))
+
+    assert logins.count() == 1 and logins.get("github")["password"] == "real-ish-pw-fake"
+    assert logins.add("fake-site-a.test", "ann", PW) == "added" and logins.add("fake-site-a.test", "ann", PW) == "unchanged"
+    assert [i["name"] for i in secrets.list_secrets()] == ["logins/store"] and logins.count() == 2
+    assert logins.delete("fake-site-a.test") == 1 and logins.count() == 1 and logins.get("github")["username"] == "lak"

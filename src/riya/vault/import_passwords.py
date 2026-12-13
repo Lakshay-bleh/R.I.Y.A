@@ -119,25 +119,13 @@ def import_csv(path, keep_file: bool = False) -> ImportResult:
     rows = parse(text)
     del text
 
-    for row in rows:
-        if not row["password"] or not (logins.site_of(row["site"], row["url"])):
-            result.skipped += 1
+    try:
+        counts = logins.add_many(rows)
+        result.added, result.updated, result.skipped = counts["added"], counts["updated"], counts["skipped"] + counts["unchanged"]
 
-            continue
-
-        try:
-            state = logins.add(row["site"], row["username"], row["password"], row["url"], row["note"])
-
-        except Exception as error:  # a bad row never stops the rest, and never echoes its password
-            result.failed += 1
-            result.errors.append(type(error).__name__)
-
-            continue
-
-        if state == "updated":
-            result.updated += 1
-        else:
-            result.added += 1
+    except Exception as error:  # never echoes a password
+        result.failed = len(rows)
+        result.errors.append(type(error).__name__)
 
     saved_nothing = result.total == 0 and result.failed > 0
 
