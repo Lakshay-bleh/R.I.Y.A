@@ -662,6 +662,30 @@ def _phone_say(tool: str, args: dict | None = None):
     return lambda run: run(tool, args or {}).get("message") or "Done."
 
 
+def _reach(tool: str, args: dict | None = None, key: str = "message"):
+    """Mail, calendar, home and boards: a refusal (no account yet, no board) is spoken as the plain sentence it is."""
+
+    def go(run):
+        try:
+            return run(tool, args or {}).get(key) or "Done."
+
+        except Exception as error:
+            return re.sub(r"^(?:Failed: )?(?:[\w.]+ failed: )?", "", str(error)).strip() or "I could not do that."
+
+    return go
+
+
+def _lan_devices(run) -> str:
+    try:
+        return run("lan.discover", {})["message"]
+
+    except Exception:
+        return run("net.who", {})["summary"]
+
+
+HOME_THINGS = r"(?:lights?|lamps?|bulbs?|fans?|plugs?|switch(?:es)?|ac|air conditioner|heater|geyser|strip|lamp light|night lamp|tube ?light)"
+
+
 def _phone_open(target: str):
     def go(run):
         if re.search(r"\.[a-z]{2,}(?:/|$)", target) or target.startswith("http"):
@@ -1172,8 +1196,58 @@ def match(text: str, system: str | None = None) -> Intent | None:
     if m and re.search(r"bluetooth|buds|earbuds|speaker|headphones|airpods|nord|oneplus|boat|kreo|sony", t) and "wifi" not in t:
         return intent("bluetooth", _bluetooth_do("bluetooth.audio" if t.startswith("connect") else "bluetooth.pair", m.group(1)), True)
 
-    if re.fullmatch(r"(?:who(?:'s| is)|what(?:'s| is)|which devices are) (?:else )?(?:on|connected to|using) (?:my |the |our )?(?:wifi|network|lan|internet|router)(?: right now| now)?|(?:who(?:'s| is) )?(?:on|connected to) my (?:wifi|network)|(?:list|show|scan) (?:the )?(?:devices )?(?:on )?(?:my )?(?:wifi|network|lan)(?: devices)?|who is here", t):
-        return intent("network devices", _say("net.who", key="summary"))
+    if re.fullmatch(r"(?:who(?:'s| is)|what(?:'s| is)|which devices are) (?:else )?(?:on|connected to|using) (?:my |the |our )?(?:wifi|network|lan|internet|router)(?: right now| now)?|(?:who(?:'s| is) )?(?:on|connected to) my (?:wifi|network)|(?:list|show|scan) (?:the )?(?:devices )?(?:on )?(?:my )?(?:wifi|network|lan)(?: devices)?|who is here|what(?:'s| is| are) (?:the )?devices (?:on|connected to) (?:my |the )?(?:wifi|network|lan|router)|what devices (?:are|do i have) (?:on|connected to|using) (?:my |the |our )?(?:wifi|network|lan|home network)|what(?:'s| is) on my (?:network|lan)|discover (?:the )?(?:devices|things)(?: on (?:my |the )?(?:network|lan|wifi))?", t):
+        return intent("network devices", _lan_devices)
+
+    # email (reading only: sending and deleting always go through the agent, which asks first)
+    if re.fullmatch(r"(?:do i have |have i got |are there |is there |did i get |did i receive )?(?:any |some )?(?:new |unread )(?:e-?mails?|mail|messages? in my inbox)(?: today| now| right now)?(?: do i have)?"
+                    r"|(?:do i have |have i got |did i get )(?:any )?(?:e-?mails?|mail)(?: today| now)?|(?:check|open|show|look at) (?:my )?(?:e-?mails?|inbox|mail)|how many (?:unread |new )?(?:e-?mails?|mails?) do i have"
+                    r"|how many unread (?:e-?mails?|mails?)|what(?:'s| is) in my inbox|any (?:e-?mails?|mail)(?: for me)?", t):
+        return intent("mail unread", _reach("mail.list_unread"))
+
+    if re.fullmatch(r"(?:read|open|show|tell me)(?: me)?(?: my| the)? (?:latest|last|newest|most recent|new) (?:e-?mail|mail)(?: message)?(?: out loud| aloud)?", t):
+        return intent("mail latest", _reach("mail.latest"))
+
+    if re.fullmatch(r"(?:summari[sz]e|sum up|give me a summary of)(?: me)?(?: my| the)? (?:unread |new )?(?:e-?mails?|inbox|mail)|(?:what(?:'s| is) |give me )?(?:a )?(?:summary of )?my inbox(?: summary)?", t):
+        return intent("mail summary", _reach("mail.summarise_inbox"))
+
+    # calendar (reading only: adding, moving and deleting go through the agent, which asks first)
+    m = re.fullmatch(r"(?:what(?:'s| is| do i have| have i got)|what do i have|tell me|show me|check|read)(?: me)? (?:what(?:'s| is) )?(?:on |in )?(?:my |the )?(?:calendar|agenda|schedule)(?: for)?(?: (today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|this week|next week))?(?: today)?"
+                     r"|(?:what(?:'s| is)|what do i have|do i have anything|am i free|what meetings do i have)(?: on)?(?: (today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|this week))?(?: on my calendar| in my calendar)?"
+                     r"|(?:what(?:'s| is)|show me|tell me) (?:on )?(?:my )?(?:calendar|schedule|agenda) (today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|this week)"
+                     r"|what(?:'s| is) on my calendar(?: (today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|this week))?", t)
+
+    if m and re.search(r"calendar|agenda|schedule|meetings? do i have|anything (?:on|today|tomorrow)", t):
+        day = next((g for g in m.groups() if g), "today")
+
+        return intent("calendar", _reach("calendar.week") if "week" in day else _reach("calendar.today", {"when": "today" if day == "tonight" else day}))
+
+    if re.fullmatch(r"(?:what(?:'s| is)|when(?:'s| is)) (?:my )?(?:next|upcoming) (?:meeting|event|appointment|calendar event)s?|what(?:'s| is) (?:coming up|next) on my calendar|what(?:'s| is) next on my (?:calendar|schedule)|my next (?:meeting|event|appointment)", t):
+        return intent("calendar next", _reach("calendar.next"))
+
+    # smart home (Home Assistant): lights and plugs are low risk, so these answer at once
+    m = re.fullmatch(rf"(?:turn|switch) (on|off) (?:the |my )?(.+? {HOME_THINGS}|{HOME_THINGS})", t) or re.fullmatch(rf"(?:turn|switch) (?:the |my )?(.+? {HOME_THINGS}|{HOME_THINGS}) (on|off)", t)
+
+    if m and not re.search(r"wifi|bluetooth|hotspot|screen|keyboard|backlight|flash ?light|torch|mic|vpn|display|monitor|laptop|computer|phone", m.group(0)):
+        word = next(g for g in m.groups() if g in ("on", "off"))
+        thing = next(g for g in m.groups() if g not in ("on", "off"))
+
+        return intent("home power", _reach("ha.turn_on" if word == "on" else "ha.turn_off", {"name": thing}), True)
+
+    m = re.fullmatch(rf"(?:set|dim|make|change) (?:the |my )?(.+? {HOME_THINGS}|{HOME_THINGS}) (?:brightness )?(?:to|at) ([\w -]+?)(?: percent| ?%)", t)
+
+    if m and (n := to_number(m.group(2))) is not None and not re.search(r"screen|laptop|display|monitor", m.group(1)):
+        return intent("home brightness", _reach("ha.brightness", {"name": m.group(1), "percent": clamp(n)}), True)
+
+    m = re.fullmatch(rf"(?:set|make|change|turn) (?:the |my )?(.+? {HOME_THINGS}|{HOME_THINGS}) (?:to |colou?r to )?(red|green|blue|yellow|orange|purple|pink|white|cyan|magenta|warm white|cool white)", t)
+
+    if m and not re.search(r"screen|laptop|display|monitor", m.group(1)):
+        return intent("home colour", _reach("ha.colour", {"name": m.group(1), "colour": m.group(2)}), True)
+
+    # boards plugged in by USB
+    if re.fullmatch(r"(?:what|which) (?:boards?|esp32s?|arduinos?|microcontrollers?) (?:is|are) (?:plugged in|connected)(?: to (?:my |the )?(?:computer|laptop|pc|usb))?|(?:is|are) (?:there )?(?:a|an|any) (?:board|esp32|arduino|esp8266|pico|microcontroller)s?(?: plugged in| connected)?"
+                    r"|(?:detect|find|check for|look for|scan for) (?:my |the |any )?(?:boards?|esp32s?|arduinos?|microcontrollers?)(?: plugged in)?", t):
+        return intent("boards", _reach("board.detect"))
 
     if re.fullmatch(r"open ports|(?:what|which)(?: ports)?(?: are| is)? open(?: ports)?(?: on (?:this|my) (?:computer|laptop|machine|pc))?|(?:list|show|check) (?:my |the )?open ports|(?:what(?:'s| is) )?listening on (?:this|my) (?:computer|laptop|machine|pc)", t):
         return intent("open ports", _say("net.ports", key="summary"))

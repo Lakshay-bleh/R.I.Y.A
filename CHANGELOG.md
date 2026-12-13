@@ -1,3 +1,21 @@
+# v1.10.0 Reach: email, calendar, Home Assistant, devices on the network, boards you plug in
+
+Added
+- Email over IMAP/SMTP with an app password (presets: Gmail, Zoho, Zoho India, Outlook, Yahoo; any other server by name). The password goes to the vault, never the settings file.
+  `mail.list_unread/search/read/latest/summarise_inbox` (the summary is written by the local model), `mail.draft/drafts`, `mail.send` and `mail.reply` (always ask first),
+  `mail.move/archive/delete` (delete goes to the Trash; asks first), `mail.mark`, `mail.attachments_save` (never overwrites). Spoken: "any new emails?", "read my latest email",
+  "summarise my inbox"; "email Asha saying I'm late" drafts it and asks before sending.
+- Calendar: a calendar file on this computer works with nothing connected; CalDAV (read and write) and .ics links (read only) can be added. Repeating events are expanded.
+  `calendar.today/week/next`, `calendar.add/move/delete` (ask first). Spoken: "what's on my calendar tomorrow", "add a meeting tomorrow at 3", "what's my next meeting".
+- Home Assistant over its REST API with a long-lived token from the vault: `ha.devices/state/sensors/turn_on/turn_off/brightness/colour/temperature/cover/run`. Spoken: "turn off the bedroom light",
+  "set the hall light to 40 percent". When it is not connected, RIYA says how to connect it.
+- `lan.discover`: names and kinds (TV, printer, speaker, phone, ESP board, router) from mDNS (zeroconf or avahi-browse), SSDP and the ARP table with the maker of each device. "What devices are on my network" uses it.
+- Boards: `board.detect` (USB serial boards: ESP32, ESP8266, Arduino, Pico), `board.read` (serial monitor), `board.flash` (esptool, asks first),
+  `board.write_program` (the local 4B model writes the code into `~/.riya/projects/<name>`, never overwrites), `board.build`/`board.upload` (arduino-cli or mpremote, ask first; the upload then reads the serial output to check the program runs).
+  Missing tools are named with the one line that installs them.
+- `riya reach status | mail add | calendar add | ha connect | boards | lan`: connect things yourself; the password is typed hidden and goes to the vault.
+- Docs: docs/Reach.md. `pip install riya[reach]` adds zeroconf, pyserial, esptool and mpremote.
+
 # v1.9.1 Several requests at once, and fixed shortcuts
 
 - "Close Chrome and open YouTube" now does both instead of saying bye: only a bare "close", "stop", "bye" or "that's all" ends the conversation. "Stop the music" pauses the music.

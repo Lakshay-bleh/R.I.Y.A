@@ -44,7 +44,9 @@ media = [
     "fast-simplification",
     "networkx",
 ]
-all = ["riya[voice,connect,cast,media]"]
+# Reach: nicer name discovery on the home network, serial boards, flashing ESP boards (mpremote for MicroPython, arduino-cli is a separate program).
+reach = ["zeroconf", "pyserial", "esptool", "mpremote"]
+all = ["riya[voice,connect,cast,media,reach]"]
 
 [tool.setuptools.dynamic]
 version = { attr = "riya.__version__" }
