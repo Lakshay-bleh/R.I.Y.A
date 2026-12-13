@@ -52,7 +52,7 @@ class FakeDesktop:
         if command == "winop":
             return self.windows_result(args)
 
-        if command == "shot":
+        if command == "grab":
             return {"ok": True, "path": args["path"]}
 
         return {"ok": True}
@@ -145,7 +145,7 @@ def test_describe_uses_the_vision_model_on_a_screenshot(tmp_path):
 
     class D(FakeDesktop):
         def __call__(self, command, args=None, timeout=30):
-            if command == "shot":
+            if command == "grab":
                 open(args["path"], "wb").write(b"\x89PNGdata")
 
             return super().__call__(command, args, timeout)
@@ -201,7 +201,7 @@ def test_ocr_locate_scales_to_the_screen(monkeypatch, tmp_path):
 
     class D(FakeDesktop):
         def __call__(self, command, args=None, timeout=30):
-            if command == "shot":
+            if command == "grab":
                 import shutil
 
                 shutil.copy(picture, args["path"])
@@ -427,7 +427,7 @@ def test_vision_model_is_the_last_way_to_find_a_button(monkeypatch, tmp_path):
 
     class D(FakeDesktop):
         def __call__(self, command, args=None, timeout=30):
-            if command == "shot":
+            if command == "grab":
                 from PIL import Image
 
                 Image.new("RGB", (200, 100)).save(args["path"])
@@ -479,3 +479,122 @@ def test_close_this_window_is_a_request_not_a_goodbye():
     assert not PopupSession._is_closer("close this window")
     assert not PopupSession._is_closer("Close the calculator window")
     assert PopupSession._is_closer("close") and PopupSession._is_closer("close it up, thanks")
+
+
+# -- 1.18: silent eyes -----------------------------------------------------------------------
+
+POINTER_COMMANDS = {"input", "click", "settext", "winop", "shot"}
+
+
+def test_the_picture_is_taken_silently_and_the_shutter_portal_is_the_last_resort(tmp_path):
+    class Silent(FakeDesktop):
+        def __call__(self, command, args=None, timeout=30):
+            self.calls.append((command, args))
+
+            return {"ok": True, "method": "screencast", "silent": True} if command == "grab" else {"ok": True}
+
+    desktop = Silent()
+    eyes = eyes_for(desktop)
+    eyes.shot(str(tmp_path / "a.png"))
+    assert [c for c, _ in desktop.calls] == ["grab"] and eyes.capture == {"method": "screencast", "silent": True}
+
+    class Broken(FakeDesktop):
+        def __call__(self, command, args=None, timeout=30):
+            self.calls.append((command, args))
+
+            return {"ok": False, "reason": "recorder busy"} if command == "grab" else {"ok": True, "method": "portal"}
+
+    desktop = Broken()
+    eyes = eyes_for(desktop)
+    eyes.shot(str(tmp_path / "b.png"))
+    assert [c for c, _ in desktop.calls] == ["grab", "shot"] and eyes.capture["silent"] is False
+
+
+def test_no_shutter_at_all_when_it_is_forbidden(monkeypatch, tmp_path):
+    monkeypatch.setenv("RIYA_ALLOW_SHUTTER", "0")
+
+    class Broken(FakeDesktop):
+        def __call__(self, command, args=None, timeout=30):
+            self.calls.append((command, args))
+
+            return {"ok": False, "reason": "recorder busy"}
+
+    desktop = Broken()
+
+    with pytest.raises(EyesError, match="silently"):
+        eyes_for(desktop).shot(str(tmp_path / "c.png"))
+
+    assert "shot" not in [c for c, _ in desktop.calls]
+
+
+def test_reading_never_touches_the_pointer_or_keys():
+    desktop = FakeDesktop(screens=[with_screen(windows=[
+        {"app": "gtk_view.py", "title": "RIYA", "active": True, "minimized": False}] + CALC["windows"][:2])])
+    eyes = eyes_for(desktop)
+    eyes.read()
+    eyes.read("never")
+    eyes.snapshot()
+    eyes.snapshot(everything=True)
+    eyes.windows()
+    assert not [c for c, _ in desktop.calls if c in POINTER_COMMANDS]
+
+
+def test_read_gives_every_element_and_line_its_pixel_box():
+    screen = with_screen(
+        elements=[{"path": [2], "role": "push button", "name": "7", "window": "Calculator", "enabled": True, "box": [10, 20, 30, 40]},
+                  {"path": [1], "role": "entry", "name": "Search", "value": "", "field": True, "window": "Calculator", "box": [5, 6, 7, 8]}],
+        text_items=[{"text": "Hello", "role": "heading", "box": [1, 2, 3, 4]}, {"text": "Hello", "role": "static", "box": [1, 2, 3, 4]}])
+    view = eyes_for(FakeDesktop(screens=[screen])).read("never")
+    assert view["clickable"][0]["box"] == [10, 20, 30, 40] and view["fields"][0]["box"] == [5, 6, 7, 8]
+    assert view["text_at"] == [{"text": "Hello", "box": [1, 2, 3, 4]}]
+    assert view["source"] == "accessibility"
+
+
+CHROME_UI_ONLY = {"windows": [{"app": "Google Chrome", "title": "Docs - Google Chrome", "active": True, "minimized": False}],
+                  "elements": [{"path": [i], "role": "push button", "name": f"b{i}", "window": "Docs", "box": [0, 0, 5, 5]} for i in range(8)],
+                  "text": [], "browser": True, "screen": [1920, 1080]}
+CHROME_WITH_PAGE = dict(CHROME_UI_ONLY, elements=CHROME_UI_ONLY["elements"] + [
+    {"path": [99], "role": "document web", "name": "Docs", "value": "", "field": True, "window": "Docs", "box": [0, 100, 900, 900]}],
+    text=["Quarterly report"], text_items=[{"text": "Quarterly report", "role": "heading", "box": [20, 120, 200, 30]}])
+
+
+def test_a_browser_page_that_is_not_exposed_is_asked_again_once_then_read_silently():
+    class D(FakeDesktop):
+        def __call__(self, command, args=None, timeout=30):
+            self.calls.append((command, args))
+
+            if command == "tree":
+                return CHROME_UI_ONLY
+
+            if command == "grab":
+                return {"ok": True, "method": "screencast", "silent": True}
+
+            if command == "ocr":
+                return {"lines": [{"text": "Quarterly report", "box": [20, 120, 200, 30]}]}
+
+            return {"ok": True}
+
+    desktop = D()
+    view = eyes_for(desktop).read()
+    trees = [a for c, a in desktop.calls if c == "tree"]
+    assert len(trees) == 3  # read, the nudge, the second read: never a third try
+    assert view["source"] == "ocr" or "ocr" in view["source"]
+    assert view["capture"]["silent"] is True and "shot" not in [c for c, _ in desktop.calls]
+    assert view["ocr_at"][0]["box"] == [20, 120, 200, 30] and "hint" in view
+
+
+def test_a_browser_page_in_the_tree_needs_no_picture():
+    desktop = FakeDesktop(screens=[CHROME_WITH_PAGE])
+    view = eyes_for(desktop).read()
+    assert view["source"] == "accessibility" and view["page"] is True
+    assert view["text_at"][0] == {"text": "Quarterly report", "box": [20, 120, 200, 30]}
+    assert not [c for c, _ in desktop.calls if c in ("grab", "shot", "ocr")]
+
+
+def test_chromium_browsers_are_started_with_page_accessibility_on():
+    from riya.wake.apps import chromium_command
+
+    which = lambda name: f"/usr/bin/{name}"
+    assert chromium_command("google-chrome.desktop", ["http://a"], which) == ["/usr/bin/google-chrome", "--force-renderer-accessibility", "http://a"]
+    assert chromium_command("firefox", (), which) is None
+    assert chromium_command("google-chrome", (), lambda name: None) is None

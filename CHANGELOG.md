@@ -1,3 +1,10 @@
+# v1.18.0 Silent eyes: reading the screen with no camera sound
+
+- RIYA no longer plays the camera-shutter sound to read the screen. When a picture is needed (a page that shows nothing in the accessibility tree), it takes one frame from GNOME's screen recorder instead: silent, no flash. The old screenshot call stays only as the very last resort.
+- Reading the screen never presses a key or moves the pointer: it no longer uses Alt+Tab to get out of RIYA's own window, it remembers the window you were last in.
+- `screen.read` now returns the exact pixel box of every button, field and line of text it finds in the accessibility tree.
+- Chrome and other Chromium browsers that RIYA opens (apps, "open youtube", links) start with page accessibility on, so their pages are read from the tree, with positions, and no picture at all. A browser that was already open without it is asked again once, then read from a silent picture, and RIYA says how to get exact positions.
+
 # v1.17.1 Answers use the conversation too
 
 - Questions like "what did I just ask?" or "do that again" now use the remembered conversation, not just the knowledge model.

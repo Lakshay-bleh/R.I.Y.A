@@ -145,13 +145,30 @@ def difference(before: dict, after: dict) -> dict:
     return {"changed": bool(changes) or a != b, "what": changes, "new_text": new_text[:12]}
 
 
+def text_at(items: list) -> list:
+    """Each distinct text line with its box [x, y, w, h] in screen pixels (what the accessibility tree knows exactly)."""
+
+    out, seen = [], set()
+
+    for item in items:
+        key = (item["text"], tuple(item["box"]) if item.get("box") else None)
+
+        if key in seen or not item.get("box"):
+            continue
+
+        seen.add(key)
+        out.append({"text": item["text"], "box": item["box"]})
+
+    return out[:READ_ELEMENTS * 2]
+
+
 def shape(raw: dict, ocr: list | None = None) -> dict:
     """The compact view the model reads, from the helper's raw tree."""
 
     wins = raw.get("windows", [])
     active = next((w for w in wins if w.get("active")), None)
     elements = raw.get("elements", [])
-    fields = [{"name": e["name"], "value": e.get("value", ""), "focused": bool(e.get("focused"))} for e in elements if e.get("field")]
+    fields = [{"name": e["name"], "value": e.get("value", ""), "focused": bool(e.get("focused")), "box": e.get("box")} for e in elements if e.get("field")]
     clickable = []
 
     for e in elements:
@@ -159,6 +176,9 @@ def shape(raw: dict, ocr: list | None = None) -> dict:
             continue
 
         item = {"name": e["name"], "role": e["role"]}
+
+        if e.get("box"):
+            item["box"] = e["box"]
 
         if e.get("checked") is not None:
             item["checked"] = e["checked"]
@@ -182,8 +202,12 @@ def shape(raw: dict, ocr: list | None = None) -> dict:
                          if (w["title"] or w["app"]) and w["app"] not in OWN_APPS][:12],
         "all_windows": [{"title": w["title"]} for w in wins if w["app"] not in OWN_APPS],
         "text": text[:READ_TEXT_LINES],
+        "text_at": text_at(raw.get("text_items", [])),
         "fields": fields[:20],
         "clickable": clickable[:READ_ELEMENTS],
+        "browser": bool(raw.get("browser")),
+        "page": any(e.get("role") == "document web" for e in elements),
+        "screen": raw.get("screen"),
     }
 
     if ocr:
@@ -226,6 +250,7 @@ class Eyes:
         self._helper = helper or run_helper
         self._vision = vision
         self._sleep = sleep
+        self.capture: dict = {}  # how the last picture was taken: {"method", "silent"}
 
     def helper(self, command: str, args: dict | None = None, timeout: float = 30) -> dict:
         return self._helper(command, args or {}, timeout)
@@ -257,14 +282,37 @@ class Eyes:
         return shape(self.helper("tree", args))
 
     def shot(self, path: str | None = None) -> str:
+        """A picture of the screen, silently: one frame from GNOME's screen recorder. The Screenshot portal
+        (which plays the camera-shutter sound) is only the last resort, when no silent capture works."""
+
         if not path:
             handle, path = tempfile.mkstemp(prefix="riya-eyes-", suffix=".png")
             os.close(handle)
+
+        reasons = []
+
+        try:
+            result = self.helper("grab", {"path": path}, 20)
+
+        except EyesError as error:
+            result = {"ok": False, "reason": str(error)}
+
+        if result.get("ok"):
+            self.capture = {"method": result.get("method", "screencast"), "silent": True}
+
+            return path
+
+        reasons.append(result.get("reason", "no silent capture"))
+
+        if os.environ.get("RIYA_ALLOW_SHUTTER", "1") == "0":
+            raise EyesError("I could not capture the screen silently (" + "; ".join(reasons) + ").")
 
         result = self.helper("shot", {"path": path}, 20)
 
         if not result.get("ok"):
             raise EyesError(result.get("reason", "could not take a screenshot"))
+
+        self.capture = {"method": result.get("method", "portal"), "silent": False}
 
         return path
 
@@ -301,12 +349,23 @@ class Eyes:
         return lines
 
     def read(self, ocr: str = "auto", window: str = "") -> dict:
-        """screen.read: window, visible text, fields, clickable things. OCR when the tree is nearly empty (or ocr="always")."""
+        """screen.read: window, visible text, fields, clickable things, each with its pixel box. Reads the accessibility
+        tree only (silent, no pointer, no key presses). A picture is the last resort: OCR when the tree is nearly empty
+        (or ocr="always"), and the picture is taken silently."""
 
-        self.yield_focus()
         view = self.snapshot(window)
-        thin = len(view["text"]) + len(view["clickable"]) + len(view["fields"]) < 6
+        nudged = False
+
+        if view.get("browser") and not view.get("page") and ocr != "always":
+            # Chrome/Electron only expose a page once accessibility is on: ask again, give it a moment, read once more
+            self.helper("tree", {"windows_only": True})
+            self._sleep(0.4)
+            view = self.snapshot(window)
+            nudged = True
+
+        thin = len(view["text"]) + len(view["clickable"]) + len(view["fields"]) < 6 or (view.get("browser") and not view.get("page"))
         lines = None
+        self.capture = {}
 
         if ocr == "always" or (ocr == "auto" and thin):
             try:
@@ -317,10 +376,16 @@ class Eyes:
 
         if lines:
             view["ocr_text"] = [line["text"] for line in lines][:80]
+            view["ocr_at"] = [{"text": line["text"], "box": line["box"]} for line in lines][:80]
             view["source"] = "accessibility+ocr" if not thin else ("ocr" if not view["text"] else "accessibility+ocr")
+            view["capture"] = dict(self.capture) if self.capture else {}
 
         else:
             view["source"] = "accessibility"
+
+        if view.get("browser") and not view.get("page"):
+            view["hint"] = ("This browser is not exposing its page to the accessibility tree" + (" even after asking" if nudged else "") +
+                            "; open it through me (it starts with accessibility on) for exact positions without a picture.")
 
         view["summary"] = render(view)
         view.pop("all_windows", None)

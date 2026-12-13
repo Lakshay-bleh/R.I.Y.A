@@ -536,7 +536,32 @@ def open_url(url: str, opener=None) -> bool:
     if not url.startswith(("http://", "https://")):
         raise ValueError("only web addresses are opened")
 
+    if opener is None and sys.platform.startswith("linux"):
+        command = _chromium_for(url)
+
+        if command:
+            from riya.wake.apps import spawn_detached
+
+            spawn_detached(command)
+
+            return True
+
     return bool((opener or webbrowser.open)(url))
+
+
+def _chromium_for(url: str):
+    """The default browser's command when it is Chromium-family: it is started with page accessibility on, so the pages
+    RIYA opens can be read from the accessibility tree (exact positions) without a picture."""
+
+    try:
+        from riya.wake.apps import chromium_command
+
+        done = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True, timeout=3)
+
+        return chromium_command(done.stdout.strip(), [url]) if done.returncode == 0 else None
+
+    except Exception:
+        return None
 
 
 def _url(url: str, said: str):

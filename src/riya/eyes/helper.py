@@ -182,6 +182,7 @@ class Walker:
         self.A, self.limit, self.count = A, limit, 0
         self.elements: list[dict] = []
         self.lines: list[str] = []
+        self.items: list[dict] = []  # the same text lines, each with its box on the screen
 
     def walk(self, node, path, depth=0, parent_name="") -> None:
         if depth > 40 or self.count > self.limit * 6:
@@ -216,6 +217,7 @@ class Walker:
 
             if line and line != parent_name and len(self.lines) < 400:
                 self.lines.append(line[:TEXT_LIMIT])
+                self.items.append({"text": line[:TEXT_LIMIT], "role": role, "box": extents(node, self.A)})
 
         for index, child in children(node):
             self.walk(child, path + [index], depth + 1, name if role in CLICK_ROLES else "")
@@ -271,6 +273,38 @@ def node_at(A, path):
     return node
 
 
+LAST_ACTIVE = os.path.expanduser("~/.riya/tmp/last_active_window.json")
+
+
+def remember_active(wins) -> str:
+    """The window the person was last in, other than RIYA's own popup. When the popup (or nothing) has the
+    focus, this is what 'the screen' means: reading must never press Alt+Tab to find it."""
+
+    active = next((w for w in wins if w["active"]), None)
+
+    try:
+        if active:
+            os.makedirs(os.path.dirname(LAST_ACTIVE), exist_ok=True)
+
+            with open(LAST_ACTIVE, "w") as file:
+                json.dump({"title": active["title"], "app": active["app"]}, file)
+
+            return active["title"]
+
+        with open(LAST_ACTIVE) as file:
+            return json.load(file).get("title", "")
+
+    except Exception:
+        return ""
+
+
+BROWSERS = ("chrome", "chromium", "firefox", "brave", "edge", "opera", "vivaldi")
+
+
+def is_browser(win) -> bool:
+    return any(b in (win["app"] or "").lower() for b in BROWSERS)
+
+
 def cmd_tree(args: dict) -> dict:
     A = atspi()
     enable_accessibility()
@@ -281,6 +315,8 @@ def cmd_tree(args: dict) -> dict:
     if args.get("windows_only"):
         return {"windows": [{k: v for k, v in w.items() if k != "node"} for w in wins], "elements": [], "text": [], "screen": screen_size()}
 
+    last = remember_active(wins)
+
     for win in wins:
         if which:
             if score(which, win["title"]) >= 0.6 or score(which, win["app"]) >= 0.6:
@@ -290,9 +326,10 @@ def cmd_tree(args: dict) -> dict:
             chosen.append(win)
 
     if not chosen and not which:
-        chosen = [w for w in wins if w["showing"] and not w["minimized"]][:1]
+        shown = [w for w in wins if w["showing"] and not w["minimized"]]
+        chosen = ([w for w in shown if last and w["title"] == last] or shown)[:1]
 
-    result = {"windows": [], "elements": [], "text": []}
+    result = {"windows": [], "elements": [], "text": [], "text_items": []}
 
     for win in wins:
         result["windows"].append({k: v for k, v in win.items() if k != "node"})
@@ -302,7 +339,9 @@ def cmd_tree(args: dict) -> dict:
         walker.walk(win["node"], list(win["path"]), 1)
         result["elements"] += [dict(e, window=win["title"]) for e in walker.elements]
         result["text"] += walker.lines
+        result["text_items"] += [dict(i, window=win["title"]) for i in walker.items]
 
+    result["browser"] = bool(chosen) and is_browser(chosen[0])
     result["screen"] = screen_size()
 
     return result
@@ -570,6 +609,70 @@ def screen_size():
     return [1920, 1080]
 
 
+def cmd_grab(args: dict) -> dict:
+    """One silent frame of the screen: GNOME Shell's screencast recorder for a moment, first frame out with ffmpeg.
+    No camera-shutter sound, no flash (unlike the Screenshot portal). The recorder is tied to the caller's D-Bus
+    connection, so this process keeps it open until the recording is stopped, which also avoids the
+    'Screencast ended unexpectedly' notice."""
+
+    import shutil
+    import subprocess
+    import tempfile
+    from gi.repository import Gio, GLib
+
+    ffmpeg = shutil.which("ffmpeg")
+
+    if not ffmpeg:
+        return {"ok": False, "reason": "ffmpeg is not installed"}
+
+    folder = os.path.expanduser("~/.riya/tmp")
+    os.makedirs(folder, exist_ok=True)
+    handle, video = tempfile.mkstemp(prefix="riya-grab-", suffix=".webm", dir=folder)
+    os.close(handle)
+    os.remove(video)
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+
+    def call(method, params=None):
+        return bus.call_sync("org.gnome.Shell.Screencast", "/org/gnome/Shell/Screencast", "org.gnome.Shell.Screencast", method, params,
+                             None, Gio.DBusCallFlags.NONE, 5000, None).unpack()
+
+    try:
+        started = call("Screencast", GLib.Variant("(sa{sv})", (video, {"framerate": GLib.Variant("i", 10), "draw-cursor": GLib.Variant("b", False)})))
+
+        if not started or not started[0]:
+            return {"ok": False, "reason": "the screen recorder is busy or not allowed"}
+
+        time.sleep(float(args.get("seconds", 0.5)))
+
+        try:
+            call("StopScreencast")
+
+        except Exception:
+            pass
+
+        time.sleep(0.1)
+
+        if not os.path.exists(video) or not os.path.getsize(video):
+            return {"ok": False, "reason": "the screen recorder wrote nothing"}
+
+        done = subprocess.run([ffmpeg, "-loglevel", "error", "-y", "-i", video, "-frames:v", "1", args["path"]], capture_output=True, timeout=20)
+
+        if done.returncode != 0 or not os.path.exists(args["path"]):
+            return {"ok": False, "reason": "could not take a frame out of the recording"}
+
+        return {"ok": True, "path": args["path"], "method": "screencast", "silent": True}
+
+    except Exception as error:
+        return {"ok": False, "reason": f"{type(error).__name__}: {error}"[:160]}
+
+    finally:
+        try:
+            os.remove(video)
+
+        except OSError:
+            pass
+
+
 def cmd_shot(args: dict) -> dict:
     from gi.repository import Gio, GLib
 
@@ -606,7 +709,7 @@ def cmd_shot(args: dict) -> dict:
 
     shutil.move(source, path)
 
-    return {"ok": True, "path": path}
+    return {"ok": True, "path": path, "method": "portal", "silent": False}
 
 
 # ------------------------------------------------------------------------------- OCR
@@ -783,7 +886,7 @@ def cmd_input(args: dict) -> dict:
     return {"ok": True, "did": done}
 
 
-COMMANDS = {"tree": cmd_tree, "click": cmd_click, "settext": cmd_settext, "winop": cmd_winop, "shot": cmd_shot, "ocr": cmd_ocr, "input": cmd_input}
+COMMANDS = {"tree": cmd_tree, "click": cmd_click, "settext": cmd_settext, "winop": cmd_winop, "grab": cmd_grab, "shot": cmd_shot, "ocr": cmd_ocr, "input": cmd_input}
 
 
 def main(argv: list[str]) -> int:

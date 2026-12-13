@@ -160,6 +160,24 @@ def spawn_detached(argv, system=None, popen=subprocess.Popen, which=None):
     popen(argv, start_new_session=True, **quiet)
 
 
+A11Y_FLAG = "--force-renderer-accessibility"
+CHROMIUM_BINARIES = {"google-chrome": "google-chrome", "google-chrome-stable": "google-chrome", "chromium": "chromium", "chromium-browser": "chromium-browser",
+                     "brave-browser": "brave-browser", "microsoft-edge": "microsoft-edge", "vivaldi-stable": "vivaldi", "opera": "opera"}
+
+
+def chromium_command(app_id: str, urls=(), which=None):
+    """The command for a Chromium-family browser with page accessibility switched on (so RIYA can read its pages from
+    the accessibility tree, with exact positions, instead of a picture). None for any other app."""
+
+    import shutil
+
+    which = which or shutil.which
+    name = CHROMIUM_BINARIES.get(str(app_id).removesuffix(".desktop"))
+    binary = name and which(name)
+
+    return [binary, A11Y_FLAG, *urls] if binary else None
+
+
 def launch(app: App, system: str | None = None, popen=subprocess.Popen, which=None) -> None:
     system = system or sys.platform
     quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL}
@@ -168,8 +186,11 @@ def launch(app: App, system: str | None = None, popen=subprocess.Popen, which=No
         import shutil
 
         which = which or shutil.which
+        browser = chromium_command(app.app_id, which=which)
 
-        if which("gtk-launch"):
+        if browser:
+            spawn_detached(browser, system, popen, which)
+        elif which("gtk-launch"):
             spawn_detached(["gtk-launch", app.app_id], system, popen, which)
         else:
             spawn_detached(["gio", "launch", app.path], system, popen, which)
