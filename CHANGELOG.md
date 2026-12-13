@@ -1,3 +1,7 @@
+# v1.15.1 "Open WhatsApp" opens the app, not the website
+
+- Saying "open WhatsApp" (or Spotify, Slack, etc.) now opens the installed app instead of the web version in the browser. Pure-web names like Google, YouTube, Gmail and Maps still open in the browser.
+
 # v1.15.0 Work on your own (hands-free mode, with a safety check)
 
 Added
