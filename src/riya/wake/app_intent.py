@@ -72,6 +72,14 @@ def say_result(tool: str, result: dict) -> str:
 
             return f"{len(items)} found: " + "; ".join(str(n)[:60] for n in names[:6]) if items else f"Nothing in {app}'s {key}."
 
+    if tool == "git.status":
+        branch = lines[0].lstrip("# ").split("...")[0] if lines[0].startswith("##") else "?"
+        changes = [l for l in lines if not l.startswith("##")]
+        untracked = sum(1 for l in changes if l.startswith("??"))
+
+        return f"On {branch}: " + (f"{len(changes) - untracked} changed and {untracked} new files." if changes else "nothing has changed.") + (f" In {result['folder']}." if result.get("folder") else "")
+
+    lines = [re.sub(r"\s{2,}", "  ", l) for l in lines]
     shown = "; ".join(lines[:7])
 
     return (shown[:420] + "...") if len(shown) > 420 else shown + (f" (and {len(lines) - 7} more lines)" if len(lines) > 7 else "")

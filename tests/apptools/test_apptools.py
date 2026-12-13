@@ -200,7 +200,9 @@ def test_changes_and_unclear_requests_go_to_the_planner_not_the_fast_path(fake, 
 
 
 def test_answers_are_short_and_say_when_it_failed():
-    assert say_result("git.status", {"ok": True, "output": "## main\n M a.py\n M b.py"}) == "## main; M a.py; M b.py"
+    assert say_result("git.status", {"ok": True, "output": "## main...origin/main\n M a.py\n M b.py\n?? c.py", "folder": "/x/app"}) == "On main: 2 changed and 1 new files. In /x/app."
+    assert say_result("git.status", {"ok": True, "output": "## main"}) == "On main: nothing has changed."
+    assert say_result("docker.ps", {"ok": True, "output": "NAMES      IMAGE\nweb        nginx"}) == "NAMES  IMAGE; web  nginx"
     assert say_result("docker.ps", {"ok": False, "output": "Cannot connect to the Docker daemon"}).startswith("docker said: Cannot connect")
     assert say_result("chrome.bookmarks", {"ok": True, "output": "", "bookmarks": [{"title": "A", "url": "u"}]}) in ("1 found: A", "chrome answered with nothing, which usually means nothing to show.")
     assert "found" not in say_result("git.log", {"ok": True, "output": "a\nb"})
