@@ -139,6 +139,7 @@ help_data = {
     "wake": {"description": "The always-on 'Riya' wake word: status, pause the microphone, sensitivity, test a recording.", "usage": "wake [status|pause|resume|sensitivity <0-1>|test <file.wav>]", "example": "wake pause"},
     "popup": {"description": "Open the RIYA popup (type a request), or set up its keyboard shortcut.", "usage": "popup [--voice] [--install-hotkey [--hotkey <Super>r]] [--remove-hotkey]", "example": "popup --install-hotkey"},
     "phone": {"description": "Use RIYA from your phone: shows a QR code to pair, serves the phone app on your Wi-Fi.", "usage": "phone [on|off|status|code|list|revoke <id>] [--anywhere] [--http]", "example": "phone"},
+    "reach": {"description": "Connect your email, calendar and Home Assistant (passwords are typed here, hidden, and kept in the vault); see boards and devices on the network.", "usage": "reach status | mail add <address> | calendar add <url> | ha connect <url> | boards | lan", "example": "reach status"},
     "ui": {"description": "Open the local web UI (connections, approvals, changes, automations, devices, chat).", "usage": "ui [--no-open]", "example": "ui"},
 
     "audit": {

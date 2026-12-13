@@ -103,6 +103,7 @@ commands = {
     "mcp": shell_command("mcp"),
     "ui": shell_command("ui"),
     "phone": shell_command("phone"),
+    "reach": shell_command("reach"),
     "wake": shell_command("wake"),
     "popup": shell_command("popup"),
 }

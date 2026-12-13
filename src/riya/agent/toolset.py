@@ -7,6 +7,7 @@ from riya.connect.manager import ConnectionManager
 from riya.devices.phone import create_phone_tools
 from riya.tools.api import ToolAPI
 from riya.tools.builtin.connectivity import create_connectivity_tools
+from riya.tools.builtin.reach import create_reach_tools
 from riya.tools.builtin.media import create_media_tools
 from riya.tools.builtin.hardware import create_device_tools, create_sound_tools
 from riya.tools.builtin.screen import create_screen_tools
@@ -84,7 +85,7 @@ def build_tool_service(memory=None, connections: ConnectionManager | None = None
             registry.register(tool)
 
     for factory in (create_system_info_tools, create_network_tools, create_web_tools, create_filesystem_tools, create_oscontrol_tools, create_screen_tools,
-                    create_sound_tools, create_device_tools, create_connectivity_tools, create_media_tools):
+                    create_sound_tools, create_device_tools, create_connectivity_tools, create_media_tools, create_reach_tools):
         for tool in factory():
             registry.register(tool)
 
