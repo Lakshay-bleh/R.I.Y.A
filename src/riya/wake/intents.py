@@ -102,6 +102,18 @@ def _battery(run) -> str:
     return f"Battery is at {round(info['percent'])} percent, {'charging' if info['plugged_in'] else 'not charging'}."
 
 
+def _sys_say(tool: str, args: dict | None = None):
+    return lambda run: run(tool, args or {}).get("summary") or "Done."
+
+
+def _top(kind: str):
+    return lambda run: run("system.processes", {"sort": kind, "limit": 5})["summary"]
+
+
+def _update_laptop(run) -> str:
+    return run("system.pkg_upgrade_all", {"manager": "all"})["message"]
+
+
 def _time(_run) -> str:
     return "It is " + datetime.datetime.now().strftime("%I:%M %p").lstrip("0") + "."
 
@@ -1057,6 +1069,28 @@ def match(text: str, system: str | None = None) -> Intent | None:
 
     if re.fullmatch(r"(?:what(?:'s| is) |how much is )?(?:the )?(?:battery|charge)(?: level| left)? (?:of |in |on )?(?:my )?(?:earbuds|buds|headphones|headset|bluetooth(?: devices?)?)|(?:earbuds|buds|headphones|headset|bluetooth) battery(?: level)?", t):
         return intent("bluetooth battery", _bluetooth_battery)
+
+    # system health: temperatures, what is busy, failures, disk space, updates
+    if re.fullmatch(r"how (?:hot|warm) is (?:my |the )?(?:laptop|computer|pc|cpu|gpu|machine)(?: right now| now)?|(?:what(?:'s| is) )?(?:my |the )?(?:laptop |computer |cpu |gpu )?temperatures?(?: now| right now)?|is (?:my |the )?(?:laptop|computer|pc) (?:hot|overheating)", t):
+        return intent("temperature", _sys_say("system.temperatures"))
+
+    m = re.fullmatch(r"what(?:'s| is) (?:using|eating|hogging|taking) (?:up )?(?:all )?(?:my |the )?(cpu|processor|ram|memory|gpu)(?: right now)?|(?:show |list )?(?:the )?top processes", t)
+
+    if m:
+        what = (m.group(1) or "cpu")
+        return intent("top processes", _top({"ram": "ram", "memory": "ram", "gpu": "gpu"}.get(what, "cpu")))
+
+    if re.fullmatch(r"is (?:anything|something) (?:failing|failed|broken|wrong)(?: on (?:my |the )?(?:laptop|computer|pc))?|(?:what(?:'s| is) failing|any (?:failed|failing) (?:services|units))", t):
+        return intent("failed services", _sys_say("system.failed_units"))
+
+    if re.fullmatch(r"(?:any|are there any|show (?:me )?(?:the )?) ?kernel (?:errors|problems|warnings)(?: today)?|(?:check |show )(?:the )?kernel (?:log|errors)", t):
+        return intent("kernel errors", lambda run: run("system.dmesg", {"level": "err,crit,alert,emerg", "lines": 10})["summary"])
+
+    if re.fullmatch(r"how much (?:disk|storage|space|disk space|drive space) (?:is |do i have )?(?:left|free|remaining|available)(?: on (?:my )?(?:laptop|computer|disk|drive|pc))?|(?:disk|storage) (?:space|left|usage)", t):
+        return intent("disk space", _sys_say("system.disk_usage"))
+
+    if re.fullmatch(r"(?:update|upgrade) (?:my |the )?(?:laptop|computer|pc|system|machine|software|packages)(?: please)?", t):
+        return intent("update laptop", _update_laptop, True)
 
     # information
     if re.search(r"\bbattery\b", t) and re.match(r"(?:what|how|check|show|tell|battery|is|do)", t) and not re.search(r"earbuds?|buds|headphones?|headset|bluetooth|airpods|phone|watch", t):
