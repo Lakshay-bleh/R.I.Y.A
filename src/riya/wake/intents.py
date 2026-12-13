@@ -623,7 +623,7 @@ APPS = {
               "settings": ["cmd", "/c", "start", "ms-settings:"], "paint": ["mspaint"]},
 }
 WEB_ONLY = {"google", "maps", "gmail", "youtube", "browser", "the browser"}  # web destinations, not an app, even if one fuzzy-matches
-SITES = {"youtube": "https://www.youtube.com", "gmail": "https://mail.google.com", "google": "https://www.google.com",
+SITES = {"youtube": "https://www.youtube.com", "youtube music": "https://music.youtube.com", "yt music": "https://music.youtube.com", "gmail": "https://mail.google.com", "google": "https://www.google.com",
          "github": "https://github.com", "maps": "https://maps.google.com", "wikipedia": "https://www.wikipedia.org",
          "browser": "https://www.google.com", "the browser": "https://www.google.com", "netflix": "https://www.netflix.com",
          "spotify": "https://open.spotify.com", "whatsapp": "https://web.whatsapp.com", "chatgpt": "https://chatgpt.com"}
@@ -729,7 +729,8 @@ def _site(n: int) -> str:
 
 
 def _first_site(m) -> str:
-    return next((v for k, v in m.groupdict().items() if k.startswith("site") and v), "").strip()
+    site = next((v for k, v in m.groupdict().items() if k.startswith("site") and v), "").strip()
+    return re.sub(r"\s+(?:for me|for us|please|now|thanks|thank you|right now)$", "", site).strip()
 
 LOGIN_WORD = r"(?:log ?in|logins?|password|credentials|account)"
 

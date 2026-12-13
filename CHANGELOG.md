@@ -1,3 +1,7 @@
+# v1.21.2 Fixes from real use
+
+- "Sign in to Netflix for me" now signs into Netflix (it used to look up "netflix for me"). "Open YouTube Music" opens music.youtube.com instantly instead of going to the slow planner.
+
 # v1.21.1 Messaging waits for WhatsApp
 
 - When sending a message, RIYA now waits for the search results to be listed before pressing Enter, and for the chat to open before reading its name, instead of pressing Enter too early on a slow moment.
