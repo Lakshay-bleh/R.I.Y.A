@@ -670,7 +670,7 @@ def _reach(tool: str, args: dict | None = None, key: str = "message"):
             return run(tool, args or {}).get(key) or "Done."
 
         except Exception as error:
-            return re.sub(r"^(?:Failed: )?(?:[\w.]+ failed: )?", "", str(error)).strip() or "I could not do that."
+            return re.sub(r"^(?:Failed: )?(?:[\w.]+ failed: )?(?:\w+Error: )?", "", str(error)).strip() or "I could not do that."
 
     return go
 

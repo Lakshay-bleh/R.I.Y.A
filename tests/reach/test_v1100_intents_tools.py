@@ -51,3 +51,10 @@ def test_the_agent_has_them():
     names = {t.name for t in build_tool_service().api.registry.list_tools()} if hasattr(build_tool_service().api.registry, "list_tools") else set()
 
     assert not names or {"mail.send", "ha.turn_off", "calendar.add", "lan.discover", "board.detect"} <= names
+
+
+@pytest.mark.parametrize("said", ["add a meeting tomorrow at 3", "reply to the latest email", "cancel my meeting on friday", "draft an email to asha"])
+def test_changes_are_agent_tasks_not_web_questions(said):
+    from riya.wake.chat import looks_like_task
+
+    assert looks_like_task(said), said
