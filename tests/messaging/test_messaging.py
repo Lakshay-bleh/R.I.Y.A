@@ -63,7 +63,8 @@ def messenger(screens, eyes=None, **kw):
 
         return (queue.pop(0) if len(queue) > 1 else queue[0]), SIZE
 
-    m = Messenger(eyes=eyes or FakeEyes(), sleep=lambda s: None, look=look, **kw)
+    m = Messenger(eyes=eyes or FakeEyes(), sleep=lambda s: None, look=look, trace=lambda **k: m.traced.append(k), **kw)
+    m.traced = []
     m.seen = seen
 
     return m
@@ -98,8 +99,10 @@ def test_compose_box_ignores_sent_messages_above_it():
 
 def test_prepare_types_but_never_sends_and_names_the_real_chat():
     eyes = FakeEyes()
-    result = messenger(HAPPY, eyes).prepare("whatsapp", "shikhar", "hello there")
+    m = messenger(HAPPY, eyes)
+    result = m.prepare("whatsapp", "shikhar", "hello there")
 
+    assert [t["step"] for t in m.traced] == ["window", "ready", "search", "chat", "typed"]  # the flow is written to voice.log, step by step
     assert result["chat"] == "Shikhar Gautam Usict Cse 2027" and result["ready"] and result["exact"]
     assert eyes.typed == ["shikhar", "hello there"]
     assert eyes.keys.count("Return") == 1  # only the Enter that opens the first search result; the message is not sent
