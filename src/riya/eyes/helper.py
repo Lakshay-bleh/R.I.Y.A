@@ -48,6 +48,11 @@ def out(data) -> None:
     sys.stdout.flush()
 
 
+def out_line(data) -> None:
+    sys.stdout.write(json.dumps(data, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
 # ------------------------------------------------------------------------------- names
 
 
@@ -781,7 +786,7 @@ def cmd_shot(args: dict) -> dict:
 # ------------------------------------------------------------------------------- OCR
 
 
-def cmd_ocr(args: dict) -> dict:
+def _ocr_reader(args: dict):
     import easyocr
 
     gpu = False
@@ -797,8 +802,12 @@ def cmd_ocr(args: dict) -> dict:
         pass
 
     folder = os.path.expanduser("~/.EasyOCR/model")
-    reader = easyocr.Reader(["en"], gpu=gpu, model_storage_directory=folder, user_network_directory=os.path.expanduser("~/.EasyOCR/user_network"),
-                            download_enabled=False, verbose=False)
+
+    return easyocr.Reader(["en"], gpu=gpu, model_storage_directory=folder, user_network_directory=os.path.expanduser("~/.EasyOCR/user_network"),
+                          download_enabled=False, verbose=False), gpu
+
+
+def _ocr_read(reader, gpu: bool, args: dict) -> dict:
     started = time.time()
     found = reader.readtext(args["path"], paragraph=False, canvas_size=int(args.get("canvas", 1280)), mag_ratio=1.0)
     lines = []
@@ -810,12 +819,55 @@ def cmd_ocr(args: dict) -> dict:
     return {"lines": lines, "gpu": gpu, "seconds": round(time.time() - started, 1)}
 
 
+def cmd_ocr(args: dict) -> dict:
+    reader, gpu = _ocr_reader(args)
+
+    return _ocr_read(reader, gpu, args)
+
+
+OCR_IDLE_SECONDS = 90
+
+
+def serve_ocr() -> int:
+    """A long-lived OCR worker: the model loads once (10+ seconds), then each picture takes about a second.
+    One JSON request per line on stdin, one JSON answer per line on stdout; it exits after a quiet spell to give the memory back."""
+
+    import select
+
+    reader = gpu = None
+    out_line({"ready": True})
+
+    while True:
+        ready, _w, _x = select.select([sys.stdin], [], [], OCR_IDLE_SECONDS)
+
+        if not ready:
+            return 0
+
+        line = sys.stdin.readline()
+
+        if not line:
+            return 0
+
+        try:
+            args = json.loads(line)
+
+            if reader is None:
+                reader, gpu = _ocr_reader(args)
+
+            out_line(_ocr_read(reader, gpu, args))
+
+        except Exception as error:
+            out_line({"ok": False, "error": f"{type(error).__name__}: {error}"})
+
+
 # ------------------------------------------------------------------------------- input
 
 KEYSYMS = {"ctrl": 0xFFE3, "control": 0xFFE3, "shift": 0xFFE1, "alt": 0xFFE9, "super": 0xFFEB, "win": 0xFFEB, "meta": 0xFFEB, "cmd": 0xFFEB,
            "enter": 0xFF0D, "return": 0xFF0D, "tab": 0xFF09, "esc": 0xFF1B, "escape": 0xFF1B, "backspace": 0xFF08, "delete": 0xFFFF, "del": 0xFFFF,
            "up": 0xFF52, "down": 0xFF54, "left": 0xFF51, "right": 0xFF53, "home": 0xFF50, "end": 0xFF57, "pageup": 0xFF55, "pagedown": 0xFF56,
-           "space": 0x20, "insert": 0xFF63, "menu": 0xFF67, "capslock": 0xFFE5}
+           "space": 0x20, "insert": 0xFF63, "menu": 0xFF67, "capslock": 0xFFE5,
+           "grave": 0x60, "slash": 0x2F, "backslash": 0x5C, "minus": 0x2D, "equal": 0x3D, "plus": 0x2B, "comma": 0x2C, "period": 0x2E, "semicolon": 0x3B,
+           "apostrophe": 0x27, "bracketleft": 0x5B, "bracketright": 0x5D}
 for n in range(1, 13):
     KEYSYMS[f"f{n}"] = 0xFFBD + n
 BUTTONS = {"left": 272, "right": 273, "middle": 274}
@@ -957,6 +1009,10 @@ COMMANDS = {"tree": cmd_tree, "click": cmd_click, "settext": cmd_settext, "winop
 
 def main(argv: list[str]) -> int:
     command = argv[1]
+
+    if command == "ocr-serve":
+        return serve_ocr()
+
     args = json.loads(argv[2]) if len(argv) > 2 else {}
 
     try:
