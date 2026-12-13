@@ -1,3 +1,10 @@
+# v1.22.0 Deep tools for the programs you use
+
+- RIYA now has hand-made tools for git, Docker, the GitHub CLI, VS Code, the browser (bookmarks, history, downloads, open a window), package managers (apt, snap, flatpak, pip, npm), Ollama, LibreOffice, npm/Node and the mpv/VLC players: about 85 tools, offered only for programs that are installed.
+- "What can you do in git" (or any of them) lists what it can do. "Git status", "in docker show running containers", "in gh list pull requests" answer straight away.
+- Changes and anything that leaves your computer (push, merge, delete, install, run a container) always ask first, and changes to a repository need the folder named.
+- Any other program: `app.help` reads its command list, `app.cli_read` runs only looking commands, `app.cli_run` runs anything after you approve, `app.gui` opens a window app and reads its screen.
+
 # v1.21.2 Fixes from real use
 
 - "Sign in to Netflix for me" now signs into Netflix (it used to look up "netflix for me"). "Open YouTube Music" opens music.youtube.com instantly instead of going to the slow planner.
