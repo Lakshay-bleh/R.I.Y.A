@@ -2,6 +2,8 @@
 
 import pytest
 
+import riya.media.images as images_module
+
 from riya.media.base import MediaError
 from riya.media.docs import Docs
 from riya.media.images import Images, parse_edit
@@ -145,3 +147,25 @@ def test_describe_and_ocr_use_the_models_given(photo):
 
     assert images.describe(str(photo))["description"].startswith("A blue")
     assert images.ocr(str(photo))["text"] == "HELLO\nWORLD"
+
+
+def test_background_removal_uses_the_light_model_once(monkeypatch):
+    made = []
+    monkeypatch.setattr(images_module, "_SESSIONS", {})
+    monkeypatch.delenv("RIYA_BACKGROUND_MODEL", raising=False)
+    first = images_module.background_session(lambda name: made.append(name) or name)
+
+    assert first == "u2net" and images_module.background_session(lambda name: made.append(name)) == "u2net"
+    assert made == ["u2net"]
+
+
+def test_remove_the_background_is_a_fast_intent():
+    from riya.wake.intents import match
+
+    for said in ("remove the background", "remove the background of this picture", "erase the background from the latest photo"):
+        intent = match(said, system="linux")
+        assert intent is not None and intent.name == "remove background"
+
+    seen = []
+    assert match("remove the background").run(lambda tool, args: seen.append((tool, args)) or {"message": "Background removed."}) == "Background removed."
+    assert seen == [("image.remove_background", {"path": "this"})]

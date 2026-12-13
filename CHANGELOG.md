@@ -1,3 +1,7 @@
+# v1.8.1 Background removal uses the light model
+
+- "Remove the background" now uses the small 170 MB model instead of the 1 GB default, so it fits on a busy laptop and loads once per run. Set RIYA_BACKGROUND_MODEL to choose a sharper one.
+
 # v1.8.0 Files and media: files, documents, pictures, video, audio, 3D
 
 Added

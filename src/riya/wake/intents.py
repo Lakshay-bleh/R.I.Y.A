@@ -457,6 +457,9 @@ def _media_match(t: str):
     if m:
         return "image text", "image.ocr", {"path": "this"}, "summary"
 
+    if re.fullmatch(r"(?:remove|erase|delete|cut out|take out|get rid of) (?:the )?background(?: (?:of|from|in) (?:this|that|the|my latest|the latest|the last) (?:picture|image|photo|pic|screenshot))?", t):
+        return "remove background", "image.remove_background", {"path": "this"}, "message"
+
     if re.fullmatch(r"(?:add|make|generate|create|write|put) (?:the )?(?:subtitles?|captions?) (?:to|for|on|in) (?:this|that|the|my latest|the latest) (?:video|clip|movie|recording|song|audio)", t):
         return "subtitles", "media.subtitles", {"path": "this"}, "message"
 
@@ -923,7 +926,7 @@ def match(text: str, system: str | None = None) -> Intent | None:
 
     if found:
         name, tool, args, key = found
-        changes = tool in {"media.convert", "media.compress", "media.extract_audio", "media.mute", "media.gif", "media.subtitles", "mesh.convert", "files.unzip", "files.zip"}
+        changes = tool in {"image.remove_background", "media.convert", "media.compress", "media.extract_audio", "media.mute", "media.gif", "media.subtitles", "mesh.convert", "files.unzip", "files.zip"}
 
         if tool == "__find__":
             return intent(name, _find_files(args["kind"], args["words"]))

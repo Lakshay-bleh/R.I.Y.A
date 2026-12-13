@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import re
 from pathlib import Path
 
@@ -23,6 +24,21 @@ def _pil():
 
 def _color(value):
     return value or "white"
+
+
+_SESSIONS: dict = {}
+
+
+def background_session(new_session):
+    """The small general model (about 170 MB): rembg's own default is 1 GB and too heavy for a busy laptop.
+    RIYA_BACKGROUND_MODEL picks another (isnet-general-use, birefnet-general, bria-rmbg)."""
+
+    name = os.environ.get("RIYA_BACKGROUND_MODEL", "u2net")
+
+    if name not in _SESSIONS:
+        _SESSIONS[name] = new_session(name)
+
+    return _SESSIONS[name]
 
 
 class Images:
@@ -358,13 +374,13 @@ class Images:
         src, im = self._open(path)
 
         try:
-            from rembg import remove
+            from rembg import new_session, remove
 
         except ImportError:
             raise MediaError("Background removal needs the rembg package and a 170 MB model, which are not installed. Install with: pip install rembg onnxruntime; it downloads the model once.")
 
         out = out_path(src, "nobg", ".png", dest or None)
-        remove(im).save(out, "PNG")
+        remove(im, session=background_session(new_session)).save(out, "PNG")
         note(out)
 
         return self._done(src, out, "Background removed.")
