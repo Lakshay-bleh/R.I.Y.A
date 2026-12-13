@@ -156,7 +156,7 @@ def cmd_do(args: list[str]) -> int:
     print(f"Brain: {choice}")
 
     try:
-        result = run_agent(goal, cli_confirm, autonomous, max_steps=steps, choice=choice, cloud=cloud)
+        result = run_agent(goal, cli_confirm, autonomous, max_steps=steps, choice=choice, cloud=cloud, teach=not cloud)
 
     except KeyboardInterrupt:
         print("\nStopped.")
@@ -558,7 +558,7 @@ def cmd_daemon(args: list[str]) -> int:
 
     def runner(goal, confirm, autonomous, on_event, fast=False, gate=None, inbox=None):
         # voice requests: the small model, and no second "did it work?" model call (the user hears the result)
-        return run_agent(goal, confirm, autonomous, on_event=on_event, connections=manager, small=fast, self_check=False if fast else None, gate=gate, inbox=inbox)
+        return run_agent(goal, confirm, autonomous, on_event=on_event, connections=manager, small=fast, self_check=False if fast else None, gate=gate, inbox=inbox, teach=True)
 
     serve(runner, lan=lan, manager=manager)
 
