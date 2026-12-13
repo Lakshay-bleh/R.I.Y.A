@@ -41,3 +41,19 @@ RIYA has hand-made tools for the programs people use all day, using their comman
 For any other program: `app.help` reads its `--help` command list, `app.cli_read` runs only looking commands (`--version`, `list`, `status`, `show`...) and refuses anything that could change something, `app.cli_run` runs anything (no shell) after you approve, and `app.gui` opens a window app and reads its screen so the screen tools can go on from there. Existing groups are reused, not duplicated: `ssh.*`, `media.*` (ffmpeg), `doc.*`, `os.media_control`, `app.launch`.
 
 Reads run by voice at once. Changes and anything outward (push, merge, delete, install) always go to the planner and always ask first. Changes to a repository need the folder named: RIYA never commits to "whichever repository you used last".
+
+## New software gets tools automatically (v1.24)
+
+RIYA keeps a list of what is installed and every few minutes (after a cheap check of the install folders, so a quiet computer costs nothing) looks for what is new. When you install something, it builds a tool pack for it and tells you: "I learned 8 tools for ripgrep. The 3 that change things will ask you first." (a notification, and a line in the voice log).
+
+What counts as new software: packages you installed by hand (not libraries they pulled in), snaps, flatpak apps, programs that appeared in your own bin folders (`pip --user`, `npm -g`, cargo, go, `~/.local/bin`, `/usr/local/bin`), and new entries in the app menu (AppImages, browser app shortcuts).
+
+What the pack is:
+
+- A program that already has a hand-made pack (git, docker, gh, ...) gets that pack, at once.
+- Any other command-line program gets one generated from its own `--help`: a tool for each command it lists, plus `help`, `version`, `read` (only looking commands) and `run` (anything: asks first). Only plainly read-only commands (list, status, show, info, is-active...) run without asking; every other command is marked dangerous and always asks, the same as the hand-made packs.
+- A window-only app gets `open` (opens it and reads the screen) and `read`; the screen tools go on from there.
+- Learning only ever runs `--help` and `--version` on the new program, with no shell and a time limit. Packs live in `~/.riya/apps/learned.json`; when the program is uninstalled, its pack is forgotten. A learned name never replaces a built-in tool.
+- The very first look only records what is installed (it never builds hundreds of packs at once).
+
+Say: "learn my new apps" (or "learn new software"), "learn <program>", "learn everything" (everything you installed by hand, capped). Or in a terminal: `riya tools learn` (what is new), `riya tools learn <name>`, `riya tools learn --all`, `riya tools learned`, `riya tools forget <name>`. The tools are `app.learn` and `app.forget`.

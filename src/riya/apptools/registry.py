@@ -138,6 +138,11 @@ def split_command(args: str | list) -> list[str]:
 
 
 def program_path(app: str) -> str:
+    import os
+
+    if os.path.isabs(app or "") and os.path.isfile(app) and os.access(app, os.X_OK):
+        return app  # a learned pack points at the program's full path
+
     if not re.fullmatch(r"[A-Za-z0-9._+-]+", app or ""):
         raise AppError(f"{app!r} is not a program name")
 
@@ -206,3 +211,18 @@ def gui(app: str, wait: float = 15.0, sleep=None, eyes=None) -> dict:
     view = eyes.read(window=title)
 
     return {"ok": True, "opened": found.name, "window": title, "summary": clip(view.get("summary", ""), 1500)}
+
+
+def read_window(name: str, eyes=None) -> dict:
+    """What an already-open window app shows (no launching): for the `read` tool of a learned window-app pack."""
+
+    from riya.eyes import Eyes
+
+    eyes = eyes or Eyes()
+    key = name.lower().split()[0]
+    title = next((w["title"] for w in eyes.windows() if key in (w["title"] + " " + w["app"]).lower()), "")
+
+    if not title:
+        raise AppError(f"{name} is not open. Open it first")
+
+    return {"ok": True, "window": title, "summary": clip(eyes.read(window=title).get("summary", ""), 1500)}

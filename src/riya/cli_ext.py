@@ -948,6 +948,49 @@ def cmd_tools(args: list[str]) -> int:
 
             return 0 if result.get("tested") else 1
 
+        if action == "learn":
+            from riya.apptools import learn
+
+            target = " ".join(a for a in args[1:] if not a.startswith("--"))
+
+            if target:
+                print(learn.announcement(learn.learn_named(target)))
+            elif "--all" in args:
+                done = learn.learn_everything()
+                print("\n".join(learn.announcement(d) for d in done) or "Nothing found to learn.")
+            else:
+                found = learn.scan(force=True, announce=print)
+
+                if found["baseline"]:
+                    print("Noted what is installed. From now on each new program gets tools automatically; `riya tools learn <name>` learns one now, `riya tools learn --all` learns all you installed by hand.")
+                elif not found["learned"]:
+                    print("Nothing new has been installed since I last looked.")
+
+                for gone in found["forgot"]:
+                    print(f"Forgot {gone} (it was uninstalled).")
+
+            return 0
+
+        if action == "learned":
+            from riya.apptools import learn
+
+            packs = learn.load_learned()
+
+            for app, pack in packs.items():
+                print(f"{app:<20} {pack['kind']:<4} {len(pack['tools'])} tools  from {pack['source']}")
+
+            if not packs:
+                print("Nothing learned yet. `riya tools learn` looks for new software; `riya tools learn <name>` learns one program now.")
+
+            return 0
+
+        if action == "forget" and len(args) > 1:
+            from riya.apptools import learn
+
+            print("Forgotten." if learn.forget(args[1]) else "I had learned nothing for that.")
+
+            return 0
+
         if action == "run" and len(args) > 1:
             values = dict(a.split("=", 1) for a in args[2:] if "=" in a)
             print(json.dumps(forge.run(args[1], **values), indent=2, default=str))

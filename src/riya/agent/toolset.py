@@ -113,6 +113,16 @@ def build_tool_service(memory=None, connections: ConnectionManager | None = None
     for tool in forge.tools():
         registry.register(tool, replace=True)
 
+    # packs RIYA built for software installed later: they never replace a tool that already exists
+    from riya.tools.builtin.apptools import learned_tools
+
+    for tool in learned_tools():
+        try:
+            registry.register(tool)
+
+        except Exception:
+            pass
+
     if memory is not None:
         for tool in memory_tools(memory):
             registry.register(tool)

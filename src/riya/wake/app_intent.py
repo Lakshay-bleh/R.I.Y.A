@@ -72,9 +72,35 @@ def say_result(tool: str, result: dict) -> str:
 
             return f"{len(items)} found: " + "; ".join(str(n)[:60] for n in names[:6]) if items else f"Nothing in {app}'s {key}."
 
+    if tool == "git.status":
+        branch = lines[0].lstrip("# ").split("...")[0] if lines[0].startswith("##") else "?"
+        changes = [l for l in lines if not l.startswith("##")]
+        untracked = sum(1 for l in changes if l.startswith("??"))
+
+        return f"On {branch}: " + (f"{len(changes) - untracked} changed and {untracked} new files." if changes else "nothing has changed.") + (f" In {result['folder']}." if result.get("folder") else "")
+
+    lines = [re.sub(r"\s{2,}", "  ", l) for l in lines]
     shown = "; ".join(lines[:7])
 
     return (shown[:420] + "...") if len(shown) > 420 else shown + (f" (and {len(lines) - 7} more lines)" if len(lines) > 7 else "")
+
+
+LEARN_NEW = re.compile(r"^(?:learn|study|scan|look for|check for|find)(?: my| the| all| any)?(?: new| newly installed)? (?:apps|software|programs|installs|installed apps|installed software|installed programs)$"
+                       r"|^(?:what|anything) (?:new )?(?:did i install|have i installed)(?: lately| recently)?$")
+LEARN_ALL = re.compile(r"^(?:learn|study|build tools for|make tools for) (?:all|every|everything)(?: of)?(?: my| the)?(?: apps| software| programs| installed apps| installed software| installed programs)?$")
+LEARN_ONE = re.compile(r"^(?:learn|study|build tools for|make tools for|get tools for|teach yourself) (?:the )?(?P<app>[a-z0-9][a-z0-9 .+-]{1,40})$")
+
+
+def known_program(name: str) -> bool:
+    """A program or app that is really here (so "learn spanish" is left to the planner)."""
+
+    import shutil
+
+    from riya.wake.apps import find_app, installed_apps
+
+    key = name.strip().replace(" ", "-")
+
+    return bool(shutil.which(key) or shutil.which(key.replace("-", "")) or find_app(name, installed_apps()))
 
 
 def app_intent(goal: str) -> Intent | None:
@@ -82,6 +108,19 @@ def app_intent(goal: str) -> Intent | None:
 
     if not t or len(t.split()) > 16:
         return None
+
+    if LEARN_NEW.match(t):
+        return Intent("learn apps", lambda run: run("app.learn", {"app": "new"})["say"], True, goal)
+
+    if LEARN_ALL.match(t):
+        return Intent("learn all apps", lambda run: run("app.learn", {"app": "all"})["say"], True, goal)
+
+    m = LEARN_ONE.match(t)
+
+    if m and known_program(m.group("app")):
+        said = m.group("app").strip()
+
+        return Intent("learn app", lambda run, said=said: run("app.learn", {"app": said})["say"], True, goal)
 
     for pattern in HELP_PATTERNS:
         m = pattern.match(t)
