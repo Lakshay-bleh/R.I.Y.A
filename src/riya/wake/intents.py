@@ -687,6 +687,68 @@ def _reach(tool: str, args: dict | None = None, key: str = "message"):
     return go
 
 
+def _site(n: int) -> str:
+    return rf"(?P<site{n}>[a-z0-9][a-z0-9.\- ]{{0,40}}?)"
+
+
+def _first_site(m) -> str:
+    return next((v for k, v in m.groupdict().items() if k.startswith("site") and v), "").strip()
+
+LOGIN_WORD = r"(?:log ?in|logins?|password|credentials|account)"
+
+
+def _login_fill(site: str):
+    def go(run):
+        try:
+            return run("logins.fill", {"site": site}).get("message") or "Done."
+
+        except Exception as error:
+            text = str(error)
+
+            if "don't have a login" in text:
+                return re.sub(r"^(?:Failed: )?(?:[\w.]+ failed: )?(?:\w+Error: )?", "", text).strip()
+
+            # no form has the keyboard: hand the password over on the clipboard instead
+            try:
+                return run("logins.get", {"site": site}).get("message") or "Done."
+
+            except Exception as again:
+                return re.sub(r"^(?:Failed: )?(?:[\w.]+ failed: )?(?:\w+Error: )?", "", str(again)).strip() or "I could not do that."
+
+    return go
+
+
+def _login_intent(t: str, intent):
+    """Voice requests about saved logins. Passwords are typed or copied, never said."""
+
+    if re.fullmatch(r"(?:import|load|bring in|move|transfer) (?:all )?(?:of )?my (?:chrome |browser |saved |google )?passwords?(?: into (?:riya|the vault))?(?: to (?:riya|the vault))?", t):
+        return intent("logins import", lambda run: "One step: in Chrome open Settings, Passwords, Export passwords, save the file, then run in a terminal: riya vault import-passwords followed by that file. I load them and delete the file.")
+
+    m = re.fullmatch(rf"(?:log|sign) me (?:in|into|in to|on to|onto|on) (?:to )?(?:my |the )?{_site(1)}(?: account)?|(?:log ?in|sign in|log|sign) (?:to|into|on) (?:my |the )?{_site(2)}(?: account)?"
+                     rf"|(?:fill|type|enter)(?: in)? (?:my |the )?{_site(3)} {LOGIN_WORD}(?: in)?(?: for me)?", t)
+
+    if m:
+        site = _first_site(m)
+
+        if site and site not in ("it", "this", "that", "here", "there", "now") and len(site.split()) <= 3:
+            return intent("logins fill", _login_fill(site), True)
+
+    if re.fullmatch(r"(?:what|which) (?:logins|passwords|accounts|sites) (?:do you|have you got|do i have|are saved|have i got)(?: have| saved| for me| saved for me)?(?: for me)?|(?:list|show|tell me) (?:me )?(?:all )?my (?:saved )?(?:logins|passwords|accounts)"
+                    r"|how many (?:logins|passwords) (?:do you have|are saved|do i have)(?: saved)?|what(?:'s| is) saved in (?:the |my )?(?:password )?vault", t):
+        return intent("logins list", _reach("logins.list"))
+
+    m = re.fullmatch(rf"(?:do you|have you|did you) (?:have|got|save|saved|store|stored)(?: a| an| the)?(?: saved)? (?:my )?{_site(4)} {LOGIN_WORD}(?: saved)?"
+                     rf"|do i have (?:a |an |the )?(?:saved )?{_site(5)} {LOGIN_WORD}(?: saved)?"
+                     rf"|do you (?:have|know) my {_site(6)} {LOGIN_WORD}"
+                     rf"|do you have (?:a )?{LOGIN_WORD} for (?:my )?{_site(7)}"
+                     rf"|what(?:'s| is) my {_site(8)} (?:username|user name|login name|email)", t)
+
+    if m:
+        return intent("logins find", _reach("logins.find", {"query": _first_site(m)}))
+
+    return None
+
+
 def _lan_devices(run) -> str:
     try:
         return run("lan.discover", {})["message"]
@@ -992,6 +1054,12 @@ def match(text: str, system: str | None = None) -> Intent | None:
 
     if shortcut:
         return intent(*shortcut)
+
+    # the owner's own logins (vault): said by name, answered with the username, never the password
+    found = _login_intent(t, intent)
+
+    if found is not None:
+        return found
 
     # the phone: only when "phone" is said, so "what's my battery" still means this computer
     if re.search(r"\bphone\b|\bmobile\b", t):

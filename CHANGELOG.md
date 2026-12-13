@@ -1,3 +1,14 @@
+# v1.12.0 Logins vault: your own passwords, kept encrypted, never spoken
+
+Added
+- `logins.*` tools over the encrypted vault (OS keyring, else an encrypted file): `logins.list`, `logins.find`, `logins.count` (sites and usernames only), `logins.get` (says the username, copies the password to the clipboard and clears it after a minute; asks first), `logins.fill` (types username, Tab, password into the login form that has the keyboard; never presses Enter; asks first), `logins.add`, `logins.delete` (ask first).
+- Passwords are never returned, spoken, shown or logged: every log goes through the scrubber, and a held `logins.add` keeps its password in the vault, not in holds.json.
+- `riya vault import-passwords <csv>`: loads a Chrome, Edge or Firefox password export, reports added and updated, then overwrites and deletes the CSV.
+- `riya vault import-keep`: copies Google Keep notes to `~/.riya/notes/` (markdown plus an index); notes that hold passwords have the values hidden and are offered to the logins vault. Needs `pip install gkeepapi` and a Keep token kept in the vault.
+- `riya vault list | add | remove`.
+- Spoken: "log me into github", "fill my github login" (asks first), "what logins do you have", "do you have my gmail password" (yes or no and the username), "import my passwords".
+- `keyring` and `secretstorage` are now installed with RIYA. Docs: docs/Vault.md.
+
 # v1.11.0 System access: kernel to application
 
 Added

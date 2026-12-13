@@ -29,6 +29,34 @@ def _jsonable(value):
     return json.loads(json.dumps(value, default=str))
 
 
+def _park_password(hold_id: str, tool: str, arguments: dict) -> dict:
+    """A held logins.* call keeps its password in the vault, not in holds.json."""
+
+    if tool.startswith("logins.") and arguments.get("password"):
+        from riya.connect.secrets import set_secret
+
+        set_secret(f"hold/{hold_id}/password", arguments["password"])
+
+        return {**arguments, "password": f"@vault:hold/{hold_id}/password"}
+
+    return arguments
+
+
+def _unpark_password(hold_id: str, arguments: dict) -> dict:
+    ref = arguments.get("password")
+
+    if isinstance(ref, str) and ref.startswith("@vault:hold/"):
+        from riya.connect.secrets import delete_secret, get_secret
+
+        name = ref[len("@vault:"):]
+        value = get_secret(name) or ""
+        delete_secret(name)
+
+        return {**arguments, "password": value}
+
+    return arguments
+
+
 class Approvals:
     def __init__(self, home=None):
         self.home = home
@@ -51,9 +79,12 @@ class Approvals:
     def hold(self, source: str, tool: str, arguments: dict, summary: str = "", preview: str = "") -> str:
         """Park an action until someone approves it. Returns the hold id."""
 
+        hold_id = uuid.uuid4().hex[:8]
+        arguments = _park_password(hold_id, tool, arguments)
+
         with _lock:
             holds = self._holds()
-            hold = {"id": uuid.uuid4().hex[:8], "created": time.time(), "source": source, "tool": tool,
+            hold = {"id": hold_id, "created": time.time(), "source": source, "tool": tool,
                     "arguments": _jsonable(arguments), "summary": scrub(summary), "preview": scrub(preview),
                     "status": "pending", "result": ""}
             holds.append(hold)
@@ -93,6 +124,7 @@ class Approvals:
         if not hold or hold["status"] != "pending":
             return False
 
+        _unpark_password(hold_id, hold["arguments"])
         self._update_hold(hold_id, status="denied")
 
         return True
@@ -110,7 +142,7 @@ class Approvals:
 
         # The user said yes: allow exactly this one call through the safety gate.
         service.api.safety.approvals.approve(hold["tool"], once=True)
-        outcome = service.execute_tool(hold["tool"], **hold["arguments"])
+        outcome = service.execute_tool(hold["tool"], **_unpark_password(hold_id, hold["arguments"]))
         service.api.safety.approvals.revoke(hold["tool"])
         text = scrub(str(outcome.value) if outcome.success else str(outcome.error))[:2000]
         self._update_hold(hold_id, status="applied" if outcome.success else "failed", result=text,

@@ -15,7 +15,7 @@ from riya import __version__
 
 SUBCOMMANDS = {"do", "voice", "speak", "connect", "daemon", "autostart", "schedule", "brain", "audit",
                "setup", "models", "index", "ask", "skill", "secrets", "approvals", "changes", "auto", "devices",
-               "mcp", "ui", "phone", "wake", "popup", "tools", "reach"}
+               "mcp", "ui", "phone", "wake", "popup", "tools", "reach", "vault"}
 
 
 def _init_config() -> None:
@@ -962,6 +962,7 @@ HANDLERS = {
     "ui": _more("cmd_ui"),
     "phone": _more("cmd_phone"),
     "reach": lambda args: __import__("riya.cli_reach", fromlist=["cmd_reach"]).cmd_reach(args),
+    "vault": lambda args: __import__("riya.cli_vault", fromlist=["cmd_vault"]).cmd_vault(args),
     "wake": _more("cmd_wake"),
     "popup": _more("cmd_popup"),
     "setup": cmd_setup,

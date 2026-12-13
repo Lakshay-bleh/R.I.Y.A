@@ -104,6 +104,7 @@ commands = {
     "ui": shell_command("ui"),
     "phone": shell_command("phone"),
     "reach": shell_command("reach"),
+    "vault": shell_command("vault"),
     "wake": shell_command("wake"),
     "popup": shell_command("popup"),
 }
