@@ -32,7 +32,7 @@ REVERSIBLE = frozenset({
 
 # Moderate tools that still reach another person or the system itself.
 ALWAYS_ASK = frozenset({
-    "phone.send_text", "phone.send_sms", "phone.call", "share.send", "mail.send", "mail.reply", "mail.delete",
+    "message.send", "phone.send_text", "phone.send_sms", "phone.call", "share.send", "mail.send", "mail.reply", "mail.delete",
     "calendar.delete", "ha.run", "print.file", "os.power", "filesystem.delete", "os.service_control",
     "os.package_install", "os.package_uninstall", "os.run", "os.registry_write", "os.task_create", "os.task_delete",
     "wifi.forget", "wifi.password", "wifi.hotspot", "bluetooth.remove", "mount.share", "forge.delete_tool",

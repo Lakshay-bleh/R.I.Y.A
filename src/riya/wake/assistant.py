@@ -93,7 +93,9 @@ class Assistant:
         if learned is not None:
             return learned
 
-        found = match_steps(goal) or match(goal)  # "close chrome and open youtube": each known step, in order
+        from riya.wake.message_intent import message_intent
+
+        found = message_intent(goal) or match_steps(goal) or match(goal)  # "close chrome and open youtube": each known step, in order
 
         if found is not None and found.name == "search" and not re.search(r"\bgoogle\b|\bbrowser\b", goal, re.I):
             found = None  # "search for X": answered by voice from the web, not a browser tab
@@ -156,7 +158,22 @@ class Assistant:
     def _fast_runner(self, tool: str, arguments: dict):
         """Runs a quick command. In hands-free mode an irreversible one waits for a spoken approve first."""
 
-        if config.load().get("autonomy") == "auto":
+        if tool == "message.send":
+            # a message cannot be taken back: always say who gets what and wait for approve, except in hands-free mode
+            # when the name on the screen matched the one asked for word for word and no other chat matched
+            auto = config.load().get("autonomy") == "auto"
+
+            if not (auto and arguments.get("exact")):
+                from riya.messaging import SERVICES
+
+                name = SERVICES.get(arguments.get("service", "whatsapp"))
+                where = name.name if name else "chat"
+                prompt = f"Send \"{str(arguments.get('text', ''))[:140]}\" to {arguments.get('chat', 'them')} on {where}? Say approve to send."
+
+                if not self.session.ask_voice(prompt):
+                    raise RuntimeError("You did not approve it, so I did not send it")
+
+        elif config.load().get("autonomy") == "auto":
             from riya.autonomy import classify, describe
 
             found = self.state.tool_service().get_tool(tool)

@@ -44,7 +44,7 @@ ONE_WORD_OK = {"mute", "unmute", "pause", "play", "resume", "next", "previous", 
                "cancel", "yes", "no", "louder", "quieter", "thanks", "bye", "goodbye", "hello", "hi", "hey", "okay", "ok"}
 
 
-STEP_WORDS = {"web": "Searching the web", "search": "Searching", "fetch": "Reading a page", "screen": "Looking at the screen",
+STEP_WORDS = {"message.prepare": "Opening the chat", "message.send": "Sending the message", "message.discard": "Taking the message back", "web": "Searching the web", "search": "Searching", "fetch": "Reading a page", "screen": "Looking at the screen",
               "click": "Clicking", "type": "Typing", "volume": "Changing the volume", "battery": "Checking the battery",
               "media": "Controlling the music", "open": "Opening", "file": "Working with files", "memory": "Remembering",
               "run": "Running a command", "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "app": "Working with apps",
