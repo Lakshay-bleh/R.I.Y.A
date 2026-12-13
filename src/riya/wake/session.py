@@ -22,6 +22,7 @@ import threading
 import time
 
 from riya.voice.assistant import normalize, parse_yes_no, split_wake_word
+from riya.wake.barge import parse_barge
 from riya.wake.intents import plain_error
 
 CLOSERS = ("never mind", "nevermind", "cancel", "stop", "close", "that's all", "that is all", "thanks", "thank you", "go away", "dismiss",
@@ -133,10 +134,13 @@ class PopupSession:
     def __init__(self, listen, transcribe, submit, speak, chime, open_view, fast=None, log=None, follow_up_seconds: float = 8.0,
                  speak_enabled: bool = True, busy=None, release=None, heard_seconds: float = HEARD_SECONDS, clock=time.monotonic,
                  translate=None, localize=None, notify=None, agent_cap: float = AGENT_CAP_SECONDS, wake_had_command=None,
-                 stop_speaking=None):
+                 stop_speaking=None, listen_short=None):
         self.listen = listen              # listen(timeout, cancel_event) -> pcm bytes (b'' if nobody spoke)
         self.wake_had_command = wake_had_command  # () -> True/False: words after "Riya" in the wake utterance (None = unknown)
         self.stop_speaking = stop_speaking or (lambda: None)
+        self.listen_short = listen_short or listen  # listen_short(timeout, cancel): also catches a one-word command like "stop"
+        self.notes: list[str] = []          # extra things said while a task runs ("also ...")
+        self._barging = False               # the barge-in listener owns the microphone during a task
         self._restart: str | None = None
         self.transcribe = transcribe      # transcribe(pcm) -> {"text", "avg_logprob", "no_speech_prob", "seconds"}
         self.submit = submit              # submit(goal) -> job (status, summary, to_dict(), answer())
@@ -173,6 +177,7 @@ class PopupSession:
         self.sources: list[str] = []
         self.pending: str | None = None
         self.hint = ""
+        self.notes = []
         self.seq = 0
         self.closed = True
         self.active = False
@@ -191,7 +196,7 @@ class PopupSession:
         with self._lock:
             return {"seq": self.seq, "state": self.state, "mode": self.mode, "transcript": self.transcript, "steps": list(self.steps),
                     "answer": self.answer, "partial": self.partial, "sources": list(self.sources), "language": self.language,
-                    "pending": self.pending, "hint": self.hint, "closed": self.closed}
+                    "pending": self.pending, "hint": self.hint, "closed": self.closed, "notes": list(self.notes)}
 
     # -- what the window sends back --------------------------------------------------------
 
@@ -709,31 +714,99 @@ class PopupSession:
         job = self.submit(goal)
         self._job = job
         seen = 0
+        self.notes = []
+        stop = threading.Event()
+        listener = threading.Thread(target=self._barge_loop, args=(job, stop), daemon=True, name="riya-barge-in")
+        self._barging = True
+        listener.start()
 
         started = self.clock()
 
-        while job.status == "running" and not self._closed_event.is_set():
-            data = job.to_dict(seen)
-            seen = data["event_count"]
+        try:
+            while job.status == "running" and not self._closed_event.is_set():
+                data = job.to_dict(seen)
+                seen = data["event_count"]
 
-            for event in data["events"]:
-                if event["kind"] == "call":
-                    self._set(steps=self.steps + [friendly_step(event["tool"], event.get("arguments"))])
+                for event in data["events"]:
+                    if event["kind"] == "call":
+                        self._set(steps=self.steps + [friendly_step(event["tool"], event.get("arguments"))])
 
-            self._set(hint=f"Working on it... {int(self.clock() - started)} s  (Esc to stop)")
+                self._set(hint=f"Working on it... {int(self.clock() - started)} s  (Esc or say \"Riya stop\" to stop)", notes=list(self.notes))
 
-            if data["pending"]:
-                self._ask_yes_no(job, data["pending"]["prompt"])
+                if data["pending"]:
+                    self._ask_yes_no(job, data["pending"]["prompt"])
 
-            if self.agent_cap and self.clock() - started > self.agent_cap and job.status == "running":
-                return self._hand_off(job, goal, seen)
+                if self.agent_cap and self.clock() - started > self.agent_cap and job.status == "running":
+                    return self._hand_off(job, goal, seen)
 
-            time.sleep(0.15)
+                time.sleep(0.15)
+
+        finally:
+            stop.set()
+            self._barging = False
+
+        if self._closed_event.is_set() and job.status == "running":
+            self._cancel_job(job)  # Esc: the task stops too, not just the window
 
         summary = (job.summary or "Done.").strip()
         self._set(state="answer", answer=summary, pending=None, hint="")
 
         return summary
+
+    # -- speaking over a running task -------------------------------------------------------
+
+    def _cancel_job(self, job) -> None:
+        cancel = getattr(job, "cancel", None)
+
+        if cancel is not None:
+            cancel()
+        else:
+            self._closed_event.set()  # a job that cannot be cancelled: leave it, close the window
+
+        try:
+            self.stop_speaking()
+        except Exception:
+            pass
+
+    def _barge_loop(self, job, stop: threading.Event) -> None:
+        """While a task runs, keep listening for "stop", "approve", "deny" or "also ..." and act at once."""
+
+        while job.status == "running" and not stop.is_set() and not self._closed_event.is_set():
+            try:
+                pcm = self.listen_short(3.0, stop)
+
+                if not pcm or stop.is_set():
+                    time.sleep(0.05)
+
+                    continue
+
+                text = self.transcribe(pcm).get("text", "")
+                self._barge_command(job, text)
+
+            except Exception as error:
+                self.log(event="barge-error", error=str(error)[:120])
+                time.sleep(0.5)
+
+    def _barge_command(self, job, text: str) -> str:
+        kind, argument = parse_barge(text, pending=self.pending is not None)
+
+        if not kind:
+            return ""
+
+        self.log(event="barge", heard=text, command=kind, argument=argument)
+
+        if kind == "stop":
+            self._cancel_job(job)
+            self._set(state="answer", answer="Stopped.", pending=None, hint="")
+        elif kind == "approve":
+            self._answer_job(True)
+        elif kind == "deny":
+            self._answer_job(False)
+        elif kind == "note":
+            self.notes.append(argument)
+            self._set(notes=list(self.notes))
+
+        return kind
 
     def _hand_off(self, job, goal: str, seen: int) -> str:
         """Past the time cap: say so plainly, keep the job running, and report when it finishes."""
@@ -779,10 +852,15 @@ class PopupSession:
     def _ask_yes_no(self, job, prompt: str) -> None:
         """A hold inside the popup: Approve/Reject buttons, or say yes/no."""
 
-        self._set(pending=prompt, hint="Say yes or no, or tap a button")
+        self._set(pending=prompt, hint="Say approve or deny, or tap a button")
         end = self.clock() + 110
 
         while job.status == "running" and self.pending is not None and self.clock() < end and not self._closed_event.is_set():
+            if self._barging:
+                time.sleep(0.15)  # the barge-in listener hears "approve" / "deny" and answers
+
+                continue
+
             pcm = self.listen(4.0, self._poke)
 
             if pcm:

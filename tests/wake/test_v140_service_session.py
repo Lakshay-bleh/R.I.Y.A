@@ -589,7 +589,7 @@ def test_a_hold_inside_the_popup_can_be_approved_by_saying_yes():
     done = start(rig)
 
     assert wait_for(lambda: rig.session.snapshot()["pending"])
-    assert "os.power" in rig.session.snapshot()["pending"] and "yes or no" in rig.session.snapshot()["hint"]
+    assert "os.power" in rig.session.snapshot()["pending"] and "approve or deny" in rig.session.snapshot()["hint"]
     rig.said_yes.set()
 
     assert done.wait(5) and rig.job.answers == [True]
@@ -828,3 +828,114 @@ def test_view_host_opens_one_window_with_x11_forced_on_wayland(monkeypatch):
     nowhere = ViewHost(probe=lambda: None)
 
     assert nowhere.open() is False and "toolkit" in nowhere.error
+
+
+# ------------------------------------------------------------------ barge-in voice control (1.13)
+
+
+class CancellableJob(Job):
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.cancelled = False
+
+    def cancel(self):
+        self.cancelled, self.status, self.summary = True, "cancelled", "Stopped."
+
+        return True
+
+
+class Barge(Rig):
+    """A task that keeps running until the owner speaks; every spoken clip is fed through a queue."""
+
+    def __init__(self, said=(), pending=None):
+        self.clips = list(said)
+        super().__init__(heard=list(said))
+        self.job = CancellableJob(pending=pending)
+        self.session.submit = lambda goal: self.job
+        self.session.listen_short = self._clip
+
+    def _clip(self, timeout, cancel=None):
+        time.sleep(0.05)
+
+        return b"CLIP" if self.clips and self.go.is_set() else b""
+
+    go = threading.Event()
+
+    def _transcribe(self, pcm):
+        if pcm != b"CLIP":
+            return {"text": "do the long task", "avg_logprob": -0.2, "no_speech_prob": 0.02, "seconds": 2}
+
+        return {"text": self.clips.pop(0)}
+
+
+def run_barge(rig, wait=lambda: True):
+    rig.go = threading.Event()
+    done = start(rig)
+    rig.go.set()
+
+    return done
+
+
+def test_saying_stop_while_a_task_runs_cancels_it():
+    rig = Barge(said=["Riya stop"])
+    done = run_barge(rig)
+
+    assert done.wait(5) and rig.job.cancelled and rig.session.snapshot()["answer"] == "Stopped."
+    assert any(f.get("event") == "barge" and f.get("command") == "stop" for f in rig.logged)
+
+
+def test_saying_approve_or_deny_answers_the_hold_and_yes_alone_does_nothing_without_one():
+    rig = Barge(said=["approve"], pending={"prompt": "Allow x?"})
+    done = run_barge(rig)
+    assert done.wait(5) and rig.job.answers == [True]
+
+    rig = Barge(said=["deny"], pending={"prompt": "Allow x?"})
+    done = run_barge(rig)
+    assert done.wait(5) and rig.job.answers == [False]
+
+    from riya.wake.barge import parse_barge
+
+    assert parse_barge("yes", pending=False) == ("", "") and parse_barge("no", pending=False) == ("", "")
+
+
+def test_also_adds_a_note_and_chatter_is_ignored():
+    from riya.wake.barge import parse_barge
+
+    assert parse_barge("and also turn the volume down") == ("note", "turn the volume down")
+    assert parse_barge("add a reminder to call mum") == ("note", "a reminder to call mum")
+    assert parse_barge("Riya stop it") == ("stop", "") and parse_barge("that's enough") == ("stop", "")
+    assert parse_barge("please don't stop the music from playing at home") == ("", "")
+    assert parse_barge("what is the weather today") == ("", "")
+    assert parse_barge("go ahead", pending=True) == ("approve", "")
+
+
+def test_a_note_is_kept_while_the_task_keeps_running_then_stop_ends_it():
+    rig = Barge(said=["also check the weather", "stop"])
+    done = run_barge(rig)
+
+    assert done.wait(5) and rig.job.cancelled
+    assert rig.session.snapshot()["notes"] == ["check the weather"]
+
+
+def test_job_cancel_stops_the_worker_and_declines_a_waiting_question():
+    from riya.daemon.server import DaemonState
+
+    release = threading.Event()
+    steps = []
+
+    def runner(goal, confirm, autonomous, on_event):
+        on_event("call", tool="a")
+        release.wait(5)
+        steps.append(confirm(type("T", (), {"name": "t"})(), {}))
+        on_event("call", tool="b")  # must raise once stopped
+        steps.append("reached")
+
+        return type("R", (), {"summary": "done", "success": True})()
+
+    state = DaemonState(runner, confirm_timeout=5)
+    job = state.submit("x")
+    assert job.cancel() and job.status == "cancelled" and job.summary == "Stopped."
+    release.set()
+    time.sleep(0.3)
+
+    assert steps == [False] and job.status == "cancelled" and not job.cancel()

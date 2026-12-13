@@ -45,6 +45,7 @@ class Assistant:
         settings = config.load()
         self.session = PopupSession(
             listen=lambda timeout, cancel=None: self.wake.capture(start_timeout=timeout, cancel=cancel),
+            listen_short=lambda timeout, cancel=None: self.wake.capture(start_timeout=timeout, silence=0.7, max_seconds=8.0, cancel=cancel, min_speech=0.25),
             transcribe=self.transcribe,
             submit=lambda goal: state.submit(goal, False, True, source="popup", fast=True),
             speak=self.say,
