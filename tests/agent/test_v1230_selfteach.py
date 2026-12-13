@@ -201,6 +201,9 @@ def test_what_is_not_worth_learning(env):
     assert not teacher.worth_learning(AgentResult(GOAL, "I could not finish: model down", False, [], "error"))
     assert not teacher.worth_learning(AgentResult(GOAL, "Done.", True, [Step(1, "x", {}, True, "ok")]))
     assert teacher.worth_learning(AgentResult(GOAL, "Sorry, I can't do that, no tool fits.", True, []))
+    hedge = "I don't have live access to check the exact position right now."
+    assert teacher.worth_learning(AgentResult(GOAL, hedge, True, []))
+    assert not teacher.worth_learning(AgentResult(GOAL, hedge, True, [Step(1, "x", {}, True, "ok")]))
     assert not env.make(goal="hello").worth_learning(failed("hello"))
 
 
@@ -243,3 +246,9 @@ def test_a_small_model_that_skips_the_header_lines_is_still_understood():
     plan = parse_plan("Here you go:\n```python\nimport json\n\ndef run(city, units='c'):\n    return {'t': 1}\n```\nNETWORK: yes")
     assert plan["approach"] == "tool" and plan["name"].startswith("tool_") and set(plan["parameters"]) == {"city", "units"}
     assert plan["network"] is True
+
+
+def test_a_single_result_is_said_plainly():
+    from riya.agent.selfteach import readable
+
+    assert readable("{'result': 'abc'}") == "abc" and readable("{'a': 1, 'b': 2}") == "{'a': 1, 'b': 2}"
