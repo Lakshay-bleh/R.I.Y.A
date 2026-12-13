@@ -8,7 +8,7 @@ from riya.reach.store import ReachError
 
 
 def board(ports, tools=("esptool", "arduino-cli", "mpremote"), runner=None, **kw):
-    return Boards(ports=ports, which=lambda n: f"/usr/bin/{n}" if n in tools else None, runner=runner, **kw)
+    return Boards(ports=ports, which=lambda n: f"/usr/bin/{n}" if n in tools else None, has_module=lambda m: (m == "esptool" and "esptool" in tools) or (m == "serial" and "pyserial" in tools), runner=runner, **kw)
 
 
 ESP = [{"port": "/dev/ttyUSB0", "vid": "10c4", "pid": "ea60", "product": "CP2102", "maker": "Silicon Labs", "serial": "0001"}]

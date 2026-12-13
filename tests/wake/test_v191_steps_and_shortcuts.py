@@ -82,3 +82,14 @@ def test_dark_mode_and_media_words():
     assert I.theme_command(True, "linux")[-1] == "prefer-dark" and I.theme_command(False, "linux")[-1] == "default"
     assert I.match("stop the music", system="linux").name == "media pause"
     assert I.match("shut down the computer", system="linux") is None  # never a quick shortcut
+
+
+def test_raw_errors_become_plain_spoken_sentences():
+    from riya.wake.intents import plain_error
+
+    assert plain_error("OSControlError: playerctl failed (1): No players found") == "No players found."
+    assert plain_error("SystemAccessError: sudo needs a password; run riya-full-access once") == "Sudo needs a password; run riya-full-access once."
+    assert plain_error("Failed: mail not set up: add an account with riya reach mail add") == "Mail not set up: add an account with riya reach mail add."
+    assert plain_error("HomeAssistantError: no home assistant connected") == "No home assistant connected."
+    assert plain_error("") == "I could not do that."
+    assert plain_error("value out of range") == "Value out of range."
