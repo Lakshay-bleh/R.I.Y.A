@@ -1,3 +1,15 @@
+# v1.14.0 Model independence: RIYA picks the best model for the hardware
+
+Added
+- A model router: for each job (instant, light, heavy, vision, code, embed) RIYA chooses the most capable installed model that fits this machine and is fast enough. A 2B on a 4 GB laptop, a 70B on a big workstation, the smallest on a 4 GB PC, with no code or setting changes. Any model works, including ones RIYA has never heard of.
+- `riya models` (list), `profile`, `recommend`, `pull <job>`, `use <9b|name|auto>`, `benchmark`. Hardware profiles (`RIYA_HW_PROFILE`, `riya models profile this-laptop`) make a bigger machine plan for the laptop's limits so work done there still fits when it comes back.
+- Force the model for hard work: `riya models use 9b`, `RIYA_FORCE_MODEL`, or `heavy_model` in the config. Voice and quick answers stay small.
+- Runtime settings per model (context size, keeping it off the card when memory is tight, how long to keep it loaded). Speech-to-text size follows the hardware too.
+- Docs: docs/Models.md.
+
+Changed
+- Voice, agent, vision, search and the setup plan no longer name models anywhere: a table (`src/riya/local/registry.py`) is the only place that does.
+
 # v1.13.0 Say "Riya stop" while it works
 
 Added

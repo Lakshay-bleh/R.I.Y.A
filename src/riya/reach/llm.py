@@ -6,7 +6,7 @@ from __future__ import annotations
 def ask(prompt: str, want: str = "small", max_tokens: int = 300, timeout: float = 240.0) -> str:
     """Returns the model's answer, or '' when no local model is running."""
 
-    from riya.ai.providers import pick_local_models
+    from riya.local.router import choose, installed_models
     from riya.local.ollama import OllamaClient
 
     client = OllamaClient(timeout=timeout)
@@ -14,8 +14,8 @@ def ask(prompt: str, want: str = "small", max_tokens: int = 300, timeout: float 
     if not client.running():
         return ""
 
-    names = [m.get("name", "") for m in client.models()]
-    model = next((n for n in names if want == "code" and "4b" in n.lower() and n.lower().startswith("qwen")), "") or (pick_local_models(names, small=want == "small") or [""])[0]
+    pick = choose({"small": "light", "code": "code"}.get(want, "heavy"), installed_models(client))
+    model = pick.name
 
     if not model:
         return ""

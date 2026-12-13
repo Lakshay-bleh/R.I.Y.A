@@ -8,8 +8,6 @@ import struct
 
 from riya.local.ollama import OllamaClient, OllamaError
 
-VISION_MODELS = ("qwen3.5:4b-q4_K_M", "moondream")  # the Qwen model reads screens well; moondream is the fallback
-VISION_MODEL = VISION_MODELS[0]
 MAX_WIDTH = 1024
 POINT_SCHEMA = {
     "type": "object",
@@ -58,14 +56,23 @@ class VisionModel:
         self.model = model
 
     def _model(self) -> str:
+        """The model that reads pictures: the router's pick for this machine (never a hardcoded name)."""
+
         if self.model:
             return self.model
 
-        for name in VISION_MODELS:
-            if self.client.has(name):
-                return name
+        from riya.local.router import choose, installed_models
 
-        return VISION_MODELS[-1]
+        pick = choose("vision", installed_models(self.client))
+
+        if pick.name:
+            return pick.name
+
+        from riya.local.router import recommend
+
+        wanted = pick.pull or (recommend("vision").name if recommend("vision") else "a vision model")
+
+        return wanted
 
     def _ask(self, png: bytes, prompt: str, fmt=None) -> str:
         if not self.client.running():

@@ -441,7 +441,7 @@ def test_old_english_only_setting_moves_to_every_language_and_model_follows_the_
     assert config.load()["stt_model"] == "auto"
     assert config.command_model({"stt_model": "auto", "languages": "auto"}, gpu=lambda: True) == "small"
     assert config.command_model({"stt_model": "auto", "languages": "auto"}, gpu=lambda: False) == "base"
-    assert config.command_model({"stt_model": "auto", "languages": "en"}) == "base.en"
+    assert config.command_model({"stt_model": "auto", "languages": "en"}) == "small.en"  # this laptop has a card: the better English model
     assert config.command_model({"stt_model": "medium", "languages": "auto"}) == "medium"
 
 

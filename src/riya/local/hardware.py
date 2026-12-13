@@ -16,6 +16,8 @@ class Machine:
     vram_gb: float  # 0 when no usable GPU
     gpu_name: str = ""
     apple_silicon: bool = False
+    disk_gb: float = 0.0  # free space for models; 0 = unknown
+    profile: str = ""     # set when this is a named profile standing in for the real machine
 
     @property
     def tier(self) -> str:
@@ -34,7 +36,9 @@ class Machine:
     def describe(self) -> str:
         gpu = f", GPU {self.gpu_name} {self.vram_gb:.0f} GB" if self.vram_gb else ", no GPU"
 
-        return f"{self.os}, {self.cpu_count} CPU threads, {self.ram_gb:.0f} GB RAM{gpu} (tier: {self.tier})"
+        shown = f" [profile: {self.profile}]" if self.profile else ""
+
+        return f"{self.os}, {self.cpu_count} CPU threads, {self.ram_gb:.0f} GB RAM{gpu} (tier: {self.tier}){shown}"
 
 
 def _nvidia(run=subprocess.run) -> tuple[float, str]:
@@ -64,7 +68,16 @@ def detect_machine(system=None, ram_bytes=None, cpus=None, nvidia=_nvidia, machi
     arch = machine or platform.machine()
     name = system or platform.system()
 
+    try:
+        from riya.paths import riya_home
+
+        disk = shutil.disk_usage(riya_home()).free / 1024 ** 3
+
+    except Exception:
+        disk = 0.0
+
     return Machine(
+        disk_gb=disk,
         os=name,
         cpu_count=cpus or os.cpu_count() or 1,
         ram_gb=ram / 1024 ** 3,

@@ -8,7 +8,6 @@ from collections import Counter
 
 from riya.local.ollama import OllamaClient, OllamaError
 
-EMBED_MODEL = "nomic-embed-text"
 _WORD = re.compile(r"[a-z0-9_]+")
 _STOP = {"the", "a", "an", "and", "or", "of", "to", "in", "is", "it", "for", "on", "my", "me", "what", "how",
          "do", "does", "i", "you", "with", "this", "that", "be", "are", "was", "at", "by", "from", "as"}
@@ -23,10 +22,28 @@ def words(text: str) -> list[str]:
 class OllamaEmbedder:
     """Dense vectors from a local Ollama embedding model."""
 
-    def __init__(self, client: OllamaClient | None = None, model: str = EMBED_MODEL, batch: int = 32):
+    def __init__(self, client: OllamaClient | None = None, model: str | None = None, batch: int = 32):
         self.client = client or OllamaClient()
-        self.model = model
+        self._model = model
         self.batch = batch
+
+    @property
+    def model(self) -> str:
+        if not self._model:
+            self._model = self._pick()
+
+        return self._model
+
+    @model.setter
+    def model(self, value: str) -> None:
+        self._model = value
+
+    def _pick(self) -> str:
+        from riya.local.router import choose, installed_models, recommend
+
+        pick = choose("embed", installed_models(self.client))
+
+        return pick.name or pick.pull or (recommend("embed").name if recommend("embed") else "")
 
     def available(self) -> bool:
         return self.client.running() and self.client.has(self.model)

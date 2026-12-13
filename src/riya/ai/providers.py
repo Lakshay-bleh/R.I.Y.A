@@ -187,33 +187,28 @@ def _chat_models(names: list[str]) -> list[str]:
     return [n for n in names if not any(tag in n.lower() for tag in NOT_CHAT)]
 
 
-def pick_local_models(names: list[str], model=None, planner=None, small: bool = False) -> tuple[str | None, str | None]:
-    """Choose (fast/chat, planner) from installed Ollama models."""
+def pick_local_models(names: list[str], model=None, planner=None, small: bool = False, config=None, machine=None) -> tuple[str | None, str | None]:
+    """Choose (fast/chat, planner) from installed Ollama models.
+
+    A thin wrapper over the hardware-aware router (riya.local.router): `small` asks for the quick
+    voice-sized model, otherwise the capable one. An explicit `model` always wins.
+    """
 
     chat = _chat_models(names)
-
-    if small and not model:
-        # Voice requests want an answer fast: prefer the smallest model that is installed.
-        tiny = [n for n in chat if re.search(r"(?<![\d.])(0\.5|1|1\.5|2|3)b", n.lower())]
-        tiny.sort(key=lambda n: (_family_rank(n), n))
-
-        if tiny:
-            return tiny[0], None
 
     if model:
         chosen = model
     else:
-        # Prefer what the hardware-matched setup would install.
         try:
-            from riya.local.catalog import plan_for
-            from riya.local.hardware import detect_machine
+            from riya.local.router import choose
 
-            wanted = plan_for(detect_machine()).chat.ollama
+            chosen = choose("light" if small or planner in names else "heavy", chat, machine=machine, config=config).name
 
         except Exception:
-            wanted = ""
+            chosen = None
 
-        chosen = wanted if wanted in chat else _pick_ollama_model(chat)
+        # nothing fit the machine's budget: any installed chat model still beats none
+        chosen = chosen or _pick_ollama_model(chat)
 
     return chosen, planner if planner in names else None
 
@@ -304,7 +299,7 @@ def resolve_backend(
     names = probe(session) if probe else None
 
     if names is not None:
-        chosen, planner_name = pick_local_models(names, model, planner, small)
+        chosen, planner_name = pick_local_models(names, model, planner, small, config=config)
 
         if chosen:
             make = brain_factory or _default_brain
@@ -325,7 +320,13 @@ def resolve_backend(
 def _default_brain(model: str):
     from riya.local.brain import OllamaBrain
 
-    return OllamaBrain(model)
+    try:
+        from riya.local.router import runtime
+
+        return OllamaBrain(model, num_ctx=runtime(model, "heavy").num_ctx)
+
+    except Exception:
+        return OllamaBrain(model)
 
 
 def _local(local_factory, why: str) -> BackendChoice:

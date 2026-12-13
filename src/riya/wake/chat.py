@@ -85,6 +85,7 @@ class QuickChat:
 
     def __init__(self, model: str | None = None, client=None, keep_alive: str = "30m"):
         self._model, self._client, self.keep_alive = model, client, keep_alive
+        self._keep_alive_default = keep_alive == "30m"  # the caller did not choose one: the router may
         self._lock = threading.Lock()
 
     @property
@@ -98,10 +99,13 @@ class QuickChat:
 
     def model(self) -> str | None:
         if self._model is None:
-            from riya.ai.providers import pick_local_models
+            from riya.local.router import choose, installed_models
 
-            names = [m["name"] for m in self.client.models()]
-            self._model = pick_local_models(names, small=True)[0] or ""
+            pick = choose("light", installed_models(self.client))
+            self._model = pick.name or ""
+
+            if pick.name and self._keep_alive_default:
+                self.keep_alive = pick.keep_alive
 
         return self._model or None
 

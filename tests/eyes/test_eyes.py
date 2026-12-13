@@ -457,16 +457,19 @@ def test_vision_prefers_qwen_and_falls_back_to_moondream():
         def has(self, name):
             return name in self.have
 
+        def models(self):
+            return [{"name": n, "size_gb": 1.0} for n in self.have]
+
         def chat(self, model, messages, **kw):
             self.used.append(model)
 
             return {"message": {"content": "ok"}}
 
-    both = Client({"qwen3.5:4b-q4_K_M", "moondream"})
+    both = Client({"qwen3.5:4b-q4_K_M", "moondream:latest"})
     VisionModel(both).describe(b"\x89PNG\r\n\x1a\n")
-    only = Client({"moondream"})
+    only = Client({"moondream:latest"})
     VisionModel(only).describe(b"\x89PNG\r\n\x1a\n")
-    assert both.used == ["qwen3.5:4b-q4_K_M"] and only.used == ["moondream"]
+    assert both.used == ["qwen3.5:4b-q4_K_M"] and only.used == ["moondream:latest"]
     assert downscale(b"not an image") == b"not an image"
 
 
