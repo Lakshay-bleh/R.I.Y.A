@@ -156,7 +156,7 @@ def test_it_opens_a_new_browser_window_when_there_is_no_whatsapp_window_and_wait
     eyes.windows = windows
     m.prepare("whatsapp", "shikhar", "hello there")
 
-    assert spawned == [["/usr/bin/google-chrome", "--new-window", "https://web.whatsapp.com"]]
+    assert spawned == [["/usr/bin/google-chrome", "--force-renderer-accessibility", "--new-window", "https://web.whatsapp.com"]]
 
 
 def test_a_browser_app_shortcut_is_not_used_to_launch_whatsapp(tmp_path):
@@ -168,7 +168,7 @@ def test_a_browser_app_shortcut_is_not_used_to_launch_whatsapp(tmp_path):
     m = messenger(HAPPY, FakeEyes(windows=[]), which=lambda n: "/usr/bin/chromium" if n == "chromium" else None, spawn=spawned.append,
                   apps=[App("WhatsApp Web", str(shortcut), "chrome-abc-Profile_1")])
 
-    assert "new browser window" in m._launch(WA) and spawned[0][1:] == ["--new-window", "https://web.whatsapp.com"]
+    assert "new browser window" in m._launch(WA) and spawned[0][2:] == ["--new-window", "https://web.whatsapp.com"]
 
 
 def test_send_refuses_when_another_chat_is_open_or_the_text_is_gone():
@@ -221,6 +221,26 @@ def test_a_message_with_line_breaks_is_one_line_so_it_cannot_send_early():
     result = messenger([SIDEBAR, [line("shikhar", 199, 180)], chat("Shikhar Gautam"), chat("Shikhar Gautam", draft="a b")], eyes).prepare("whatsapp", "shikhar", "a\nb")
 
     assert result["text"] == "a b" and "\n" not in "".join(eyes.typed)
+
+
+def test_a_page_the_browser_exposes_is_read_from_its_tree_not_a_picture():
+    rows = [{"text": f"row {i}", "box": [100, 200 + i * 30, 80, 20]} for i in range(10)] + [{"text": "Shikhar Gautam", "box": [752, 131, 200, 25]}]
+    eyes = FakeEyes()
+    eyes.snapshot = lambda *a, **k: {"page": True, "screen": [1920, 1080], "text_at": rows, "fields": [{"name": "Type a message", "value": "hello", "box": [787, 1033, 100, 21]}]}
+    shots = []
+    eyes.shot = lambda: shots.append(1)
+    lines, size = Messenger(eyes=eyes, sleep=lambda s: None)._look((0.30, 0.10, 1.0, 1.0))
+
+    assert size == (1920, 1080) and shots == []
+    assert any(l["text"] == "Shikhar Gautam" for l in lines) and any(l["text"] == "hello" for l in lines)
+    assert not any(l["text"] == "row 0" for l in lines)  # x=140 is left of the region asked for
+
+
+def test_a_thin_tree_falls_back_to_the_picture():
+    eyes = FakeEyes()
+    eyes.snapshot = lambda *a, **k: {"page": True, "screen": [1920, 1080], "text_at": [], "fields": []}
+
+    assert Messenger(eyes=eyes)._tree_look(None) is None
 
 
 # -- voice -------------------------------------------------------------------------------------------------

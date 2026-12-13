@@ -1,3 +1,10 @@
+# v1.20.0 Message people for you (WhatsApp first)
+
+- "Send hello to Shikhar on WhatsApp", "message Shikhar I'll be late", "tell Shikhar on Telegram that dinner is ready": RIYA opens WhatsApp (the installed app, otherwise a new browser window), searches the name, opens the chat, reads the chat's real name off the screen and types the message. It tells you who the chat is and what it will send, and sends only after you say approve. Nothing is sent to a chat whose name does not match, and a draft you already wrote in that chat is never touched.
+- If WhatsApp is not logged in, RIYA says so plainly instead of spinning. Telegram and Slack work the same way (best effort).
+- In "work on your own" mode a message goes out without asking only when the chat's name matches word for word and no other chat matched; anything less still asks.
+- New tools for the planner: `message.prepare`, `message.send`, `message.discard`.
+
 # v1.19.0 Watch the screen like a video
 
 - New `screen.watch` and the phrase "watch the screen" (or "watch the screen for 30 seconds"): RIYA follows the screen about four times a second from the accessibility tree and tells you what appeared and what went, each with its exact pixel position. No pictures, no camera sound, no clicking, and it runs at low priority.

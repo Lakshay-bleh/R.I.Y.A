@@ -246,6 +246,11 @@ class Messenger:
         if self._look_override is not None:
             return self._look_override(region)
 
+        seen = self._tree_look(region)
+
+        if seen is not None:
+            return seen
+
         import os
 
         path = self.eyes.shot()
@@ -279,6 +284,33 @@ class Messenger:
                         os.remove(leftover)
                 except OSError:
                     pass
+
+    def _tree_look(self, region) -> tuple | None:
+        """The page read from the browser's accessibility tree (exact, silent, no picture) when it exposes the page; else None."""
+
+        try:
+            view = self.eyes.snapshot()
+
+        except Exception:
+            return None
+
+        if not view.get("page") or not view.get("screen"):
+            return None
+
+        rows = list(view.get("text_at") or [])
+        rows += [{"text": f.get("value") or f.get("name", ""), "box": f.get("box")} for f in view.get("fields", []) if f.get("box")]
+        rows = [r for r in rows if r.get("box") and r.get("text")]
+
+        if len(rows) < 8:
+            return None
+
+        width, height = view["screen"][:2]
+
+        if region is not None:
+            rows = [r for r in rows if region[0] * width <= r["box"][0] + r["box"][2] / 2 <= region[2] * width
+                    and region[1] * height <= r["box"][1] + r["box"][3] / 2 <= region[3] * height]
+
+        return [{"text": r["text"], "box": list(r["box"])} for r in rows], (width, height)
 
     def _guard(self) -> None:
         """Keys go to whatever window has the keyboard (another program or lane may take it): check it is still the chat app."""
@@ -341,7 +373,10 @@ class Messenger:
         if browser is None:
             raise MessagingError(f"{service.name} is not installed and there is no browser to open {service.name} Web in")
 
-        argv = [self.which(browser), "--new-window", service.url]
+        from riya.wake.apps import A11Y_FLAG, CHROMIUM_BINARIES
+
+        # a browser that starts with page accessibility on can be read from its tree: exact, silent, fast
+        argv = [self.which(browser), *([A11Y_FLAG] if browser in CHROMIUM_BINARIES else []), "--new-window", service.url]
 
         if self._spawn is not None:
             self._spawn(argv)
