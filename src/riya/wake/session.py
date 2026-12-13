@@ -17,12 +17,14 @@ Rules it enforces:
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
 
 from riya.voice.assistant import normalize, parse_yes_no, split_wake_word
 from riya.combiner import RollingSummary, merge_fallback
+from riya.paths import riya_home
 from riya.wake.barge import parse_barge
 from riya.wake.intents import plain_error
 
@@ -314,7 +316,7 @@ class PopupSession:
         if not keep_typed:
             self._typed.clear()
         woke = self.clock()
-        self.context.clear()
+        self._load_context()
         self._set(mode=mode, state="listening", transcript="", steps=[], answer="", partial="", sources=[], pending=None, closed=False,
                   hint="Listening..." if mode == "voice" else "Type what you want and press Enter")
 
@@ -650,6 +652,46 @@ class PopupSession:
             extra["first_words_seconds"] = round(self._first_text - started, 2)  # how long until the answer started to appear
         self.log(event="turn", text=goal, path=path, ok=ok, answer=summary[:160], run_seconds=round(self.clock() - started, 2),
                  sources=list(self.sources), **extra, **{k: v for k, v in meta.items() if k != "language"}, language=language)
+        self._remember_turn(goal, summary)
+
+    # -- remembering the conversation across wakes -------------------------------------------------
+
+    CHAT_GAP = 3 * 3600   # a wake within 3 hours continues the same conversation; older starts fresh
+
+    def _chat_file(self):
+        return riya_home() / "chat.json"
+
+    def _load_context(self) -> None:
+        """Carry the recent conversation into this wake, so "do it again", "yes I gave it" and the like have context."""
+
+        self.context.clear()
+
+        try:
+            data = json.loads(self._chat_file().read_text(encoding="utf-8"))
+
+            if time.time() - float(data.get("at", 0)) < self.CHAT_GAP:
+                self.context.older = data.get("older", "")
+                self.context.lines = list(data.get("lines", []))
+
+        except Exception:
+            pass
+
+    def _save_context(self) -> None:
+        try:
+            self._chat_file().write_text(json.dumps({"at": time.time(), "older": self.context.older, "lines": self.context.lines[-12:]}),
+                                         encoding="utf-8")
+
+        except Exception:
+            pass
+
+    def _remember_turn(self, goal: str, answer: str) -> None:
+        """Every exchange joins the running summary and is saved, so the next turn (even after the popup closes) has context."""
+
+        goal, answer = (goal or "").strip(), (answer or "").strip()
+
+        if goal:
+            self.context.add(f"you: {goal[:120]} -> me: {answer[:120]}")
+            self._save_context()
 
     def _english(self, goal: str, language: str) -> str:
         if language == "en":

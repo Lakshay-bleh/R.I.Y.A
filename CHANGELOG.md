@@ -1,6 +1,10 @@
-# v1.16.2 Things you open stay open
+# v1.17.0 RIYA remembers your conversation
 
-- Apps, websites and settings pages RIYA opens now keep running even when the assistant restarts in the background. Before, anything it opened could close by itself after a while.
+- RIYA now keeps the recent conversation in mind across wakes (for a few hours), so follow-ups like "do it again", "the same one" or "yes, I gave it" have context instead of starting blank. Every exchange is remembered and reused.
+
+# v1.17.0 RIYA remembers your conversation
+
+- RIYA now keeps the recent conversation in mind across wakes (for a few hours), so follow-ups like "do it again", "the same one" or "yes, I gave it" have context instead of starting blank. Every exchange is remembered and reused.
 
 # v1.16.1 Basics: open the app, unmute audio
 
