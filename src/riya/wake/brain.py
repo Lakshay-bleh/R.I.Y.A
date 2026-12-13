@@ -49,8 +49,12 @@ def needs_web(question: str) -> bool:
     return bool(FRESH.search(question or "") or RECENT_YEAR.search(question or ""))
 
 
-def chat_messages(question: str, facts=(), language: str = "en", today: datetime.date | None = None) -> list[dict]:
+def chat_messages(question: str, facts=(), language: str = "en", today: datetime.date | None = None, context: str = "") -> list[dict]:
     system = SYSTEM + f" Today is {today_words(today or datetime.date.today())}."
+
+    if context:
+        system += (" Earlier in this conversation: " + context + ". Use it to resolve references like 'it', 'that', 'the same', 'again', "
+                   "and to answer questions about what was just said or asked.")
 
     if facts:
         system += " Things you know (use one only if the question is about it): " + " ".join(f"- {f}" for f in facts)
@@ -94,7 +98,7 @@ class Brain:
 
     # -- the answer ----------------------------------------------------------------------
 
-    def answer(self, question: str, language: str = "en", heard: str = ""):
+    def answer(self, question: str, language: str = "en", heard: str = "", context: str = ""):
         """Events for one answer. `question` is in English; `language` is the language to answer in."""
 
         facts = self.recall(question)
@@ -104,7 +108,7 @@ class Brain:
 
             return
 
-        pieces = self.chat.stream(chat_messages(heard or question, facts, language, self.today()))
+        pieces = self.chat.stream(chat_messages(heard or question, facts, language, self.today(), context))
         held = ""
 
         for piece in pieces:
