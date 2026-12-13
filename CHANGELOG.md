@@ -1,3 +1,7 @@
+# v1.25.0 Self-teach notices a hedge
+
+- When RIYA answers "I don't have live access to that" without doing anything, that now counts as not knowing how, so it learns instead of just saying so.
+
 # v1.24.0 New software gets tools automatically
 
 - When you install something (a package you chose, a snap, a flatpak, a program in your own bin folders, a new app-menu entry), RIYA notices within minutes, builds a tool pack for it and tells you: "I learned 8 tools for ripgrep. The 3 that change things will ask you first." Programs with a hand-made pack get that one; others get one generated from their own `--help`; window apps get open and read.

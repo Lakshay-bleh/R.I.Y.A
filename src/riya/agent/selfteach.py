@@ -33,8 +33,9 @@ GIVE_UP_AFTER = 6          # lessons for one goal within LESSON_DAYS: stop tryin
 MATCH = 0.85
 FILLER = {"please", "can", "you", "could", "would", "the", "a", "an", "for", "me", "to", "my", "now", "just", "hey", "ok", "okay"}
 NOT_A_GAP = re.compile(r"declin|not approved|did not approve|not clear this is what|held for approval|blocked|you stopped|cancel", re.I)
-CANNOT = re.compile(r"\b(can'?t|cannot|could not|couldn'?t|unable|don'?t know how|no tool|not able to|do not have a tool)\b", re.I)
-ERRORISH = re.compile(r"^\W*(?:error|traceback|exception|failed)\b|['\"]error['\"]\s*:|\bhttp error\b|traceback \(most recent|\b(?:404|403|500|502|503)\b.{0,20}(?:not found|forbidden|error|unavailable)", re.I)
+CANNOT = re.compile(r"\b(?:can'?t|cannot|could not|couldn'?t|unable|don'?t know how|no tool|not able to|do not have a tool)\b|"
+                    r"\b(?:don'?t|do not) have (?:a |any )?(?:live |real-?time |direct |current )?(?:access|way|tool|ability|data)|no (?:live|real-?time) (?:access|data)", re.I)
+ERRORISH = re.compile(r"^\W*(?:error|traceback|exception|failed)\b|['\"]error['\"]\s*:|\berror\s*:|\bhttp error\b|traceback \(most recent|\b(?:404|403|500|502|503)\b.{0,20}(?:not found|forbidden|error|unavailable)", re.I)
 SAY = "learn.note"
 
 
@@ -144,6 +145,9 @@ def readable(text) -> str:
             return f"exit code {value['exit_code']}: {str(value.get('stderr') or value.get('stdout') or '').strip()[:200]}"
 
         return str(value.get("stdout") or "").strip()
+
+    if isinstance(value, dict) and set(value) == {"result"}:
+        return str(value["result"]).strip()
 
     return str(text).strip()
 
@@ -374,7 +378,7 @@ class Teacher:
             return False  # the model itself failed; the internet will not fix that
 
         if result.success:
-            return not result.steps and bool(CANNOT.search(result.summary))  # "no tool fits": it answered but did nothing
+            return not any(s.ok for s in result.steps) and bool(CANNOT.search(result.summary))  # "no tool fits": it answered but did nothing
 
         return True
 
