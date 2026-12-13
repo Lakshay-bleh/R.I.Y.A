@@ -529,8 +529,16 @@ def test_changes_are_shown_as_i_heard_before_they_run_and_a_typed_correction_win
                                                                           "set the volume to nineteen": ("volume", "Volume set to 19 percent.", True)})
     seen = []
     original = rig.session._set
-    rig.session._set = lambda **c: (seen.append(c.get("hint")), original(**c))[1]
-    threading.Timer(0.2, lambda: rig.session.act("submit", "set the volume to nineteen")).start()
+
+    def watch(**c):
+        seen.append(c.get("hint"))
+        result = original(**c)
+        if c.get("hint") == "I heard: set the volume to ninety":  # correct it while it is shown, not on a timer that slow CI can beat
+            rig.session.act("submit", "set the volume to nineteen")
+
+        return result
+
+    rig.session._set = watch
     rig.run(capture=FakeCapture())
 
     assert "I heard: set the volume to ninety" in seen and rig.spoken == ["Volume set to 19 percent."]
