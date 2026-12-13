@@ -1,3 +1,7 @@
+# v1.21.1 Messaging waits for WhatsApp
+
+- When sending a message, RIYA now waits for the search results to be listed before pressing Enter, and for the chat to open before reading its name, instead of pressing Enter too early on a slow moment.
+
 # v1.21.0 Messaging that is fast enough to use
 
 - Reading the screen with OCR no longer reloads the model for every picture: one worker stays loaded (and gives its memory back after a quiet minute-and-a-half), so a read takes about a second instead of ten. Every screen task gets faster, not just messaging.

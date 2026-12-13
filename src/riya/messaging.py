@@ -513,10 +513,26 @@ class Messenger:
         if not typed:
             raise MessagingError(f"I could not get into the {service.name} search box, so I stopped and sent nothing")
 
+        for _ in range(6):  # the results take a moment: pressing Enter before they are listed would open nothing
+            found, _size = self._look(LIST)
+            listed = " ".join(line["text"] for line in found).lower()
+
+            if any(word in listed for word in ("chats", "contacts", "messages") + service.nothing_found):
+                break
+
+            self.sleep(1.0)
+
         self._press("Return")
-        self.sleep(1.6)
-        lines, size = self._look(HEADER, LIST)  # the search results stay listed beside the chat that opened: one look reads both
-        title = header_title(lines, size, service)
+        title = ""
+
+        for _ in range(5):  # and the chat takes a moment to open
+            self.sleep(1.0)
+            lines, size = self._look(HEADER, LIST)  # the search results stay listed beside the chat that opened: one look reads both
+            title = header_title(lines, size, service)
+
+            if (title and name_matches(contact, title)) or any(word in " ".join(line["text"] for line in lines).lower() for word in service.nothing_found):
+                break
+
         candidates = chat_candidates(lines, size, service, contact)
         self.trace("chat", header=title, matches=len(candidates))
         screen = " ".join(line["text"] for line in lines).lower()

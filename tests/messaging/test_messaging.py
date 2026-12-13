@@ -15,6 +15,7 @@ def line(text, x, y, w=100, h=20):
 
 
 SIDEBAR = [line("start a new chat", 150, 200), line("Unread", 215, 253)]
+LISTED = [line("Chats", 150, 308)]
 LOGIN = [line("Scan the QR code to log in", 800, 400)]
 
 
@@ -72,6 +73,7 @@ def messenger(screens, eyes=None, **kw):
 
 HAPPY = [SIDEBAR,                                                       # ready
          [line("shikhar", 199, 180)],                                   # the name is in the search box
+         LISTED,                                                        # the results are listed
          chat("Shikhar Gautam Usict Cse 2027"),                         # the chat that opened
          chat("Shikhar Gautam Usict Cse 2027", draft="hello there")]    # the typed text waits in the box
 
@@ -111,7 +113,7 @@ def test_prepare_types_but_never_sends_and_names_the_real_chat():
 
 def test_prepare_stops_when_the_opened_chat_is_someone_else():
     eyes = FakeEyes()
-    screens = [SIDEBAR, [line("shikhar", 199, 180)], chat("Rohit Sharma")]
+    screens = [SIDEBAR, [line("shikhar", 199, 180)], LISTED, chat("Rohit Sharma")]
 
     with pytest.raises(MessagingError, match="Rohit Sharma.*sent nothing"):
         messenger(screens, eyes).prepare("whatsapp", "shikhar", "hi")
@@ -136,7 +138,7 @@ def test_never_presses_enter_when_the_name_did_not_land_in_the_search_box():
 
 def test_an_existing_draft_is_left_alone_and_only_our_typing_is_taken_back():
     eyes = FakeEyes()
-    screens = HAPPY[:3] + [chat("Shikhar Gautam Usict Cse 2027", draft="old draft hello there")]
+    screens = HAPPY[:4] + [chat("Shikhar Gautam Usict Cse 2027", draft="old draft hello there")]
 
     with pytest.raises(MessagingError, match="already a draft"):
         messenger(screens, eyes).prepare("whatsapp", "shikhar", "hello there")
@@ -221,7 +223,7 @@ def test_another_window_taking_the_keyboard_stops_the_typing():
 
 def test_a_message_with_line_breaks_is_one_line_so_it_cannot_send_early():
     eyes = FakeEyes()
-    result = messenger([SIDEBAR, [line("shikhar", 199, 180)], chat("Shikhar Gautam"), chat("Shikhar Gautam", draft="a b")], eyes).prepare("whatsapp", "shikhar", "a\nb")
+    result = messenger([SIDEBAR, [line("shikhar", 199, 180)], LISTED, chat("Shikhar Gautam"), chat("Shikhar Gautam", draft="a b")], eyes).prepare("whatsapp", "shikhar", "a\nb")
 
     assert result["text"] == "a b" and "\n" not in "".join(eyes.typed)
 
@@ -248,7 +250,7 @@ def test_a_thin_tree_falls_back_to_the_picture():
 
 def test_an_old_search_still_in_the_box_is_replaced_not_searched_as_one_long_word():
     eyes = FakeEyes()
-    screens = [SIDEBAR, [line("shikharshikhar", 199, 180)], [line("shikhar", 199, 180)], chat("Shikhar Gautam"), chat("Shikhar Gautam", draft="hello there")]
+    screens = [SIDEBAR, [line("shikharshikhar", 199, 180)], [line("shikhar", 199, 180)], LISTED, chat("Shikhar Gautam"), chat("Shikhar Gautam", draft="hello there")]
     result = messenger(screens, eyes).prepare("whatsapp", "shikhar", "hello there")
 
     assert result["chat"] == "Shikhar Gautam" and "ctrl+a" in eyes.keys and eyes.typed == ["shikhar", "shikhar", "hello there"]
@@ -258,6 +260,14 @@ def test_another_windows_text_in_the_strip_does_not_hide_the_message():
     rows = [line("Send \"hello\" to Shikhar? Approve Reject", 760, 1020, 400), line("hello there", 787, 1033)]
 
     assert text_in_box("hello there", compose_rows(rows, SIZE, WA, 11)) and not text_in_box("hello there", compose_rows([line("old hello there", 787, 1033)], SIZE, WA, 11))
+
+
+def test_enter_waits_until_the_search_results_are_listed():
+    eyes = FakeEyes()
+    screens = [SIDEBAR, [line("shikhar", 199, 180)], [line("Unread", 215, 253)], [line("Unread", 215, 253)], LISTED, chat("Shikhar Gautam"), chat("Shikhar Gautam", draft="hi")]
+    m = messenger(screens, eyes)
+
+    assert m.prepare("whatsapp", "shikhar", "hi")["chat"] == "Shikhar Gautam" and eyes.keys.count("Return") == 1
 
 
 # -- voice -------------------------------------------------------------------------------------------------
