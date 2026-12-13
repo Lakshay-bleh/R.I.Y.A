@@ -87,5 +87,60 @@ def generic_tools() -> list[Tool]:
     ]
 
 
+def learned_tools() -> list[Tool]:
+    """The packs RIYA generated for software installed later (see riya.apptools.learn). Never replaces a built-in tool."""
+
+    from riya.apptools import learn
+
+    tools = [spec_tool(spec) for spec in learn.learned_specs()]
+
+    for app, pack in learn.load_learned().items():
+        if pack.get("kind") != "gui":
+            continue
+
+        display = pack.get("display", app)
+        tools.append(Tool(name=f"{app}.open", description=f"Open {display} and read what it shows.", handler=_plain(lambda display=display: registry.gui(display)),
+                          input_schema={"type": "object", "properties": {}, "required": []}, metadata=_meta(app, "moderate", "open")))
+        tools.append(Tool(name=f"{app}.read", description=f"Read what {display} shows on screen now (it must be open).", handler=_plain(lambda display=display: registry.read_window(display)),
+                          input_schema={"type": "object", "properties": {}, "required": []}, metadata=_meta(app, "safe", "read screen")))
+
+    return tools
+
+
+def learning_tools() -> list[Tool]:
+    from riya.apptools import learn
+
+    def say(done: dict) -> str:
+        return learn.announcement(done)
+
+    def app_learn(app: str = ""):
+        name = (app or "").strip().lower()
+
+        if name in ("", "new", "new apps", "new software", "everything new"):
+            found = learn.scan(force=True)
+
+            if found.get("baseline"):
+                return {"ok": True, "baseline": True, "say": "I noted what is installed. From now on I learn each new program you install, and you can say learn followed by any program's name."}
+
+            return {"ok": True, "learned": found["learned"], "forgot": found["forgot"],
+                    "say": " ".join(say(d) for d in found["learned"]) or "Nothing new has been installed since I last looked."}
+
+        if name in ("all", "everything", "all my apps", "all apps"):
+            done = learn.learn_everything()
+
+            return {"ok": True, "learned": done, "say": f"I learned tools for {len(done)} programs: " + ", ".join(d["display"] for d in done[:10]) + ("..." if len(done) > 10 else "") if done else "I found nothing new to learn."}
+
+        done = learn.learn_named(name)
+
+        return {"ok": True, "learned": [done], "say": say(done)}
+
+    return [
+        Tool(name="app.learn", description="Learn tools for software that is installed: a program or app by name, 'new' for whatever was installed since the last look, or 'all'.",
+             handler=_plain(app_learn), input_schema={"type": "object", "properties": {"app": _str("Program or app name, or new / all")}, "required": []}, metadata=_meta("apps", "low", "learn new software")),
+        Tool(name="app.forget", description="Remove the tools RIYA learned for a program.", handler=_plain(lambda app: {"ok": True, "forgot": learn.forget(app)}),
+             input_schema={"type": "object", "properties": {"app": _str("Program name")}, "required": ["app"]}, metadata=_meta("apps", "low", "forget remove learned")),
+    ]
+
+
 def create_app_tools() -> list[Tool]:
-    return [*generic_tools(), *pack_tools()]
+    return [*generic_tools(), *learning_tools(), *pack_tools()]

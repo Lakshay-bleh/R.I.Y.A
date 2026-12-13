@@ -360,6 +360,8 @@ class Assistant:
         settings = config.load()
         threading.Thread(target=self.warm_up, daemon=True, name="riya-stt-warmup").start()
 
+        self.start_app_watch()
+
         if settings["enabled"]:
             try:
                 self.wake.start()
@@ -379,7 +381,30 @@ class Assistant:
             except Exception as error:
                 self.error = self.error or f"hotkey: {error}"
 
+    def start_app_watch(self) -> None:
+        """Learn tools for software as it gets installed, and say so (a notification and a line in the voice log)."""
+
+        try:
+            from riya.apptools.watch import AppWatcher
+
+            def announce(text: str) -> None:
+                from riya.wake.voicelog import log_turn
+
+                self.notify("Riya", text)
+                log_turn(event="app-learned", text=text)
+
+            self.app_watcher = AppWatcher(announce)
+            self.app_watcher.start()
+
+        except Exception as error:
+            self.error = self.error or f"app watch: {error}"
+
     def stop(self) -> None:
+        watcher = getattr(self, "app_watcher", None)
+
+        if watcher is not None:
+            watcher.stop()
+
         self.wake.stop()
         self.views.close()
 

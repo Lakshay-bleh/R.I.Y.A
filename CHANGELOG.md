@@ -1,3 +1,9 @@
+# v1.24.0 New software gets tools automatically
+
+- When you install something (a package you chose, a snap, a flatpak, a program in your own bin folders, a new app-menu entry), RIYA notices within minutes, builds a tool pack for it and tells you: "I learned 8 tools for ripgrep. The 3 that change things will ask you first." Programs with a hand-made pack get that one; others get one generated from their own `--help`; window apps get open and read.
+- Only plainly read-only commands run without asking; everything else a learned pack can do asks first. Uninstalled programs are forgotten.
+- Say "learn my new apps", "learn <program>" or "learn everything", or use `riya tools learn`, `riya tools learned`, `riya tools forget <name>`.
+
 # v1.23.0 RIYA teaches itself
 
 - When RIYA fails at something it no longer just reports the error: it says "I don't know how yet - let me learn", searches the web for how, reads the best pages, has its own local model work out a small tool or a few steps, tries it once (with the usual safety and approvals), and saves it. About two minutes at most, three tries.
