@@ -31,6 +31,11 @@ def isolated_riya_home(tmp_path, monkeypatch):
     schedules, daemon token) out of the real ~/.riya during tests."""
 
     monkeypatch.setenv("RIYA_HOME", str(tmp_path / "riya-home"))
+    # The model router plans for a fixed machine (the owner's laptop), not whatever runs the tests.
+    monkeypatch.setenv("RIYA_HW_PROFILE", "this-laptop")
+
+    for name in ("RIYA_FORCE_MODEL", "RIYA_FORCE_MODEL_HEAVY", "RIYA_FORCE_MODEL_LIGHT"):
+        monkeypatch.delenv(name, raising=False)
 
     # Never let a developer's real keys or Ollama change what auto-pick does.
     for name in (

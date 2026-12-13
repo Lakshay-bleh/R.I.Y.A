@@ -128,23 +128,23 @@ def machine(ram=14, vram=0, system="Linux", apple=False):
     return Machine(system, 8, ram, vram, "gpu" if vram else "", apple)
 
 
-@pytest.mark.parametrize("m,tier,chat,planner", [
-    (machine(4), "low", "qwen3.5:2b-q4_K_M", None),
-    (machine(14, 4), "mid", "qwen3.5:4b-q4_K_M", None),
-    (machine(16), "mid", "qwen3.5:4b-q4_K_M", None),
-    (machine(32, 12), "high", "qwen3.5:4b-q4_K_M", "qwen3.5:8b"),
-    (machine(16, 0, "Darwin", True), "high", "qwen3.5:4b-q4_K_M", "qwen3.5:8b"),
+@pytest.mark.parametrize("m,tier,chat,planner,vision", [
+    (machine(4), "low", "qwen3.5:0.8b", None, "qwen3.5:0.8b"),
+    (machine(14, 4), "mid", "qwen3.5:2b-q4_K_M", "qwen3.5:4b-q4_K_M", "qwen3.5:4b-q4_K_M"),
+    (machine(16), "mid", "qwen3.5:0.8b", "qwen3.5:4b-q4_K_M", "qwen3.5:0.8b"),
+    (machine(32, 12), "high", "qwen3.5:9b", None, "llama3.2-vision:11b"),
+    (machine(16, 0, "Darwin", True), "high", "qwen3.5:4b-q4_K_M", "qwen3.5:9b", "llama3.2-vision:11b"),
 ])
-def test_plan_matches_hardware(m, tier, chat, planner):
+def test_plan_matches_hardware(m, tier, chat, planner, vision):
     plan = plan_for(m)
 
     assert m.tier == tier and plan.chat.ollama == chat
     assert (plan.planner.ollama if plan.planner else None) == planner
-    assert plan.vision.ollama == "moondream" and plan.embed.ollama == "nomic-embed-text"
+    assert plan.vision.ollama == vision and plan.embed.ollama == "nomic-embed-text:latest"
 
 
 def test_vision_model_stays_under_two_gigabytes():
-    assert plan_for(machine()).vision.size_gb < 2
+    assert plan_for(machine()).vision.size_gb < 2  # a CPU-only 14 GB machine gets the tiny picture model
 
 
 def test_detect_machine_with_injected_probes():
@@ -280,8 +280,8 @@ def test_setup_shows_sizes_asks_then_pulls_only_missing_models():
     client = FakeClient(installed=["qwen3.5:4b-q4_K_M", "nomic-embed-text:latest"])
     code, out = run_setup(client)
 
-    assert code == 0 and client.pulled == ["moondream"]
-    assert "~1.7 GB" in out and "Download total" in out
+    assert code == 0 and client.pulled == ["qwen3.5:2b-q4_K_M"]
+    assert "~1.9 GB" in out and "Download total" in out
 
 
 def test_setup_declined_downloads_nothing():
@@ -299,7 +299,7 @@ def test_setup_plan_only_never_downloads():
 
 
 def test_setup_already_complete():
-    client = FakeClient(installed=["qwen3.5:4b-q4_K_M", "moondream:latest", "nomic-embed-text:latest"])
+    client = FakeClient(installed=["qwen3.5:2b-q4_K_M", "qwen3.5:4b-q4_K_M", "nomic-embed-text:latest"])
     code, out = run_setup(client)
 
     assert code == 0 and "already installed" in out
@@ -314,7 +314,7 @@ def test_setup_installs_ollama_after_confirmation(monkeypatch):
                           which=lambda n: "/bin/" + n)
 
     assert ran and ran[0][0] == "sh" and "Install Ollama" not in out and code == 0
-    assert set(client.pulled) == {"moondream", "qwen3.5:4b-q4_K_M", "nomic-embed-text"}
+    assert set(client.pulled) == {"qwen3.5:2b-q4_K_M", "qwen3.5:4b-q4_K_M", "nomic-embed-text:latest"}
 
 
 def test_setup_refuses_to_install_ollama_without_a_yes(monkeypatch):
@@ -345,7 +345,7 @@ def test_gguf_fallback_downloads_with_huggingface_and_registers(monkeypatch, tmp
     code = local_setup.setup_gguf(machine(14, 4), out=lines.append, assume_yes=True,
                                   download=lambda repo_id, filename: calls.update(repo=repo_id, file=filename) or str(f))
 
-    assert code == 0 and calls["repo"].startswith("Qwen/") and stored["name"] == "qwen2.5-3b-instruct-q4_k_m"
+    assert code == 0 and calls["repo"].startswith("Qwen/") and stored["name"] == "qwen2.5-1.5b-instruct-q4_k_m"
 
 
 def test_first_run_offers_setup_only_without_a_model(monkeypatch):

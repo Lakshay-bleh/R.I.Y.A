@@ -19,11 +19,10 @@ class ModelSpec:
         return f"{self.role:<8} {self.ollama:<26} ~{self.size_gb:.1f} GB"
 
 
-CHAT_2B = ModelSpec("chat", "qwen3.5:2b-q4_K_M", 2.7, "Qwen/Qwen2.5-1.5B-Instruct-GGUF", "qwen2.5-1.5b-instruct-q4_k_m.gguf")
-CHAT_4B = ModelSpec("chat", "qwen3.5:4b-q4_K_M", 3.4, "Qwen/Qwen2.5-3B-Instruct-GGUF", "qwen2.5-3b-instruct-q4_k_m.gguf")
-PLANNER_8B = ModelSpec("planner", "qwen3.5:8b", 6.0)
-VISION = ModelSpec("vision", "moondream", 1.7)
-EMBED = ModelSpec("embed", "nomic-embed-text", 0.3)
+def spec_for(role: str, info) -> ModelSpec:
+    """A download line for a registry row (the names live only in riya.local.registry)."""
+
+    return ModelSpec(role, info.name, info.size_gb, info.gguf_repo, info.gguf_file)
 
 
 @dataclass
@@ -34,25 +33,30 @@ class Plan:
     embed: ModelSpec
 
     def specs(self) -> list[ModelSpec]:
-        return [s for s in (self.chat, self.planner, self.vision, self.embed) if s]
+        seen, out = set(), []
+
+        for spec in (self.chat, self.planner, self.vision, self.embed):
+            if spec and spec.ollama not in seen:  # one model can serve two jobs: download it once
+                seen.add(spec.ollama)
+                out.append(spec)
+
+        return out
 
     def total_gb(self) -> float:
         return sum(s.size_gb for s in self.specs())
 
 
 def plan_for(machine: Machine) -> Plan:
-    """A chat/tool model, a small vision model and an embedding model.
+    """A chat model, a bigger model for hard work when it differs, a vision model and an embedder,
+    all chosen by the router for this machine's memory. The same code gives a 2B on a small laptop
+    and a much larger model on a big machine."""
 
-    Small machines get one small model; machines with room get a faster
-    small model for routing plus a bigger one for planning and checking.
-    """
+    from riya.local.router import recommend
 
-    tier = machine.tier
+    light = recommend("light", machine)
+    heavy = recommend("heavy", machine)
+    vision = recommend("vision", machine)
+    embed = recommend("embed", machine)
+    planner = heavy if heavy and light and heavy.key != light.key and heavy.params > light.params else None
 
-    if tier == "low":
-        return Plan(CHAT_2B, None, VISION, EMBED)
-
-    if tier == "mid":
-        return Plan(CHAT_4B, None, VISION, EMBED)
-
-    return Plan(CHAT_4B, PLANNER_8B, VISION, EMBED)
+    return Plan(spec_for("chat", light), spec_for("planner", planner) if planner else None, spec_for("vision", vision), spec_for("embed", embed))

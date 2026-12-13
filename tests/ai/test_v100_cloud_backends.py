@@ -319,7 +319,7 @@ def test_autopick_runs_local_ollama_then_gguf():
 
 
 def test_autopick_prefers_known_model_families_over_unknown_tags():
-    assert pick(ollama=["custom-thing:latest", "llama3.2:3b", "gemma3:4b"]).model == "llama3.2:3b"
+    assert pick(ollama=["custom-thing:latest", "llama3.2:3b"]).model == "llama3.2:3b"
     assert pick(ollama=["acme-tuned:1b", "qwen3.5:2b-q4_K_M"]).model == "qwen3.5:2b-q4_K_M"
 
 

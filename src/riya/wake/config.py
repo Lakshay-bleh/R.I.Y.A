@@ -53,10 +53,20 @@ def command_model(settings: dict | None = None, gpu=has_gpu) -> str:
     if chosen != "auto":
         return chosen
 
-    if settings.get("languages") == "en":
-        return "base.en"
+    from riya.local.profiles import effective_machine
 
-    return "small" if gpu() else "base"
+    machine = effective_machine()
+
+    if not machine.profile or gpu is not has_gpu:
+        # the speech library's own check for a usable card (or one a caller supplied) beats nvidia-smi
+        if gpu() and machine.vram_gb < 2:
+            machine.vram_gb = 4.0  # a card exists that nvidia-smi did not report; assume a small one
+        elif not gpu():
+            machine.vram_gb = 0.0
+
+    from riya.local.router import stt_model
+
+    return stt_model(machine, english_only=settings.get("languages") == "en")
 
 
 def save(**changes) -> dict:

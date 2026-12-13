@@ -742,11 +742,11 @@ def cmd_setup(args: list[str]) -> int:
 
 
 def cmd_models(args: list[str]) -> int:
-    from riya.local.setup import models_report
+    from riya.cli_models import cmd_models as run
 
     _init_config()
 
-    return models_report()
+    return run(args)
 
 
 def _local_chat(cloud=None):
