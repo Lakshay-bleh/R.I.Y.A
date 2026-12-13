@@ -1,3 +1,10 @@
+# v1.21.0 Messaging that is fast enough to use
+
+- Reading the screen with OCR no longer reloads the model for every picture: one worker stays loaded (and gives its memory back after a quiet minute-and-a-half), so a read takes about a second instead of ten. Every screen task gets faster, not just messaging.
+- Sending a message reads only the strips of the screen it needs (the search box, the chat's name, the message box) instead of the whole picture.
+- An old search still sitting in WhatsApp's search box is replaced instead of being typed after.
+- Text from another window (like RIYA's own popup) lying over the message box no longer hides your typed message from the check.
+
 # v1.20.2 Teach RIYA yourself
 
 - Add your own abilities: `riya tools new <name> [--api|--file|--basic]` scaffolds a tool you edit in ~/.riya/tools (REST APIs, your own server, data). A full guide (screen reading with pixel positions, mouse/keyboard, a new voice phrase, built-in tools) is in docs/Teaching.md.
