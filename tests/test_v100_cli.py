@@ -11,11 +11,7 @@ from riya.ai.toolturn import ToolCall, ToolTurn
 
 
 def test_version_is_1_4_3_and_matches_changelog():
-<<<<<<< HEAD
     assert __version__ == "1.17.0"
-=======
-    assert __version__ == "1.17.0"
->>>>>>> 5ce72cd (1.17.0: remember the conversation across wakes (persistent rolling context))
 
 
 def test_dispatch_ignores_non_subcommands():
