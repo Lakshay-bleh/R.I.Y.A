@@ -1,3 +1,20 @@
+# v1.11.0 System access: kernel to application
+
+Added
+- `system.*` tools (Linux; other systems get a plain "not available on this system"): `root_run` (any command as root through `sudo -n`, never a prompt, output capped, always asks),
+  `access_check` (sudo without password, polkit rule, hardware groups, kernel log, accessibility, screen portal, input, each with the plain fix).
+- Kernel: `modules`, `module_info`, `module_load/unload`, `sysctl_get/set/persist` (persist writes /etc/sysctl.d/90-riya.conf), `dmesg` (level, since, grep), `kernel` (version, boot parameters),
+  `drivers` (lspci -k, lsusb -t), `hardware` (CPU, RAM, GPU), `temperatures` (sensors, fans, GPU), `disk_health` (SMART).
+- Processes: `processes` (top by CPU, RAM or GPU), `kill` (also root processes), `renice`, `limit` (CPU/RAM through systemd), `who_uses` (file or port).
+- Services and boot: `service_status/control/logs`, `failed_units`, `boot_time`, `timers`.
+- Packages: `pkg_search/install/remove/upgrade_all/held/autoremove` for apt, snap and flatpak; pip and npm globally by name.
+- Disks: `disks`, `disk_usage`, `mount`, `unmount`, `disk_format` and `disk_partition` (dangerous: device must be repeated as confirm_device and must not be mounted).
+- Network: `firewall_status/rule` (ufw, else nftables), `hosts/hosts_add`, `dns`, `routes`, `interface` up/down.
+- Power and firmware: `power_profile/_set`, `power_action` (suspend, hibernate, reboot, shutdown), `battery_health`, `firmware_updates` (lists), `firmware_install`.
+- Users: `users`, `add_to_group`, `last_logins`.
+- Spoken: "how hot is my laptop", "what's using my CPU / memory / GPU", "is anything failing", "any kernel errors", "how much disk is left", "update my laptop" (asks first).
+- Names are checked before use and commands run as argument lists, never through a shell. `system.root_run` is refused for the same never-allowed commands as `os.run`.
+
 # v1.10.2 Reach fixes
 
 - Adding an event keeps the time that was said ("tomorrow at 3"), and sending mail works when a draft number is wrong but the message is given.

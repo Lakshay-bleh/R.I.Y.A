@@ -37,7 +37,7 @@ NEVER_ALLOWED = [
 ]
 
 # Tools whose string arguments are executed as commands.
-COMMAND_TOOLS = {"os.run", "shell.execute"}
+COMMAND_TOOLS = {"os.run", "shell.execute", "system.root_run"}
 
 
 def _strings(value):
