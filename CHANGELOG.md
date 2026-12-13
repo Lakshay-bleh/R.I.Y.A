@@ -1,3 +1,7 @@
+# v1.16.2 Things you open stay open
+
+- Apps, websites and settings pages RIYA opens now keep running even when the assistant restarts in the background. Before, anything it opened could close by itself after a while.
+
 # v1.16.1 Basics: open the app, unmute audio
 
 - "Open WhatsApp" (Spotify, Slack, ...) opens the installed app instead of the web version in the browser; Google/YouTube/Gmail/Maps still open in the browser.
