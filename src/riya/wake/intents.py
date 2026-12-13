@@ -590,6 +590,7 @@ APPS = {
     "win32": {"terminal": ["wt"], "calculator": ["calc"], "notepad": ["notepad"], "files": ["explorer"], "file manager": ["explorer"],
               "settings": ["cmd", "/c", "start", "ms-settings:"], "paint": ["mspaint"]},
 }
+WEB_ONLY = {"google", "maps", "gmail", "youtube", "browser", "the browser"}  # web destinations, not an app, even if one fuzzy-matches
 SITES = {"youtube": "https://www.youtube.com", "gmail": "https://mail.google.com", "google": "https://www.google.com",
          "github": "https://github.com", "maps": "https://maps.google.com", "wikipedia": "https://www.wikipedia.org",
          "browser": "https://www.google.com", "the browser": "https://www.google.com", "netflix": "https://www.netflix.com",
@@ -602,6 +603,17 @@ def _open_thing(name: str, system: str | None = None, popen=subprocess.Popen, wh
     table = APPS["linux" if system.startswith("linux") else system] if (system.startswith("linux") or system in APPS) else {}
 
     def go(run):
+        from riya.wake.apps import find_app, installed_apps, launch
+
+        # An installed app wins over its website ("open WhatsApp" -> the WhatsApp app, not web.whatsapp.com in the browser),
+        # except for pure-web names (google/youtube/gmail/maps) and the browser itself.
+        app = find_app(name, installed_apps(system)) if name not in WEB_ONLY else None
+
+        if app is not None:
+            launch(app, system)
+
+            return f"Opening {app.name}."
+
         if name in SITES:
             open_url(SITES[name], opener)
 
@@ -619,16 +631,7 @@ def _open_thing(name: str, system: str | None = None, popen=subprocess.Popen, wh
 
             return f"Opening {name}."
 
-        from riya.wake.apps import find_app, installed_apps, launch
-
-        app = find_app(name, installed_apps(system))
-
-        if app is None:
-            raise LookupError(f"I could not find an app called {name} on this computer")
-
-        launch(app, system)
-
-        return f"Opening {app.name}."
+        raise LookupError(f"I could not find an app called {name} on this computer")
 
     return go
 
@@ -1141,10 +1144,10 @@ def match(text: str, system: str | None = None) -> Intent | None:
     if re.fullmatch(r"(?:turn |make )?(?:it |the volume |the sound )?(?:down|quieter|softer)|(?:volume|sound) down|(?:lower|reduce|decrease|turn down) (?:the )?(?:volume|sound)|quieter", t):
         return intent("volume down", _step("os.volume_get", "os.volume_set", "volume", "Volume", -10), True)
 
-    if re.fullmatch(r"mute(?: (?:the )?(?:volume|sound|speakers|computer|laptop))?|silence", t):
+    if re.fullmatch(r"mute(?: (?:the )?(?:volume|sound|audio|speakers?|computer|laptop))?|silence(?: (?:the )?(?:volume|sound|audio|speakers?))?", t):
         return intent("mute", _mute(True), True)
 
-    if re.fullmatch(r"unmute(?: (?:the )?(?:volume|sound|speakers))?|turn (?:the )?sound back on", t):
+    if re.fullmatch(r"unmute(?: (?:the )?(?:volume|sound|audio|speakers?|computer|laptop))?|turn (?:the )?(?:sound|volume|audio) back on|(?:turn|switch) (?:the )?(?:sound|audio|volume) on", t):
         return intent("unmute", _mute(False), True)
 
     # brightness
