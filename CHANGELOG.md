@@ -1,3 +1,13 @@
+# v1.16.0 Add to a task while it runs
+
+Added
+- While RIYA works you can say "also ..." or "add ..." and the new request is folded into the running task. A small local model merges the original goal, a short running summary of what is already done, and your note into one updated instruction; the task carries on with it without redoing finished steps. If the task had just finished, it starts again cleanly from that instruction.
+- The working context stays small: the summary keeps the last few steps word for word and squeezes older ones into one line, and follow-up questions in the same chat start from a short summary of earlier turns.
+- Only two working units plus the combiner: no extra models are started.
+
+Fixed
+- Hands-free mode: the intent check judges one step of a longer request fairly (a compound request no longer fails the 4b check), and spoken "About to ..." prompts read naturally ("About to power: action restart").
+
 # v1.15.0 Work on your own (hands-free mode, with a safety check)
 
 Added

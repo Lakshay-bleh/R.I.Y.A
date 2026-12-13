@@ -49,6 +49,7 @@ class Job:
         self.pending: dict | None = None
         self._answer: bool | None = None
         self.cancelled = False
+        self._notes: list[str] = []
         self._cond = threading.Condition()
 
     def cancel(self) -> bool:
@@ -66,6 +67,18 @@ class Job:
             self._cond.notify_all()
 
             return True
+
+    def add_note(self, text: str) -> None:
+        """An instruction merged from something the user added while this runs; the agent picks it up at its next step."""
+
+        with self._cond:
+            self._notes.append(text)
+
+    def take_notes(self) -> list[str]:
+        with self._cond:
+            notes, self._notes = self._notes, []
+
+            return notes
 
     def event(self, kind: str, **data) -> None:
         if self.cancelled:
@@ -237,6 +250,9 @@ class DaemonState:
                     return
 
                 kwargs = {"fast": True} if fast and _accepts(self.agent_runner, "fast") else {}
+
+                if _accepts(self.agent_runner, "inbox"):
+                    kwargs["inbox"] = job.take_notes
 
                 if source == "popup" and interactive and _accepts(self.agent_runner, "gate"):
                     from riya.autonomy import Gate

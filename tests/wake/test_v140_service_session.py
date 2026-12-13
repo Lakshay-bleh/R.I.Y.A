@@ -957,3 +957,66 @@ def test_ask_voice_returns_the_spoken_answer_and_no_answer_means_no():
     denied.go = threading.Event()
     denied.go.set()
     assert denied.session.ask_voice("About to restart.", timeout=5) is False
+
+
+# ------------------------------------------------------------------ the combiner (1.16)
+
+
+class NoteJob(CancellableJob):
+    """A task that takes notes and ends once told to."""
+
+    def __init__(self):
+        super().__init__()
+        self.notes = []
+        self.finish = threading.Event()
+
+    def add_note(self, text):
+        self.notes.append(text)
+
+    def take_notes(self):
+        notes, self.notes = self.notes, []
+
+        return notes
+
+    def to_dict(self, since=0):
+        if self.finish.is_set() and self.status == "running":
+            self.status = "done"
+
+        return super().to_dict(since)
+
+
+def test_a_spoken_note_is_combined_with_the_goal_and_progress_and_handed_to_the_task():
+    rig = Barge(said=["also check the weather"])
+    rig.job = job = NoteJob()
+    rig.session.submit = lambda goal: job
+    calls = []
+    rig.session.combine = lambda goal, summary, note: calls.append((goal, summary, note)) or f"{goal}; plus {note}"
+    rig.go = threading.Event()
+    done = start(rig)
+    rig.go.set()
+
+    assert wait_for(lambda: job.notes)
+    job.finish.set()
+    assert done.wait(5)
+    assert calls and calls[0][0] == "do the long task" and calls[0][2] == "check the weather"
+    assert any(f.get("event") == "combine" and "plus check the weather" in f.get("instruction", "") for f in rig.logged)
+    assert any(f.get("event") == "summary" for f in rig.logged)
+
+
+def test_a_note_that_arrives_after_the_task_finished_restarts_it_cleanly():
+    rig = Barge(said=["also check the weather"])
+    first, second = NoteJob(), NoteJob()
+    second.finish.set()
+    goals = []
+    jobs = [first, second]
+    rig.session.submit = lambda goal: goals.append(goal) or jobs.pop(0)
+    rig.session.combine = lambda goal, summary, note: f"RESTART {goal} + {note}"
+    first.take_notes = lambda: first.__class__.take_notes(first)
+    rig.go = threading.Event()
+    original = first.add_note
+    first.add_note = lambda text: (original(text), first.finish.set())  # the task ends just as the note arrives
+    done = start(rig)
+    rig.go.set()
+
+    assert done.wait(8)
+    assert len(goals) == 2 and goals[1].startswith("RESTART do the long task + check the weather")

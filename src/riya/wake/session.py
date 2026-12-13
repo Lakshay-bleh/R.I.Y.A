@@ -22,6 +22,7 @@ import threading
 import time
 
 from riya.voice.assistant import normalize, parse_yes_no, split_wake_word
+from riya.combiner import RollingSummary, merge_fallback
 from riya.wake.barge import parse_barge
 from riya.wake.intents import plain_error
 
@@ -149,12 +150,17 @@ class PopupSession:
     def __init__(self, listen, transcribe, submit, speak, chime, open_view, fast=None, log=None, follow_up_seconds: float = 8.0,
                  speak_enabled: bool = True, busy=None, release=None, heard_seconds: float = HEARD_SECONDS, clock=time.monotonic,
                  translate=None, localize=None, notify=None, agent_cap: float = AGENT_CAP_SECONDS, wake_had_command=None,
-                 stop_speaking=None, listen_short=None):
+                 stop_speaking=None, listen_short=None, combine=None, squeeze=None):
         self.listen = listen              # listen(timeout, cancel_event) -> pcm bytes (b'' if nobody spoke)
         self.wake_had_command = wake_had_command  # () -> True/False: words after "Riya" in the wake utterance (None = unknown)
         self.stop_speaking = stop_speaking or (lambda: None)
         self.listen_short = listen_short or listen  # listen_short(timeout, cancel): also catches a one-word command like "stop"
         self.notes: list[str] = []          # extra things said while a task runs ("also ...")
+        self.combine = combine or merge_fallback   # combine(goal, summary, note) -> one updated instruction
+        self.progress = RollingSummary(squeeze)     # what the running task has done so far (small, rolling)
+        self.context = RollingSummary(squeeze)      # earlier turns of this chat, kept short and reused
+        self._goal_now = ""
+        self._folding: list[threading.Thread] = []
         self._barging = False               # the barge-in listener owns the microphone during a task
         self._restart: str | None = None
         self.transcribe = transcribe      # transcribe(pcm) -> {"text", "avg_logprob", "no_speech_prob", "seconds"}
@@ -308,6 +314,7 @@ class PopupSession:
         if not keep_typed:
             self._typed.clear()
         woke = self.clock()
+        self.context.clear()
         self._set(mode=mode, state="listening", transcript="", steps=[], answer="", partial="", sources=[], pending=None, closed=False,
                   hint="Listening..." if mode == "voice" else "Type what you want and press Enter")
 
@@ -725,11 +732,16 @@ class PopupSession:
 
         return bool(self._typed)
 
-    def _run_agent(self, goal: str) -> str:
+    def _run_agent(self, goal: str, restarted: bool = False) -> str:
+        shown = goal
+        goal = self._with_context(goal)
         job = self.submit(goal)
         self._job = job
         seen = 0
         self.notes = []
+        self.progress.clear()
+        self._goal_now = shown
+        self._folding = []
         stop = threading.Event()
         listener = threading.Thread(target=self._barge_loop, args=(job, stop), daemon=True, name="riya-barge-in")
         self._barging = True
@@ -744,7 +756,11 @@ class PopupSession:
 
                 for event in data["events"]:
                     if event["kind"] == "call":
-                        self._set(steps=self.steps + [friendly_step(event["tool"], event.get("arguments"))])
+                        step = friendly_step(event["tool"], event.get("arguments"))
+                        self.progress.add(step)
+                        self._set(steps=self.steps + [step])
+                    elif event["kind"] == "result" and not event.get("ok", True):
+                        self.progress.mark_failed()
 
                 self._set(hint=f"Working on it... {int(self.clock() - started)} s  (Esc or say \"Riya stop\" to stop)", notes=list(self.notes))
 
@@ -763,10 +779,34 @@ class PopupSession:
         if self._closed_event.is_set() and job.status == "running":
             self._cancel_job(job)  # Esc: the task stops too, not just the window
 
+        for thread in self._folding:
+            thread.join(timeout=25)  # a note still being folded in is not lost
+
         summary = (job.summary or "Done.").strip()
+        left = job.take_notes() if hasattr(job, "take_notes") else []
+
+        if left and not restarted and job.status in ("done", "error") and not self._closed_event.is_set():
+            # the task finished before the note could reach it: start again cleanly, with what was done as context
+            self.log(event="combine-restart", instruction=left[-1][:200])
+            self.progress.add(f"finished: {summary[:80]}")
+
+            return self._run_agent(left[-1], restarted=True)
+
+        self.log(event="summary", goal=shown[:100], progress=self.progress.text(300), notes=len(self.notes), status=job.status)
+
+        if job.status != "cancelled":
+            self.context.add(f"asked: {shown[:70]} -> {summary[:80]}")
+
         self._set(state="answer", answer=summary, pending=None, hint="")
 
         return summary
+
+    def _with_context(self, goal: str) -> str:
+        """Follow-up turns of one chat start from a short summary of the earlier ones, so the working context stays small."""
+
+        earlier = self.context.text(400) if self.context else ""
+
+        return f"{goal}\n(Earlier in this chat: {earlier})" if earlier else goal
 
     # -- speaking over a running task -------------------------------------------------------
 
@@ -782,6 +822,23 @@ class PopupSession:
             self.stop_speaking()
         except Exception:
             pass
+
+    def _fold_note(self, job, note: str) -> None:
+        """The third unit: goal + what is done so far + the new note -> one updated instruction for the running task."""
+
+        try:
+            summary = self.progress.text(500)
+            instruction = self.combine(self._goal_now, summary, note)
+
+        except Exception:
+            summary, instruction = "", merge_fallback(self._goal_now, "", note)
+
+        add = getattr(job, "add_note", None)
+
+        if add is not None:
+            add(instruction)
+
+        self.log(event="combine", note=note[:120], progress=summary[:200], instruction=instruction[:240])
 
     def _barge_loop(self, job, stop: threading.Event) -> None:
         """While a task runs, keep listening for "stop", "approve", "deny" or "also ..." and act at once."""
@@ -820,6 +877,9 @@ class PopupSession:
         elif kind == "note":
             self.notes.append(argument)
             self._set(notes=list(self.notes))
+            fold = threading.Thread(target=self._fold_note, args=(job, argument), daemon=True, name="riya-combine")
+            self._folding.append(fold)
+            fold.start()
 
         return kind
 

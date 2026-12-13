@@ -102,7 +102,7 @@ def describe(tool_name: str, arguments: dict | None) -> str:
     words = friendly_step(tool_name, arguments).lower()
     details = ", ".join(f"{k} {str(v)[:60]}" for k, v in (arguments or {}).items() if v not in (None, "", [], {}))
 
-    return f"{words} ({tool_name}: {details})" if details else f"{words} ({tool_name})"
+    return f"{words}: {details} [{tool_name}]" if details else f"{words} [{tool_name}]"
 
 
 @dataclass
@@ -123,10 +123,11 @@ def word_rule(transcript: str, tool_name: str) -> str | None:
 
 PROMPT = (
     "A voice assistant heard the user say:\n\"{said}\"\n"
-    "It is about to run this action: {action}\n"
-    "Does the action do what the user asked, and nothing more? Be strict: a different action, a different target, "
-    "or anything destructive the user did not ask for is a NO.\n"
-    'Answer with JSON only: {{"match": true or false, "means": "<one short line: what the action does>"}}'
+    "To carry that out it is about to run ONE step: {action}\n"
+    "The request may need other steps too (they are not judged here). Say match=true if this step is something the user "
+    "asked for or clearly needs for what they asked. Say match=false if it has a different target, the opposite effect, "
+    "or is destructive or unrelated in a way the user did not ask for.\n"
+    'Answer with JSON only: {{"match": true or false, "means": "<one short line: what the step does>"}}'
 )
 
 
@@ -219,7 +220,7 @@ class Gate:
         if kind == "safe":
             return None
 
-        plain = describe(name, arguments).split(" (")[0]
+        plain = describe(name, arguments).rsplit(" [", 1)[0]
 
         if kind == "catastrophic":
             allowed = bool(self.ask(f"About to {plain}. Say approve to go ahead.", self.timeout))

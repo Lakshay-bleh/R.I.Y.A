@@ -38,6 +38,9 @@ class Assistant:
         self.quick_chat = QuickChat()
         self.memories = Memories()
         self.translator = Translator(self.quick_chat)
+        from riya.combiner import Combiner
+
+        self.combiner = Combiner()
         self.brain = Brain(self.quick_chat, self.memories, localize=self.translator.to_language)
         self._voice_downloads: set[str] = set()
         self.error = ""
@@ -45,6 +48,8 @@ class Assistant:
         settings = config.load()
         self.session = PopupSession(
             listen=lambda timeout, cancel=None: self.wake.capture(start_timeout=timeout, cancel=cancel),
+            combine=self.combiner.merge,
+            squeeze=self.combiner.squeeze,
             listen_short=lambda timeout, cancel=None: self.wake.capture(start_timeout=timeout, silence=0.7, max_seconds=8.0, cancel=cancel, min_speech=0.25),
             transcribe=self.transcribe,
             submit=lambda goal: state.submit(goal, False, True, source="popup", fast=True),
@@ -157,7 +162,7 @@ class Assistant:
             found = self.state.tool_service().get_tool(tool)
 
             if found is not None and classify(found, arguments) == "catastrophic":
-                plain = describe(tool, arguments).split(" (")[0]
+                plain = describe(tool, arguments).rsplit(" [", 1)[0]
 
                 if not self.session.ask_voice(f"About to {plain}. Say approve to go ahead."):
                     raise RuntimeError("You did not approve it, so I did not do it")

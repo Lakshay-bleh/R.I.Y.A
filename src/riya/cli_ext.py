@@ -556,9 +556,9 @@ def cmd_daemon(args: list[str]) -> int:
 
     manager = ConnectionManager()
 
-    def runner(goal, confirm, autonomous, on_event, fast=False, gate=None):
+    def runner(goal, confirm, autonomous, on_event, fast=False, gate=None, inbox=None):
         # voice requests: the small model, and no second "did it work?" model call (the user hears the result)
-        return run_agent(goal, confirm, autonomous, on_event=on_event, connections=manager, small=fast, self_check=False if fast else None, gate=gate)
+        return run_agent(goal, confirm, autonomous, on_event=on_event, connections=manager, small=fast, self_check=False if fast else None, gate=gate, inbox=inbox)
 
     serve(runner, lan=lan, manager=manager)
 
