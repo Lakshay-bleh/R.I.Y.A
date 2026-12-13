@@ -55,3 +55,10 @@ def isolated_riya_home(tmp_path, monkeypatch):
 
     policy.remove_guard()
     os.environ.pop("RIYA_OFFLINE", None)
+
+
+@pytest.fixture(autouse=True)
+def no_real_browser(monkeypatch):
+    """open_url must never start the real default browser from a test (it would open windows on the owner's screen)."""
+
+    monkeypatch.setattr("riya.wake.intents._chromium_for", lambda url: None)
