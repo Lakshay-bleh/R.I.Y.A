@@ -682,10 +682,6 @@ def fake_worker_server(counter):
     return OcrServer(spawn=spawn)
 
 
-linux_only = pytest.mark.skipif(platform.system() != "Linux", reason="the screen helper is Linux-only (select on pipes)")
-
-
-@linux_only
 def test_the_ocr_worker_is_started_once_and_reused():
     started = []
     server = fake_worker_server(started)
@@ -705,7 +701,6 @@ def test_the_ocr_worker_is_started_once_and_reused():
         server.stop()
 
 
-@linux_only
 def test_an_ocr_worker_error_is_an_eyes_error():
     server = fake_worker_server([])
 

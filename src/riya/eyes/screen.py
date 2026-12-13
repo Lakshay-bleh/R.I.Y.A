@@ -284,6 +284,7 @@ class OcrServer:
         import threading
 
         self.process = None
+        self.lines = None
         self.lock = threading.Lock()
         self._spawn = spawn or self._start
 
@@ -292,18 +293,38 @@ class OcrServer:
         return subprocess.Popen([eyes_python(), str(HELPER), "ocr-serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 text=True, encoding="utf-8", errors="replace", env=desktop_env())
 
+    def _launch(self) -> None:
+        """Start the worker and a thread that hands its output over line by line (select() only works on sockets on Windows)."""
+        import queue
+        import threading
+
+        self.process = self._spawn()
+        self.lines = queue.Queue()
+
+        def pump(stdout, lines):
+            for raw in stdout:
+                lines.put(raw)
+
+            lines.put("")
+
+        threading.Thread(target=pump, args=(self.process.stdout, self.lines), daemon=True).start()
+
     def _line(self, timeout: float) -> dict:
-        import select
+        import queue
 
         end = time.monotonic() + timeout
 
         while True:
             left = end - time.monotonic()
 
-            if left <= 0 or not select.select([self.process.stdout], [], [], left)[0]:
-                raise EyesError("The OCR worker did not answer in time.")
+            try:
+                if left <= 0:
+                    raise queue.Empty
 
-            raw = self.process.stdout.readline()
+                raw = self.lines.get(timeout=left)
+
+            except queue.Empty:
+                raise EyesError("The OCR worker did not answer in time.") from None
 
             if not raw:
                 raise EyesError("The OCR worker stopped.")
@@ -316,7 +337,7 @@ class OcrServer:
             for attempt in (1, 2):
                 try:
                     if self.process is None or self.process.poll() is not None:
-                        self.process = self._spawn()
+                        self._launch()
                         self._line(timeout)  # {"ready": true}
 
                     self.process.stdin.write(json.dumps({"path": path}) + "\n")
