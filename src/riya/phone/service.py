@@ -83,15 +83,15 @@ class PhoneService:
         return {"running": True, "url": f"{scheme}://{certs.lan_ip()}:{self.server.port}", "port": self.server.port,
                 "https": self.server.https, "anywhere": self.tunnel_url, "phones": self.store.list()}
 
-    def pair_code(self) -> dict:
+    def pair_code(self, ttl: float | None = None) -> dict:
         if self.server is None:
             raise RuntimeError("The phone server is off. Start it with: riya phone")
 
-        code, token = self.gate.new()
+        code, token = self.gate.new(ttl)
         info = self.info()
         base = info["anywhere"] or info["url"]
 
-        return {"code": code, "link": f"{base}/p/{token}", "url": info["url"], "anywhere": info["anywhere"], "expires_in": 300}
+        return {"code": code, "link": f"{base}/p/{token}", "url": info["url"], "anywhere": info["anywhere"], "expires_in": int(min(ttl, self.gate.MAX_TTL)) if ttl else int(self.gate.TTL)}
 
     def open_tunnel(self, ask) -> str:
         from riya.phone import tunnel
@@ -118,3 +118,16 @@ class PhoneService:
                 self.start(https=load_config().get("https", True))
             except Exception:
                 pass
+
+
+def save_pairing_qr(link: str, path) -> str:
+    """The pairing link as a QR picture (a PNG) that can be sent to the phone's owner."""
+
+    import qrcode
+
+    qr = qrcode.QRCode(border=4, box_size=12)
+    qr.add_data(link)
+    qr.make(fit=True)
+    qr.make_image(fill_color="black", back_color="white").save(str(path))
+
+    return str(path)

@@ -655,6 +655,24 @@ def weather_for(city: str, get=None) -> str:
     return f"In {place['name']} it is {round(now['temperature'])} degrees and {sky}, wind {round(now['windspeed'])} kilometres per hour."
 
 
+# ----------------------------------------------------------------------------------- the phone (Android)
+
+
+def _phone_say(tool: str, args: dict | None = None):
+    return lambda run: run(tool, args or {}).get("message") or "Done."
+
+
+def _phone_open(target: str):
+    def go(run):
+        if re.search(r"\.[a-z]{2,}(?:/|$)", target) or target.startswith("http"):
+            return run("phone.open_url", {"url": target})["message"]
+
+        return run("phone.open_app", {"name": target})["message"]
+
+    return go
+
+
+
 # ------------------------------------------------------------------------------------------ matching
 
 
@@ -674,6 +692,50 @@ def match(text: str, system: str | None = None) -> Intent | None:
             return None
 
         return Intent(name, run, changes, heard)
+
+    # the phone: only when "phone" is said, so "what's my battery" still means this computer
+    if re.search(r"\bphone\b|\bmobile\b", t):
+        P = r"(?:my |the )?(?:android |mobile )?(?:phone|mobile)"
+
+        if re.fullmatch(rf"(?:ring|find|buzz|locate|call to find) {P}|where(?:'s| is) {P}|i (?:lost|can't find|cannot find) {P}", t):
+            return intent("phone ring", _phone_say("phone.ring"), True)
+
+        if re.fullmatch(rf"(?:what(?:'s| is)|how much is|check|show|tell me) (?:the )?{P}(?:'s)? (?:battery|charge)(?: level| left| percentage)?|(?:what(?:'s| is)|how much) (?:battery|charge)(?: is)?(?: left)?(?: does| do)? (?:in |on )?{P}(?: have)?(?: left)?|{P} battery", t):
+            return intent("phone battery", _phone_say("phone.battery"))
+
+        if re.fullmatch(rf"(?:what|which|show|read|list|check)(?: are| is)?(?: me)?(?: the| my)? ?(?:notifications|alerts)(?: do i have)?(?: on| from| in)? {P}|{P} notifications|(?:what(?:'s| is)|any) (?:new )?(?:on|in) {P}", t):
+            return intent("phone notifications", _phone_say("phone.notifications"))
+
+        m = re.fullmatch(rf"open (.+?) on {P}", t)
+
+        if m:
+            return intent("phone open app", _phone_open(m.group(1).strip()), True)
+
+        if re.fullmatch(rf"(?:take |grab |get )?(?:a )?(?:screenshot|screen shot|picture|photo) of {P}(?: screen)?|screenshot {P}|{P} screenshot", t):
+            return intent("phone screenshot", _phone_say("phone.screenshot"), True)
+
+        m = re.fullmatch(rf"(play|pause|resume|stop|next|skip|previous|go back)(?: the)?(?: music| song| track| video| playing| audio)?(?: on| in)? {P}", t)
+
+        if m:
+            action = {"play": "play", "resume": "play", "pause": "pause", "stop": "stop", "next": "next", "skip": "next", "previous": "previous", "go back": "previous"}[m.group(1)]
+
+            return intent("phone media", _phone_say("phone.media", {"action": action}), True)
+
+        m = re.fullmatch(rf"(?:turn |make )?(?:the )?{P} (?:volume )?(up|down|louder|quieter|mute)|(?:turn |make )?(?:the )?(?:volume|sound) (up|down) on {P}|(mute|unmute) {P}", t)
+
+        if m:
+            word = next(g for g in m.groups() if g)
+
+            return intent("phone volume", _phone_say("phone.volume", {"action": {"louder": "up", "quieter": "down"}.get(word, word)}), True)
+
+        if re.fullmatch(rf"(?:connect|reconnect|link)(?: to| with)? {P}(?: again)?", t):
+            return intent("phone connect", _phone_say("phone.connect"), True)
+
+        if re.fullmatch(rf"is {P} connected|{P} (?:is )?connected\??", t):
+            return intent("phone status", _phone_say("phone.status"))
+
+        if re.fullmatch(rf"(?:is |what(?:'s| is) the status of |status of )?{P}(?: status)?(?: connected| ok| okay)?\??", t):
+            return intent("phone status", _phone_say("phone.status"))
 
     # volume
     m = re.fullmatch(r"(?:set |turn |change |make |put )?(?:the )?(?:volume|sound)(?: level)?(?: to| at)? ([\w -]+?)(?: percent| ?%)?", t)

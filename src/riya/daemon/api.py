@@ -159,7 +159,7 @@ def handle(state, method: str, parts: list[str], body: dict, query: dict):
             return 200, {"running": False}
 
         if method == "POST" and route == ["phone", "pair-code"]:
-            return 200, state.phone.pair_code()
+            return 200, state.phone.pair_code(float(body["ttl"]) if body.get("ttl") else None)
 
         if len(route) == 3 and route[:2] == ["phone", "phones"] and method == "DELETE":
             return 200, {"revoked": state.phone.store.revoke(route[2])}

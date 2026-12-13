@@ -110,7 +110,7 @@ async function act(url,tab){try{await api('POST',url,{})}catch(e){alert(e.messag
 async function quick(a){const o=$('out');o.textContent='...';
   try{if(a==='screenshot'){o.innerHTML='<img src="/api/screenshot?'+Date.now()+'">';return}
    const j=await api('POST','/api/quick',{action:a});o.textContent=j.message;go('quick')}catch(e){o.textContent=e.message}}
-async function send(){const g=$('goal').value.trim();if(!g)return;$('goal').value='';const L=$('log');L.textContent='Working...';
+async function send(){unlockAudio();const g=$('goal').value.trim();if(!g)return;$('goal').value='';const L=$('log');L.textContent='Working...';
   const {job}=await api('POST','/api/do',{goal:g,speak_on_laptop:$('laptop').checked});let seen=0,lines=[];
   for(;;){const j=await api('GET','/api/jobs/'+job+'?since='+seen);seen=j.event_count;
    j.events.forEach(ev=>{if(ev.kind==='call')lines.push('> '+ev.tool);if(ev.kind==='result')lines.push(ev.ok?'  done':'  failed')});
@@ -119,9 +119,14 @@ async function send(){const g=$('goal').value.trim();if(!g)return;$('goal').valu
    else if(j.status==='running')L.textContent=lines.join('\n')||'Working...';
    if(j.status!=='running'){L.textContent=j.summary||'Done.';speak(j.summary);break}
    await new Promise(r=>setTimeout(r,700))}}
-function speak(t){if(t&&'speechSynthesis' in window){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}}
+let player=null;
+function unlockAudio(){if(!player){player=new Audio();player.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';player.play().catch(()=>{})}}
+async function speak(t){if(!t)return;
+  try{const r=await fetch('/api/speak',{method:'POST',credentials:'same-origin',headers:{'X-Riya-Phone':'1','Content-Type':'application/json'},body:JSON.stringify({text:t})});
+   if(!r.ok)throw new Error('no voice');unlockAudio();player.src=URL.createObjectURL(await r.blob());await player.play()}
+  catch(e){if('speechSynthesis' in window){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}}}
 let recorder,chunks=[],stream;
-async function rec(){const L=$('log');
+async function rec(){unlockAudio();const L=$('log');
   if(!navigator.mediaDevices||!window.MediaRecorder){L.textContent='This browser cannot record here. Open the HTTPS address and allow the microphone.';return}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){L.textContent='Microphone blocked: '+e.message;return}
   chunks=[];recorder=new MediaRecorder(stream);recorder.ondataavailable=e=>chunks.push(e.data);

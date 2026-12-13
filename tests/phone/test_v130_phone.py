@@ -119,7 +119,7 @@ def paired(rig, name="Pixel"):
 PUBLIC = ["/", "/p/sometoken", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"]
 PROTECTED_GET = ["/api/me", "/api/status", "/api/holds", "/api/changes", "/api/automations", "/api/automations/log", "/api/devices",
                  "/api/jobs/abc", "/api/screenshot"]
-PROTECTED_POST = ["/api/logout", "/api/do", "/api/quick", "/api/audio", "/api/jobs/abc/confirm", "/api/holds/x/approve", "/api/holds/x/deny",
+PROTECTED_POST = ["/api/logout", "/api/speak", "/api/do", "/api/quick", "/api/audio", "/api/jobs/abc/confirm", "/api/holds/x/approve", "/api/holds/x/deny",
                   "/api/changes/x/undo", "/api/automations/x/run", "/api/automations/x/pause", "/api/connect", "/api/phone/start",
                   "/api/phone/stop", "/api/devices/pair-code", "/api/devices/add"]
 
@@ -749,3 +749,68 @@ def test_phone_server_does_not_reverse_resolve_its_bind_address(monkeypatch, tmp
         assert server.port > 0
     finally:
         server.server_close()
+
+
+# -- 1.9: spoken replies, the shared fast path, long-lived pairing pictures ------------------------------
+
+
+def test_the_reply_is_spoken_to_the_phone_by_the_local_voice(rig):
+    wav = make_wav(0.2)
+    rig.server._speaker = types.SimpleNamespace(synthesize_to_file=lambda text, path: open(path, "wb").write(wav) and True, speak=lambda t: None)
+    session = paired(rig)
+    reply = session.post(rig.base + "/api/speak", json={"text": "hello there"}, headers=H, timeout=5)
+
+    assert reply.status_code == 200 and reply.headers["Content-Type"] == "audio/wav" and reply.content[:4] == b"RIFF"
+
+
+def test_no_installed_voice_is_a_plain_404_so_the_page_falls_back(rig):
+    rig.server._speaker = types.SimpleNamespace(synthesize_to_file=lambda text, path: False, speak=lambda t: None)
+    reply = paired(rig).post(rig.base + "/api/speak", json={"text": "hello"}, headers=H, timeout=5)
+
+    assert reply.status_code == 404
+    assert paired(rig, "b").post(rig.base + "/api/speak", json={"text": "  "}, headers=H, timeout=5).status_code == 404
+
+
+def test_typed_requests_take_the_same_fast_path_as_the_popup(rig):
+    from riya.wake.intents import Intent
+
+    rig.state.assistant = types.SimpleNamespace(match_fast=lambda goal: Intent("battery", lambda: "Battery is 77 percent.") if "battery" in goal else None)
+    session = paired(rig)
+
+    def finish(goal):
+        job = session.post(rig.base + "/api/do", json={"goal": goal}, headers=H, timeout=5).json()["job"]
+
+        for _ in range(50):
+            data = session.get(rig.base + f"/api/jobs/{job}", timeout=5).json()
+
+            if data["status"] != "running":
+                return data
+
+            time.sleep(0.05)
+
+    fast = finish("battery please")
+    slow = finish("tidy my desk")
+
+    assert fast["summary"] == "Battery is 77 percent." and fast["events"][0]["tool"] == "battery"
+    assert slow["summary"] == "did tidy my desk"  # no fast match: the agent
+
+
+def test_a_pairing_picture_can_live_for_hours_but_not_forever_and_still_works_once():
+    clock = [0.0]
+    gate = PairingGate(lambda: clock[0])
+    _, token = gate.new(ttl=6 * 3600)
+    clock[0] += 5 * 3600
+
+    assert gate.redeem(token, "1.1.1.1") and not gate.redeem(token, "1.1.1.1")
+    _, token = gate.new(ttl=10 * 24 * 3600)
+    clock[0] += 25 * 3600
+
+    assert not gate.redeem(token, "1.1.1.1")  # capped at a day
+
+
+def test_the_pairing_qr_is_a_real_png(tmp_path):
+    from riya.phone.service import save_pairing_qr
+
+    path = save_pairing_qr("https://192.168.1.5:8723/p/abc", tmp_path / "q.png")
+
+    assert Path(path).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
