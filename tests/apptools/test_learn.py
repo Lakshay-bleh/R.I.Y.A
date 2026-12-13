@@ -56,8 +56,8 @@ class Fake:
 
     def run(self, argv, **kwargs):
         self.calls.append([str(a) for a in argv])
-        key = " ".join(str(a) for a in argv).replace(str(self.bin_dir) + "/", "")
-        program = str(argv[0]).split("/")[-1]
+        program = os.path.basename(str(argv[0]))
+        key = " ".join([program, *[str(a) for a in argv[1:]]])
 
         if program == "apt-mark":
             return {"ok": True, "output": "\n".join(self.apt)}
