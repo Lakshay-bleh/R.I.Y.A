@@ -122,8 +122,9 @@ def learning_tools() -> list[Tool]:
             if found.get("baseline"):
                 return {"ok": True, "baseline": True, "say": "I noted what is installed. From now on I learn each new program you install, and you can say learn followed by any program's name."}
 
-            return {"ok": True, "learned": found["learned"], "forgot": found["forgot"],
-                    "say": " ".join(say(d) for d in found["learned"]) or "Nothing new has been installed since I last looked."}
+            said = " ".join(say(d) for d in found["learned"]) + "".join(f" I forgot {g}: it was uninstalled." for g in found["forgot"])
+
+            return {"ok": True, "learned": found["learned"], "forgot": found["forgot"], "say": said.strip() or "Nothing new has been installed since I last looked."}
 
         if name in ("all", "everything", "all my apps", "all apps"):
             done = learn.learn_everything()

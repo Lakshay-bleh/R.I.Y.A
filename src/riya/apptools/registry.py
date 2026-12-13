@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import shutil
@@ -28,7 +29,20 @@ PACK_PROGRAMS = {"git": ("git",), "docker": ("docker",), "gh": ("gh",), "code": 
                  "player": ("mpv", "vlc")}
 
 
+def learned_pack(app: str) -> dict | None:
+    """The pack RIYA generated for software installed later (see learn.py), or None."""
+
+    from riya.apptools import learn
+
+    return learn.load_learned().get(app)
+
+
 def pack_present(app: str) -> bool:
+    learned = learned_pack(app)
+
+    if learned is not None:
+        return bool(learned.get("desktop")) if learned.get("kind") == "gui" else os.path.exists(learned.get("binary", ""))
+
     if app == "chrome":
         return any(present(p) for p in PACK_PROGRAMS["chrome"]) or bool(packs.browser_dirs())
 
@@ -42,7 +56,9 @@ def all_specs() -> list[Spec]:
 def pack_names() -> list[str]:
     seen = []
 
-    for app in [s.app for s in packs.SPECS] + [n[0] for n in packs.NATIVE]:
+    from riya.apptools import learn
+
+    for app in [s.app for s in packs.SPECS] + [n[0] for n in packs.NATIVE] + list(learn.load_learned()):
         if app not in seen:
             seen.append(app)
 
@@ -55,12 +71,19 @@ def pack_of(said: str) -> str | None:
     word = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", said.lower())).strip()
     word = re.sub(r"^(?:the|my) ", "", word)
     word = packs.APP_ALIASES.get(word, word)
+    word = word if word in pack_names() else re.sub(r" ", "_", word)
 
     return word if word in pack_names() else None
 
 
 def tools_in(app: str) -> list[dict]:
     """[{"tool", "description", "risk", "needs": [..]}] of one pack."""
+
+    learned = learned_pack(app)
+
+    if learned is not None:
+        return [{"tool": f"{app}.{t['name']}", "description": t["description"], "risk": t["risk"], "words": t["name"].replace("_", " "),
+                 "needs": []} for t in learned["tools"]]
 
     out = [{"tool": s.tool_name, "description": s.description, "risk": s.risk, "words": s.words,
             "needs": [k for k, (_t, _d, default) in s.params.items() if default is base.REQUIRED]} for s in packs.SPECS if s.app == app]

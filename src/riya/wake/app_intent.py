@@ -21,19 +21,19 @@ HELP_PATTERNS = [
 ACTION_PATTERNS = [
     re.compile(r"^(?:in|with|using|inside|on) (?:the )?(?P<app>[a-z0-9 .+-]+?)[, ]+(?P<action>.+)$"),
     re.compile(r"^(?P<action>.+?) (?:in|using|with|inside|from) (?:the )?(?P<app>[a-z0-9 .+-]+)$"),
-    re.compile(r"^(?P<app>git|docker|gh|npm|ollama)[, ]+(?P<action>.+)$"),
+    re.compile(r"^(?P<app>[a-z0-9][a-z0-9._+-]*)[, ]+(?P<action>.+)$"),  # "git status", "riyademo list" (only when the first word is a program RIYA has tools for)
 ]
 STOP = {"the", "a", "an", "my", "me", "show", "tell", "what", "is", "are", "of", "please", "all", "to", "for", "give", "get", "do", "i", "have", "can", "you", "list"}
 
 
-def tokens(text: str) -> set:
-    return {t for t in re.findall(r"[a-z0-9]+", text.lower()) if t not in STOP and len(t) > 1}
+def tokens(text: str, keep: bool = False) -> set:
+    return {t for t in re.findall(r"[a-z0-9]+", text.lower()) if (keep or t not in STOP) and len(t) > 1}
 
 
 def choose(app: str, action: str) -> dict | None:
     """The one safe tool of a pack that clearly matches what was asked, when it needs nothing else; else None."""
 
-    wanted = tokens(action)
+    wanted = tokens(action) or tokens(action, keep=True)  # "list" alone is still a request
 
     if not wanted:
         return None
@@ -41,7 +41,7 @@ def choose(app: str, action: str) -> dict | None:
     scored = []
 
     for tool in registry.tools_in(app):
-        name = tokens(tool["tool"].split(".", 1)[1].replace("_", " "))
+        name = tokens(tool["tool"].split(".", 1)[1].replace("_", " "), keep=True)
         scored.append((3 * len(wanted & name) + 2 * len(wanted & tokens(tool["words"])) + len(wanted & tokens(tool["description"])), tool))
 
     scored.sort(key=lambda s: -s[0])
