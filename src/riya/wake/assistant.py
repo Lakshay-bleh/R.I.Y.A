@@ -174,8 +174,14 @@ class Assistant:
 
         from riya.wake.intents import Intent
 
+        context = ""
+        session = getattr(self, "session", None)
+
+        if session is not None and getattr(session, "context", None):
+            context = session.context.text(400)
+
         def stream():
-            return self.brain.answer(goal, language)
+            return self.brain.answer(goal, language, context=context)
 
         def run():
             return "".join(value for kind, value in stream() if kind == "text").strip()

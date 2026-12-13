@@ -1,3 +1,7 @@
+# v1.17.1 Answers use the conversation too
+
+- Questions like "what did I just ask?" or "do that again" now use the remembered conversation, not just the knowledge model.
+
 # v1.17.0 RIYA remembers your conversation
 
 - RIYA now keeps the recent conversation in mind across wakes (for a few hours), so follow-ups like "do it again", "the same one" or "yes, I gave it" have context instead of starting blank. Every exchange is remembered and reused.
