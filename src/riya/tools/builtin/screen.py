@@ -39,6 +39,12 @@ def create_screen_tools(eyes: Eyes | None = None) -> list[Tool]:
               lambda ocr="auto", window="": e.read(ocr, window),
               {"ocr": {"type": "string", "enum": ["auto", "always", "never"], "description": "Also read the picture with OCR (default auto)"},
                "window": _str("Read this window instead of the active one (title or app name)")}),
+        _tool("screen.watch", "Follow the screen for a few seconds like a video, a few frames a second, without any picture or sound: returns "
+              "each moment where something changed, what appeared and what went, with the pixel box of each. Use it to watch a page load, "
+              "a download, a chat or a build.",
+              lambda seconds=10, fps=4, window="": e.watch(seconds, fps, window),
+              {"seconds": _int("How long to watch (1 to 60, default 10)"), "fps": _int("Looks per second (default 4)"),
+               "window": _str("Watch this window instead of the active one (optional)")}),
         _tool("screen.describe", "Describe the screen as a picture with the local vision model. Only for photos, images, charts and layouts; "
               "use screen.read for text and buttons.",
               lambda question=None: e.describe(question), {"question": _str("What to look for (optional)")}, risk="low"),

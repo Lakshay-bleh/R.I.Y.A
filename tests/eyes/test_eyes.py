@@ -598,3 +598,57 @@ def test_chromium_browsers_are_started_with_page_accessibility_on():
     assert chromium_command("google-chrome.desktop", ["http://a"], which) == ["/usr/bin/google-chrome", "--force-renderer-accessibility", "http://a"]
     assert chromium_command("firefox", (), which) is None
     assert chromium_command("google-chrome", (), lambda name: None) is None
+
+
+# -- 1.19: frame reading ---------------------------------------------------------------------
+
+
+def _tree(*names, window="Docs"):
+    return {"windows": [{"app": "Google Chrome", "title": window, "active": True}],
+            "elements": [{"role": "push button", "name": n, "box": [i, i, 10, 10]} for i, n in enumerate(names)],
+            "text_items": [{"text": "Hello", "role": "heading", "box": [0, 0, 5, 5]}]}
+
+
+def test_frames_keep_only_the_moments_something_changed(monkeypatch):
+    from riya.eyes import helper
+
+    ticks = iter([_tree("a"), _tree("a"), _tree("a", "Done"), _tree("a", "Done"), _tree("a", "Done", window="Other")])
+    last = [_tree("a")]
+
+    def fake_tree(args):
+        last[0] = next(ticks, last[0])
+
+        return last[0]
+
+    monkeypatch.setattr(helper, "cmd_tree", fake_tree)
+    result = helper.cmd_frames({"seconds": 1, "fps": 8, "max_frames": 3})
+    frames = result["frames"]
+    assert frames[0]["first"] and frames[0]["count"] == 2
+    assert [i["name"] for i in frames[1]["added"]] == ["Done"] and frames[1]["added"][0]["box"] == [1, 1, 10, 10]
+    assert len(frames) == 3 and frames[2]["window"] == "Other"  # unchanged looks are not frames
+
+
+def test_watch_is_read_only_and_summarises():
+    frames = {"frames": [{"t": 0, "window": "Docs", "first": True, "count": 3, "added": []},
+                         {"t": 1.2, "window": "Docs", "count": 4, "added": [{"name": "Upload complete", "box": [1, 2, 3, 4]}], "removed": []}],
+              "looked": 8, "seconds": 2.0, "fps": 4.0}
+
+    class D(FakeDesktop):
+        def __call__(self, command, args=None, timeout=30):
+            self.calls.append((command, args))
+
+            return frames if command == "frames" else {"ok": True}
+
+    desktop = D()
+    result = eyes_for(desktop).watch(2)
+    assert "1 changes" in result["summary"] and "Upload complete" in result["summary"]
+    assert [c for c, _ in desktop.calls] == ["frames"] and desktop.calls[0][1]["seconds"] == 2
+
+
+def test_watch_the_screen_is_a_voice_phrase_and_a_tool():
+    seen = []
+    intent = match("watch the screen for 5 seconds")
+    assert intent and intent.name == "watch screen"
+    said = intent.run(lambda tool, args: seen.append((tool, args)) or {"summary": "Watched 5 seconds."})
+    assert seen == [("screen.watch", {"seconds": 5})] and said == "Watched 5 seconds."
+    assert "screen.watch" in [t.name for t in create_screen_tools(Eyes(helper=FakeDesktop()))]

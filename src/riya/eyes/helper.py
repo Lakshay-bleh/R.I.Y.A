@@ -347,6 +347,72 @@ def cmd_tree(args: dict) -> dict:
     return result
 
 
+def frame_items(tree: dict) -> dict:
+    """One frame: every element and text line of the read window, keyed so two frames can be compared."""
+
+    items = {}
+
+    for e in tree.get("elements", []):
+        key = (e["role"], e["name"], tuple(e["box"]) if e.get("box") else None, e.get("value", ""))
+        items[key] = {"role": e["role"], "name": e["name"], "box": e.get("box"), **({"value": e["value"]} if e.get("value") else {})}
+
+    for t in tree.get("text_items", []):
+        key = ("text", t["text"], tuple(t["box"]) if t.get("box") else None, "")
+        items[key] = {"role": "text", "name": t["text"], "box": t.get("box")}
+
+    return items
+
+
+def cmd_frames(args: dict) -> dict:
+    """Follow the screen like a video, without a picture: a few accessibility snapshots per second, keeping only the
+    frames where something changed (what appeared, what went, each with its pixel box). Quiet and low priority."""
+
+    try:
+        os.nice(10)
+
+    except Exception:
+        pass
+
+    seconds = min(max(float(args.get("seconds", 10)), 1), 60)
+    fps = min(max(float(args.get("fps", 4)), 0.5), 8)
+    keep = int(args.get("max_frames", 60))
+    per_frame = int(args.get("per_frame", 30))
+    started = time.time()
+    previous, frames, looked, window = None, [], 0, ""
+
+    while time.time() - started < seconds:
+        tick = time.time()
+        tree = cmd_tree({"window": args.get("window", "")})
+        looked += 1
+        now = frame_items(tree)
+        active = next((w["title"] for w in tree["windows"] if w["active"]), "") or window
+
+        if previous is None:
+            window = active
+            frames.append({"t": 0.0, "window": window, "first": True, "count": len(now),
+                           "added": list(now.values())[:per_frame]})
+
+        else:
+            added = [v for k, v in now.items() if k not in previous]
+            gone = [v for k, v in previous.items() if k not in now]
+            moved = bool(added or gone)
+
+            if moved or active != window:
+                window = active
+                bulk = len(added) + len(gone) > per_frame * 2
+                frames.append({"t": round(time.time() - started, 2), "window": window, "count": len(now), "bulk": bulk,
+                               "added": added[:per_frame], "removed": [] if bulk else gone[:per_frame]})
+
+        previous = now
+
+        if len(frames) >= keep:
+            break
+
+        time.sleep(max(0.0, 1.0 / fps - (time.time() - tick)))
+
+    return {"frames": frames, "looked": looked, "seconds": round(time.time() - started, 1), "fps": round(looked / max(time.time() - started, 0.1), 1)}
+
+
 def pick(A, name: str, args: dict, field: bool = False):
     """The best (score, path, node, info) for `name` in the wanted window(s), or None."""
 
@@ -886,7 +952,7 @@ def cmd_input(args: dict) -> dict:
     return {"ok": True, "did": done}
 
 
-COMMANDS = {"tree": cmd_tree, "click": cmd_click, "settext": cmd_settext, "winop": cmd_winop, "grab": cmd_grab, "shot": cmd_shot, "ocr": cmd_ocr, "input": cmd_input}
+COMMANDS = {"tree": cmd_tree, "click": cmd_click, "settext": cmd_settext, "winop": cmd_winop, "frames": cmd_frames, "grab": cmd_grab, "shot": cmd_shot, "ocr": cmd_ocr, "input": cmd_input}
 
 
 def main(argv: list[str]) -> int:

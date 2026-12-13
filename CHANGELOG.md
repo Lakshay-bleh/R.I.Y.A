@@ -1,3 +1,8 @@
+# v1.19.0 Watch the screen like a video
+
+- New `screen.watch` and the phrase "watch the screen" (or "watch the screen for 30 seconds"): RIYA follows the screen about four times a second from the accessibility tree and tells you what appeared and what went, each with its exact pixel position. No pictures, no camera sound, no clicking, and it runs at low priority.
+- Only moments where something changed are kept, so a quiet screen costs almost nothing.
+
 # v1.18.0 Silent eyes: reading the screen with no camera sound
 
 - RIYA no longer plays the camera-shutter sound to read the screen. When a picture is needed (a page that shows nothing in the accessibility tree), it takes one frame from GNOME's screen recorder instead: silent, no flash. The old screenshot call stays only as the very last resort.
