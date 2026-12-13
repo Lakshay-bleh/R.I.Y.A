@@ -93,9 +93,10 @@ class Assistant:
         if learned is not None:
             return learned
 
+        from riya.wake.app_intent import app_intent
         from riya.wake.message_intent import message_intent
 
-        found = message_intent(goal) or match_steps(goal) or match(goal)  # "close chrome and open youtube": each known step, in order
+        found = message_intent(goal) or match_steps(goal) or match(goal) or app_intent(goal)  # "close chrome and open youtube": each known step, in order
 
         if found is not None and found.name == "search" and not re.search(r"\bgoogle\b|\bbrowser\b", goal, re.I):
             found = None  # "search for X": answered by voice from the web, not a browser tab

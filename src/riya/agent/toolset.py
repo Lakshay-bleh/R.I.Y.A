@@ -13,6 +13,7 @@ from riya.tools.builtin.logins import create_login_tools
 from riya.tools.builtin.media import create_media_tools
 from riya.tools.builtin.hardware import create_device_tools, create_sound_tools
 from riya.tools.builtin.screen import create_screen_tools
+from riya.tools.builtin.apptools import create_app_tools
 from riya.tools.builtin.messaging import create_messaging_tools
 from riya.tools.builtin.web import create_web_tools
 from riya.tools.builtin import (
@@ -88,7 +89,7 @@ def build_tool_service(memory=None, connections: ConnectionManager | None = None
             registry.register(tool)
 
     for factory in (create_system_info_tools, create_network_tools, create_web_tools, create_filesystem_tools, create_oscontrol_tools, create_screen_tools,
-                    create_sound_tools, create_messaging_tools, create_device_tools, create_connectivity_tools, create_media_tools, create_reach_tools, create_system_access_tools, create_login_tools):
+                    create_sound_tools, create_messaging_tools, create_app_tools, create_device_tools, create_connectivity_tools, create_media_tools, create_reach_tools, create_system_access_tools, create_login_tools):
         for tool in factory():
             registry.register(tool)
 

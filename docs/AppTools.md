@@ -20,3 +20,24 @@ In "work on your own" mode step 5 is skipped only when the chat's name matched w
 Tools for the planner: `message.prepare` (types, never sends), `message.send` (asks first), `message.discard`.
 
 Best effort: Telegram Web and Slack use the same steps with their own search shortcut; WhatsApp is the one tested end to end. A page the browser exposes through its accessibility tree is read from the tree (fast, silent); otherwise RIYA reads strips of the screen with OCR.
+
+## Deep tools for the programs you use (v1.22)
+
+RIYA has hand-made tools for the programs people use all day, using their command lines (exact, and they work with the window closed). A pack is offered only when its program is installed.
+
+| Say | Tools |
+| --- | --- |
+| "what can you do in git" (or docker, gh, vs code, chrome, ollama, libreoffice, npm, packages) | `app.help` lists what RIYA can do there |
+| "git status", "show what changed in git" | `git.status`, `log`, `diff`, `show`, `branches`, `remotes`, `blame`, `fetch`; `add`, `commit`, `checkout`, `pull`, `stash`, `clone`; `push`, `reset_hard` (ask first) |
+| "in docker show running containers" | `docker.ps`, `images`, `logs`, `stats`, `inspect`, `compose_ps`; `start`, `stop`, `restart`, `pull`, `compose_up`; `run`, `rm`, `rmi`, `prune`, `compose_down` (ask first) |
+| "in gh list pull requests" | `gh.pr_list`, `pr_view`, `pr_checks`, `issue_list`, `issue_view`, `run_list`, `run_view`, `repo_view`, `api_get`; `pr_create`, `pr_merge`, `issue_create`, `pr_comment` (ask first) |
+| "in vs code ..." | `code.open` (at a line), `diff`, `list_extensions`, `install_extension`, `uninstall_extension` |
+| "in chrome show my bookmarks" | `chrome.bookmarks`, `history`, `downloads`, `profiles`, `open` (new or private window), read straight from the browser's files |
+| "in packages search htop" | `pkg.search`, `info`, `installed`, `updates` across apt, snap, flatpak, pip, npm; `pkg.install` (pip, npm, flatpak for you; asks first) |
+| "in ollama list models" | `ollama.list`, `ps`, `show`, `stop`, `pull`, `run`, `rm` |
+| "convert this to pdf" | `libreoffice.convert` (docx, xlsx, pptx, csv, odt, pdf, ...) |
+| npm / node / mpv / vlc | `npm.scripts`, `ls`, `outdated`, `run`, `install`; `node.version`; `player.play` |
+
+For any other program: `app.help` reads its `--help` command list, `app.cli_read` runs only looking commands (`--version`, `list`, `status`, `show`...) and refuses anything that could change something, `app.cli_run` runs anything (no shell) after you approve, and `app.gui` opens a window app and reads its screen so the screen tools can go on from there. Existing groups are reused, not duplicated: `ssh.*`, `media.*` (ffmpeg), `doc.*`, `os.media_control`, `app.launch`.
+
+Reads run by voice at once. Changes and anything outward (push, merge, delete, install) always go to the planner and always ask first. Changes to a repository need the folder named: RIYA never commits to "whichever repository you used last".
