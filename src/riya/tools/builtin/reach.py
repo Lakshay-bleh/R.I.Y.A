@@ -98,7 +98,7 @@ def create_reach_tools(mail=None, calendar=None, home=None, discovery=None, boar
         _tool("calendar.week", "What is on the calendar in the next 7 days.", c.week, category="calendar"),
         _tool("calendar.next", "The next events coming up.", lambda count=3: c.next(int(count)), {"count": _p("integer", "How many")}, category="calendar"),
         _tool("calendar.add", "Add an event. The person is asked first.", lambda title, when, duration_minutes=60, location="", notes="", end="": c.add(title, when, int(duration_minutes), location, notes, end),
-              {"title": _p("string", "Event name"), "when": _p("string", "Start: 'tomorrow at 3', 'friday 10am', or 2026-12-20 14:00"), "duration_minutes": _p("integer", "Length, default 60"),
+              {"title": _p("string", "Event name"), "when": _p("string", "Start INCLUDING the time that was said: 'tomorrow at 3', 'friday 10am', or 2026-12-20 14:00"), "duration_minutes": _p("integer", "Length, default 60"),
                "location": _p("string", "Place"), "notes": _p("string", "Notes"), "end": _p("string", "End time, instead of a length")}, ["title", "when"], "dangerous", ["write"], "calendar"),
         _tool("calendar.move", "Move an event to a new time. The person is asked first.", lambda event, when: c.move(event, when),
               {"event": _p("string", "Part of the event's name"), "when": _p("string", "New start time")}, ["event", "when"], "dangerous", ["write"], "calendar"),

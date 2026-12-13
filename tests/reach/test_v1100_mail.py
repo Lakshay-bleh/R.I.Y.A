@@ -134,3 +134,13 @@ def test_presets_fill_in_servers(home):
     cfg = json.loads((home / "riya" / "reach" / "mail.json").read_text())["accounts"]
 
     assert cfg["gmail"]["imap_host"] == "imap.gmail.com" and cfg["zoho.in"]["smtp_host"] == "smtp.zoho.in"
+
+
+def test_unknown_draft_number_falls_back_to_the_given_message(world):
+    mail, _, smtp, _ = world
+    mail.send(draft_id="draft_123", to="friend@example.test", subject="Hi", body="Hello")
+
+    assert smtp.sent[0]["to"] == ["friend@example.test"]
+
+    with pytest.raises(ReachError, match="no draft"):
+        mail.send(draft_id="nope")
