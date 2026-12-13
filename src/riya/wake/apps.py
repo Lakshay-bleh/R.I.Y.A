@@ -130,6 +130,36 @@ def find_app(said: str, apps: list[App]) -> App | None:
     return None
 
 
+def spawn_detached(argv, system=None, popen=subprocess.Popen, which=None):
+    """Start a program so it keeps running after the RIYA daemon restarts.
+    On Linux a transient `systemd-run --user` unit puts it in its own cgroup, outside riya.service's
+    control group (whose restart would otherwise kill it). Falls back to a detached session elsewhere."""
+
+    import shutil
+
+    system = system or sys.platform
+    which = which or shutil.which
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL}
+
+    if system.startswith("linux"):
+        runner = which("systemd-run")
+
+        if runner:
+            env = []
+
+            for key in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_DATA_DIRS"):
+                value = os.environ.get(key)
+
+                if value:
+                    env += ["--setenv", f"{key}={value}"]
+
+            popen([runner, "--user", "--quiet", "--collect", *env, "--", *argv], start_new_session=True, **quiet)
+
+            return
+
+    popen(argv, start_new_session=True, **quiet)
+
+
 def launch(app: App, system: str | None = None, popen=subprocess.Popen, which=None) -> None:
     system = system or sys.platform
     quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL}
@@ -140,9 +170,9 @@ def launch(app: App, system: str | None = None, popen=subprocess.Popen, which=No
         which = which or shutil.which
 
         if which("gtk-launch"):
-            popen(["gtk-launch", app.app_id], start_new_session=True, **quiet)
+            spawn_detached(["gtk-launch", app.app_id], system, popen, which)
         else:
-            popen(["gio", "launch", app.path], start_new_session=True, **quiet)
+            spawn_detached(["gio", "launch", app.path], system, popen, which)
 
     elif system == "win32":
         os.startfile(app.path)  # type: ignore[attr-defined]

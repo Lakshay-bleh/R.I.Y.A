@@ -627,7 +627,9 @@ def _open_thing(name: str, system: str | None = None, popen=subprocess.Popen, wh
         command = table.get(name)
 
         if command is not None and which(command[0]):
-            popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+            from riya.wake.apps import spawn_detached
+
+            spawn_detached(command, system, popen, which)
 
             return f"Opening {name}."
 
@@ -884,7 +886,9 @@ def settings_command(page: str, system: str | None = None) -> list[str]:
 
 def _settings(page: str, system: str | None = None, popen=subprocess.Popen):
     def go(run):
-        popen(settings_command(page, system), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        from riya.wake.apps import spawn_detached
+
+        spawn_detached(settings_command(page, system), system, popen)
 
         return f"Opening {page} settings."
 

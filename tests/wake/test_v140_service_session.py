@@ -113,7 +113,8 @@ def test_open_app_uses_a_fixed_list_and_never_runs_arbitrary_programs(monkeypatc
 
     started = []
     go = _open_thing("calculator", "linux", popen=lambda cmd, **kw: started.append(cmd), which=lambda n: "/usr/bin/" + n)
-    assert go(None) == "Opening calculator." and started == [["gnome-calculator"]]
+    # the command may be wrapped in `systemd-run` so it survives a daemon restart, but it is still the fixed one
+    assert go(None) == "Opening calculator." and started and started[0][-1] == "gnome-calculator"
 
     with pytest.raises(LookupError):
         _open_thing("rm -rf", "linux", popen=lambda *a, **k: started.append("BAD"), which=lambda n: "/x")(None)
