@@ -335,9 +335,12 @@ def test_power_battery_firmware():
     assert t2.firmware_updates()["updates"] == ["UEFI dbx"] and not any(c["root"] for c in f2.calls)
 
 
-def test_users_and_groups():
+def test_users_and_groups(monkeypatch):
     t, f = tools({"last": "lakshay tty2 Mon\nwtmp begins\n"})
-    assert any(u["name"] == "root" for u in t.users()["users"])
+    files = {"/etc/passwd": "root:x:0:0:root:/root:/bin/bash\nasha:x:1000:1000::/home/asha:/bin/bash\nnobody:x:65534:65534::/:/usr/sbin/nologin\n", "/etc/group": "root:x:0:\nsudo:x:27:asha\n"}
+    monkeypatch.setattr(t, "read_file", lambda path: files[path])
+    monkeypatch.setattr(SystemTools, "group_exists", staticmethod(lambda name: name in ("root", "sudo")))
+    assert [u["name"] for u in t.users()["users"]] == ["root", "asha"] and t.users()["groups"][0]["members"] == ["asha"]
     assert t.last_logins()["logins"] == ["lakshay tty2 Mon"]
     t.add_to_group("root", "someone")
     assert f.calls[-1]["argv"] == ["usermod", "-aG", "root", "someone"] and f.calls[-1]["root"]

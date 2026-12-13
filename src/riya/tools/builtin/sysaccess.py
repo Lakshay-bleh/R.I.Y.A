@@ -380,7 +380,7 @@ class SystemTools:
         try:
             import psutil
 
-            freq = psutil.cpu_freq()
+            freq = psutil.cpu_freq() if hasattr(psutil, "cpu_freq") else None
             info["cpu"].update(cores=psutil.cpu_count(logical=False), threads=psutil.cpu_count(), percent=psutil.cpu_percent(interval=0.3), mhz=round(freq.current) if freq else None)
             mem = psutil.virtual_memory()
             info["memory"] = {"total_gb": round(mem.total / 1e9, 1), "used_gb": round(mem.used / 1e9, 1), "available_gb": round(mem.available / 1e9, 1), "percent": mem.percent,
