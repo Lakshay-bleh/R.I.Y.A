@@ -270,7 +270,7 @@ class Forge:
 
     # -- running ------------------------------------------------------------------------
 
-    def run(self, name: str, **args):
+    def run(self, name: str, /, **args):  # name is positional-only, so a tool argument also called "name" passes through
         meta = self.meta(name)
         verdict = self.runner(self._code_path(name), "run", meta["network"], meta["changes_system"], args, RUN_TIMEOUT)
 

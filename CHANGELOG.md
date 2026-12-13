@@ -1,3 +1,8 @@
+# v1.20.0 Teach RIYA yourself
+
+- Add your own abilities: `riya tools new <name> [--api|--file|--basic]` scaffolds a tool you edit in ~/.riya/tools (REST APIs, your own server, data). A full guide (screen reading with pixel positions, mouse/keyboard, a new voice phrase, built-in tools) is in docs/Teaching.md.
+- Fixed: a tool whose own argument is called "name" can now be run.
+
 # v1.20.1 Messaging leaves a trail
 
 - Every step of sending a message (which window, what was seen, which chat opened, what was typed) is written to the voice log, so a message that did not go can be explained instead of guessed at.

@@ -927,6 +927,27 @@ def cmd_tools(args: list[str]) -> int:
 
             return 0
 
+        if action == "new" and len(args) > 1:
+            from riya.tool_templates import TEMPLATES
+
+            name = args[1]
+            kind = next((a[2:] for a in args[2:] if a.startswith("--")), "basic")
+
+            if kind not in TEMPLATES:
+                print(f"Unknown kind '{kind}'. Choose one of: {', '.join(TEMPLATES)}.")
+
+                return 2
+
+            code, props, network, changes = TEMPLATES[kind]
+            result = forge.create(name, f"My {kind} tool (edit it)", code.strip(), parameters=props,
+                                  network=network, changes_system=changes)
+            print(f"Created {forge._code_path(name)}")
+            print(f"        {forge._meta_path(name)}")
+            print("Edit the run() function, then test it:  riya tools run " + name + "".join(f" {k}=..." for k in props))
+            print("It shows in `riya tools mine` and the agent can use it; the first real run asks you to approve.")
+
+            return 0 if result.get("tested") else 1
+
         if action == "run" and len(args) > 1:
             values = dict(a.split("=", 1) for a in args[2:] if "=" in a)
             print(json.dumps(forge.run(args[1], **values), indent=2, default=str))
@@ -938,7 +959,7 @@ def cmd_tools(args: list[str]) -> int:
 
         return 1
 
-    print("Usage: riya tools mine | show <name> | run <name> [key=value ...] | delete <name>")
+    print("Usage: riya tools new <name> [--api|--file|--basic] | mine | show <name> | run <name> [key=value ...] | delete <name>")
 
     return 2
 
