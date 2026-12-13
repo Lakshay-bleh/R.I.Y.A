@@ -660,8 +660,11 @@ def cmd_phone(args: list[str]) -> int:
     from riya.daemon.client import DaemonClient, DaemonError
     from riya.phone.store import PhoneStore
 
-    options, rest = _flags(args, ["--port"], ["--anywhere", "--http", "--yes"])
+    options, rest = _flags(args, ["--port", "--hours", "--out"], ["--anywhere", "--http", "--yes"])
     action = rest[0] if rest else "on"
+
+    if action in ("connect", "pair", "find", "ring", "battery", "notifications"):
+        return _phone_control(action, rest[1:])
 
     if action == "list":
         phones = PhoneStore().list()
@@ -700,8 +703,8 @@ def cmd_phone(args: list[str]) -> int:
 
             return 0
 
-        if action not in ("on", "code"):
-            print("Usage: riya phone [on|off|status|code|list|revoke <id>] [--anywhere] [--http] [--port N]")
+        if action not in ("on", "code", "qr"):
+            print("Usage: riya phone [on|off|status|code|qr|list|revoke <id>|connect [ip:port]|pair <ip:port> <code>|ring|battery|notifications] [--anywhere] [--http] [--port N] [--hours N] [--out FILE]")
 
             return 2
 
@@ -728,7 +731,21 @@ def cmd_phone(args: list[str]) -> int:
 
             client.request("POST", "/api/phone/start", body, timeout=90)
 
-        code = client.request("POST", "/api/phone/pair-code", {})
+        ttl = int(float(options["hours"][0] if isinstance(options.get("hours"), list) else options.get("hours")) * 3600) if options.get("hours") else (86400 if action == "qr" else None)
+        code = client.request("POST", "/api/phone/pair-code", {"ttl": ttl} if ttl else {})
+
+        if action == "qr":
+            from pathlib import Path
+
+            from riya.phone.service import save_pairing_qr
+
+            out = options.get("out")
+            out = out[0] if isinstance(out, list) else out
+            path = save_pairing_qr(code["link"], Path(out).expanduser() if out else Path.home() / "riya-phone-pairing.png")
+            print(f"Pairing picture saved to {path}\nLink: {code['link']}\n"
+                  f"Scan it with the phone's camera within {code['expires_in'] // 3600} hours; it works once. Or open {code['url']} and type the code {code['code']}.")
+
+            return 0
 
     except DaemonError as error:
         print(f"Error: {error}")
@@ -747,6 +764,43 @@ def cmd_phone(args: list[str]) -> int:
         print("First visit: the browser warns that the certificate is self-made. That is expected: tap Advanced, then continue.")
 
     print("Revoke a phone any time: riya phone list, then riya phone revoke <id>")
+
+    return 0
+
+
+def _phone_control(action: str, rest: list[str]) -> int:
+    """Phone control without the daemon: `riya phone connect`, `pair`, `ring`, `battery`, `notifications`."""
+
+    from riya.connectivity.android import Android
+    from riya.connectivity.base import ConnError
+
+    phone = Android()
+
+    try:
+        if action == "connect":
+            result = phone.connect(rest[0] if rest else None)
+        elif action == "pair":
+            if len(rest) < 2:
+                print("Usage: riya phone pair <ip:port from the pairing screen> <6-digit code>")
+
+                return 2
+
+            result = phone.pair(rest[0], rest[1])
+        elif action in ("find", "ring"):
+            result = phone.ring()
+        elif action == "battery":
+            result = phone.battery()
+        elif action == "notifications":
+            result = phone.notifications()
+        else:
+            result = phone.status()
+
+    except ConnError as error:
+        print(error)
+
+        return 1
+
+    print(result["message"])
 
     return 0
 

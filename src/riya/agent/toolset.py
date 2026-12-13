@@ -91,6 +91,12 @@ def build_tool_service(memory=None, connections: ConnectionManager | None = None
     for tool in create_phone_tools():
         registry.register(tool)
 
+    # the fuller Android toolset replaces the first few phone.* tools with the same names
+    from riya.tools.builtin.android import create_android_tools
+
+    for tool in create_android_tools():
+        registry.register(tool, replace=True)
+
     # tools RIYA made for itself, and the tools to make more
     from riya.forge import Forge, forge_tools
 

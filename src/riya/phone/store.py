@@ -97,11 +97,13 @@ class PairingGate:
         self._locked: dict[str, float] = {}
         self._lock = threading.Lock()
 
-    def new(self) -> tuple[str, str]:
+    MAX_TTL = 24 * 3600.0
+
+    def new(self, ttl: float | None = None) -> tuple[str, str]:
         with self._lock:
             self._code = f"{secrets.randbelow(10 ** 6):06d}"
             self._token = secrets.token_urlsafe(18)
-            self._expires = self.clock() + self.TTL
+            self._expires = self.clock() + min(float(ttl), self.MAX_TTL) if ttl else self.clock() + self.TTL
 
             return self._code, self._token
 

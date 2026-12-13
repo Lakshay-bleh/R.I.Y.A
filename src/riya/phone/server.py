@@ -218,7 +218,9 @@ class PhoneHandler(BaseHTTPRequestHandler):
             if not goal or len(goal) > 2000:
                 raise ValueError("goal must be 1-2000 characters")
 
-            job = state.submit(goal, False, True, source=f"phone:{device['name']}")
+            assistant = getattr(state, "assistant", None)
+            quick = assistant.match_fast if assistant is not None else None
+            job = state.submit(goal, False, True, source=f"phone:{device['name']}", fast=True, quick=quick)
 
             if body.get("speak_on_laptop"):
                 threading.Thread(target=srv.speak_when_done, args=(job,), daemon=True).start()
@@ -253,6 +255,14 @@ class PhoneHandler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(error)})
 
             return self._send(200, {"text": text})
+
+        if method == "POST" and route == ["speak"]:
+            wav = srv.speech(str(self._json().get("text", ""))[:1500])
+
+            if wav is None:
+                return self._send(404, {"error": "no voice available"})
+
+            return self._send(200, body=wav, kind="audio/wav", headers={"Cache-Control": "no-store"})
 
         # a few management routes, reused as they are
         if (method, route[0] if route else "") in ALLOWED:
@@ -383,6 +393,35 @@ class PhoneServer(ThreadingHTTPServer):
             self._stt = select_stt()
 
         return self._stt.transcribe(pcm).strip()
+
+    def speech(self, text: str) -> bytes | None:
+        """The reply as a WAV made by the same local voice as the computer's (Piper). None when no voice is installed."""
+
+        if not text.strip():
+            return None
+
+        handle, path = tempfile.mkstemp(suffix=".wav")
+        os.close(handle)
+
+        try:
+            speaker = self._speaker
+
+            if speaker is None:
+                from riya.voice.tts import TextToSpeech
+
+                speaker = self._speaker = TextToSpeech()
+
+            if not speaker.synthesize_to_file(text, path):
+                return None
+
+            with open(path, "rb") as file:
+                return file.read()
+
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
     def speak_when_done(self, job) -> None:
         import time

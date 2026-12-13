@@ -1,3 +1,13 @@
+# v1.9.0 Phone: use RIYA from the phone, and control the phone
+
+Added
+- Phone app: replies are spoken on the phone by the local Piper voice (falls back to the browser voice if no voice is installed); typed and spoken requests take the same fast answers as the popup (battery, volume, open an app...) before the agent; live progress shows the fast path too.
+- `riya phone qr` saves a pairing picture (default `~/riya-phone-pairing.png`, valid 24 hours, single use; `--hours`, `--out`). Pairing codes can now live up to a day.
+- Control an Android phone through adb over Wi-Fi or cable (KDE Connect when paired): `phone.status/connect/pair/disconnect/battery/notifications/apps/open_app/open_url/send_text/type_text/key/media/volume/screenshot/ring/send_sms/call/hangup/files/pull/push`.
+  Texts and calls always ask first. No phone connected is said in plain words. `riya phone connect|pair|ring|battery|notifications` work without the daemon.
+- Spoken: "ring my phone", "what's my phone battery", "open WhatsApp on my phone", "pause the music on my phone", "phone volume up", "take a screenshot of my phone", "what notifications do I have on my phone".
+- Docs: docs/Phone.md rewritten with pairing steps in plain words.
+
 # v1.8.1 Background removal uses the light model
 
 - "Remove the background" now uses the small 170 MB model instead of the 1 GB default, so it fits on a busy laptop and loads once per run. Set RIYA_BACKGROUND_MODEL to choose a sharper one.

@@ -170,7 +170,9 @@ class DaemonState:
 
         return run_tool(self.tool_service(), self.guard, name, arguments, source, autonomous)
 
-    def submit(self, goal: str, autonomous: bool = False, interactive: bool = True, source: str = "daemon", fast: bool = False) -> Job:
+    def submit(self, goal: str, autonomous: bool = False, interactive: bool = True, source: str = "daemon", fast: bool = False, quick=None) -> Job:
+        """`quick(goal)` may return a ready spoken-style answer (the same fast path as the popup) or None to use the agent."""
+
         job = Job(goal, autonomous)
         self.jobs[job.id] = job
 
@@ -191,6 +193,17 @@ class DaemonState:
 
         def work():
             try:
+                intent = quick(goal) if quick is not None else None
+
+                if intent is not None:
+                    job.event("call", tool=intent.name)
+                    stream = getattr(intent, "stream", None)
+                    job.summary = ("".join(v for k, v in stream() if k == "text").strip() if stream is not None else intent.run()) or "Done."
+                    job.event("result", ok=True)
+                    job.success, job.status = True, "done"
+
+                    return
+
                 kwargs = {"fast": True} if fast and _accepts(self.agent_runner, "fast") else {}
                 result = self.agent_runner(goal, confirm, autonomous, job.event, **kwargs)
                 job.summary = result.summary

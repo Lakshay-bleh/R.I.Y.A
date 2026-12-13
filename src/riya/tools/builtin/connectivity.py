@@ -10,7 +10,7 @@ def _p(kind: str, description: str) -> dict:
     return {"type": kind, "description": description}
 
 
-LAN_PREFIXES = ("cast.", "share.", "wol.", "ssh.", "mount.", "net.who", "wifi.hotspot")
+LAN_PREFIXES = ("phone.", "cast.", "share.", "wol.", "ssh.", "mount.", "net.who", "wifi.hotspot")
 
 
 def _lan(handler):
