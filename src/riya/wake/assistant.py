@@ -78,6 +78,11 @@ class Assistant:
         from riya.wake.learn import learn_intent
 
         language = getattr(self.session, "language", "en") or "en"
+        mode = self.autonomy_switch(goal)
+
+        if mode is not None:
+            return mode
+
         learned = learn_intent(goal, self.memories)
 
         if learned is not None:
@@ -108,10 +113,56 @@ class Assistant:
             return None
 
         run_one = found.run
-        runner = lambda tool, args: self.state.run_tool(tool, args, "popup", True)
+        runner = self._fast_runner
         found.run = lambda: run_one(runner)
 
         return found
+
+    AUTO_WORDS = re.compile(
+        r"\b(?:work on your own|work by yourself|work independently|be autonomous|go autonomous|hands[- ]free mode|"
+        r"stop asking me (?:to approve|for (?:approval|permission))|don'?t ask me (?:to approve|for (?:approval|permission))|do it without asking)\b", re.I)
+    ASK_WORDS = re.compile(
+        r"\b(?:ask me first|check with me|check with me first|ask before (?:you )?(?:do|doing|act)|ask for permission|ask me to approve|stop working on your own|"
+        r"stop being autonomous)\b", re.I)
+
+    def autonomy_switch(self, goal: str):
+        """"work on your own" / "ask me first": switches hands-free mode and says which mode it is in."""
+
+        from riya.wake.intents import Intent
+
+        if self.AUTO_WORDS.search(goal):
+            target = "auto"
+        elif self.ASK_WORDS.search(goal):
+            target = "ask"
+        else:
+            return None
+
+        def run():
+            config.save(autonomy=target)
+
+            if target == "auto":
+                return ("Okay, I will work on my own. Anything that cannot be undone, like deleting for good, sending, paying or shutting down, "
+                        "still needs you to say approve.")
+
+            return "Okay, I will ask you before I change anything."
+
+        return Intent("autonomy", run)
+
+    def _fast_runner(self, tool: str, arguments: dict):
+        """Runs a quick command. In hands-free mode an irreversible one waits for a spoken approve first."""
+
+        if config.load().get("autonomy") == "auto":
+            from riya.autonomy import classify, describe
+
+            found = self.state.tool_service().get_tool(tool)
+
+            if found is not None and classify(found, arguments) == "catastrophic":
+                plain = describe(tool, arguments).split(" (")[0]
+
+                if not self.session.ask_voice(f"About to {plain}. Say approve to go ahead."):
+                    raise RuntimeError("You did not approve it, so I did not do it")
+
+        return self.state.run_tool(tool, arguments, "popup", True)
 
     def answer_intent(self, goal: str, language: str = "en"):
         """A question: recalled facts, the web when needed, and the answer streamed as it is written."""

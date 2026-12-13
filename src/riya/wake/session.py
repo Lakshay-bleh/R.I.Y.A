@@ -130,6 +130,21 @@ def _plain(text: str) -> str:
     return re.sub(r"[*_#`]+", "", re.sub(r"<think>.*?</think>", "", text or "", flags=re.S))
 
 
+class _Question:
+    """A one-shot spoken question, standing in for a job while it waits for approve / deny."""
+
+    def __init__(self):
+        self.status, self.result = "running", None
+
+    def answer(self, approve: bool) -> bool:
+        self.result, self.status = bool(approve), "done"
+
+        return True
+
+    def cancel(self) -> bool:
+        return self.answer(False)
+
+
 class PopupSession:
     def __init__(self, listen, transcribe, submit, speak, chime, open_view, fast=None, log=None, follow_up_seconds: float = 8.0,
                  speak_enabled: bool = True, busy=None, release=None, heard_seconds: float = HEARD_SECONDS, clock=time.monotonic,
@@ -734,7 +749,7 @@ class PopupSession:
                 self._set(hint=f"Working on it... {int(self.clock() - started)} s  (Esc or say \"Riya stop\" to stop)", notes=list(self.notes))
 
                 if data["pending"]:
-                    self._ask_yes_no(job, data["pending"]["prompt"])
+                    self._ask_yes_no(job, data["pending"]["prompt"], speak=bool(data["pending"].get("speak")))
 
                 if self.agent_cap and self.clock() - started > self.agent_cap and job.status == "running":
                     return self._hand_off(job, goal, seen)
@@ -849,15 +864,55 @@ class PopupSession:
         if self._job is not None and self._job.answer(approve):
             self._set(pending=None, hint="")
 
-    def _ask_yes_no(self, job, prompt: str) -> None:
+    def ask_voice(self, prompt: str, timeout: float = 45.0) -> bool:
+        """Ask out loud and wait for a spoken (or tapped) approve / deny. No answer in time means no."""
+
+        question = _Question()
+        previous, self._job = self._job, question
+        stop = threading.Event()
+        self._set(pending=prompt, hint="Say approve or deny, or tap a button")
+        self._speak_prompt(prompt)
+        listener = threading.Thread(target=self._barge_loop, args=(question, stop), daemon=True, name="riya-ask-voice")
+        was, self._barging = self._barging, True
+        listener.start()
+        end = self.clock() + timeout
+
+        try:
+            while question.status == "running" and self.clock() < end and not self._closed_event.is_set():
+                time.sleep(0.1)
+
+        finally:
+            stop.set()
+            self._barging = was
+            self._job = previous
+            self._set(pending=None, hint="")
+
+        self.log(event="asked", prompt=prompt[:120], answer=question.result)
+
+        return bool(question.result)
+
+    def _speak_prompt(self, prompt: str) -> None:
+        if self.speak_enabled:
+            try:
+                self.speak(prompt)
+            except Exception:
+                pass
+
+    def _ask_yes_no(self, job, prompt: str, speak: bool = False) -> None:
         """A hold inside the popup: Approve/Reject buttons, or say yes/no."""
 
         self._set(pending=prompt, hint="Say approve or deny, or tap a button")
+
+        if speak:
+            self._speak_prompt(prompt)  # hands-free mode: the question is read out, the answer is spoken too
         end = self.clock() + 110
 
         while job.status == "running" and self.pending is not None and self.clock() < end and not self._closed_event.is_set():
             if self._barging:
                 time.sleep(0.15)  # the barge-in listener hears "approve" / "deny" and answers
+
+                if job.to_dict(10 ** 9)["pending"] is None:
+                    self._set(pending=None, hint="")  # the question timed out on the job's side
 
                 continue
 
