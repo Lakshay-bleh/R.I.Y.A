@@ -1,3 +1,7 @@
+# v1.25.1 Ask about the programs RIYA learned
+
+- "What can you do in <program>" and "in <program> list" now also work for programs RIYA learned from your installs, not only the built-in ones. "Learn my new apps" also says which programs it forgot because you removed them.
+
 # v1.25.0 Self-teach notices a hedge
 
 - When RIYA answers "I don't have live access to that" without doing anything, that now counts as not knowing how, so it learns instead of just saying so.

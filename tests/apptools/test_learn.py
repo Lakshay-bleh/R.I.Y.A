@@ -264,3 +264,24 @@ def test_the_cli_lists_and_forgets(fake, capsys):
 
     assert cmd_tools(["learned"]) == 0 and "shiny" in capsys.readouterr().out
     assert cmd_tools(["forget", "shiny"]) == 0 and "Forgotten" in capsys.readouterr().out and learn.load_learned() == {}
+
+
+def test_a_learned_program_can_be_asked_about_and_used_by_voice(fake):
+    learn.learn_candidate(Candidate("shiny", "shiny", "bin", str(make_bin(fake.bin_dir, "shiny"))), runner=fake.run)
+    called = []
+
+    assert "In shiny I can" in registry.help_for("shiny")["say"] and registry.pack_present("shiny")
+    assert app_intent("in shiny show env").name == "app shiny.show_env"
+    intent = app_intent("shiny list")
+    intent.run(lambda tool, args: called.append(tool) or {"ok": True, "output": "x"})
+
+    assert called == ["shiny.list"] and app_intent("shiny deploy") is None  # a command that changes things goes to the planner, which asks
+    assert app_intent("open youtube") is None
+
+
+def test_a_pack_for_a_removed_program_is_not_offered(fake):
+    path = make_bin(fake.bin_dir, "shiny")
+    learn.learn_candidate(Candidate("shiny", "shiny", "bin", str(path)), runner=fake.run)
+    os.remove(path)
+
+    assert not registry.pack_present("shiny")
