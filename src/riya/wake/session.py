@@ -25,6 +25,11 @@ from riya.voice.assistant import normalize, parse_yes_no, split_wake_word
 
 CLOSERS = ("never mind", "nevermind", "cancel", "stop", "close", "that's all", "that is all", "thanks", "thank you", "go away", "dismiss",
            "bye", "goodbye", "bye bye", "ok bye", "okay bye", "see you", "good night")
+CLOSER_ONLY = (r"(?:(?:ok|okay|alright|no|please|riya|ria|rhea) )*(?:close|stop|cancel(?: that| it| this)?|dismiss|never ?mind|go away|bye(?: bye)?|goodbye|see you|"
+               r"good night|that's all|that is all|thanks|thank you|stop listening|go to sleep)"
+               r"(?: (?:riya|ria|rhea|now|please|it|up|for now|listening|the popup|popup|this popup|assistant|thanks|thank you|ok|okay|bye|goodbye|that's all))*")
+ACTION_START = (r"(?:open|close|play|pause|stop|start|launch|search|go|turn|set|show|take|switch|mute|unmute|increase|decrease|send|find|create|"
+                r"make|delete|remove|minimi[sz]e|maximi[sz]e|scroll|click|type|press|new|reopen|refresh|reload|zoom|lock|next|previous|skip|quit|exit|kill)\b(?! (?:riya|ria|rhea|listening|now|it up|the popup|popup)\b)")
 WAKE_WORDS = ["riya", "ria", "rhea", "hey riya"]
 MIN_LOGPROB = -1.0
 MAX_NO_SPEECH = 0.6
@@ -520,11 +525,22 @@ class PopupSession:
         if re.match(r"close (?:this|that|the|my|current|it)\b.*\bwindow\b|close (?:this|that|it)$|close the (?!popup|box|panel)\w+ window", lowered) and "popup" not in lowered:
             return False  # a request to close a window of the computer, not a goodbye
 
-        if any(lowered == c for c in CLOSERS) or (len(words) <= 6 and any(lowered.startswith(c + " ") for c in CLOSERS)):
+        clauses = [c.strip() for c in re.split(r"\b(?:and then|and also|and|then|also|after that)\b", lowered) if c.strip()]
+
+        if clauses and all(PopupSession._bare_closer(c) for c in clauses):
             return True
+
+        if any(re.match(ACTION_START, c) for c in clauses):
+            return False  # "close chrome and open youtube", "stop the music": things to do, not goodbyes
 
         # "okay goodbye Riya, thank you" and the like: a short goodbye anywhere in a short sentence
         return len(words) <= 6 and bool(re.search(r"\b(bye|goodbye|good night|that's all|that is all|thank you|thanks|stop listening|go to sleep)\b", lowered))
+
+    @staticmethod
+    def _bare_closer(clause: str) -> bool:
+        """ "close", "stop riya", "close it up thanks", "bye": nothing in it but ending the conversation."""
+
+        return clause in CLOSERS or bool(re.fullmatch(CLOSER_ONLY, clause))
 
     # -- doing it ----------------------------------------------------------------------------------------
 

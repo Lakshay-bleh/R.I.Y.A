@@ -1,3 +1,9 @@
+# v1.9.1 Several requests at once, and fixed shortcuts
+
+- "Close Chrome and open YouTube" now does both instead of saying bye: only a bare "close", "stop", "bye" or "that's all" ends the conversation. "Stop the music" pauses the music.
+- Several requests in one sentence ("open Chrome, set the volume to 30 and take a screenshot") are each done in order at once when RIYA knows them, with every answer said; a step that fails stops the rest and says which.
+- Fixed shortcuts that never need the model: browser tabs (new, close, reopen, next, previous), reload, back, forward, zoom, bookmark, history, downloads, full screen, private window; closing any app ("close Chrome", "quit Spotify"); every settings page ("open Bluetooth settings", Wi-Fi, sound, display, power, privacy, keyboard and more, on Linux, Windows and macOS); dark and light mode.
+
 # v1.9.0 Phone: use RIYA from the phone, and control the phone
 
 Added
