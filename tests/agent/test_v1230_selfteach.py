@@ -1,4 +1,4 @@
-"""1.22 SELF-TEACH: a failed goal makes RIYA search, read, write a tool/steps with the local model, try it once and keep it."""
+"""1.23 SELF-TEACH: a failed goal makes RIYA search, read, write a tool/steps with the local model, try it once and keep it."""
 
 import pytest
 
