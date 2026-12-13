@@ -22,6 +22,7 @@ import threading
 import time
 
 from riya.voice.assistant import normalize, parse_yes_no, split_wake_word
+from riya.wake.intents import plain_error
 
 CLOSERS = ("never mind", "nevermind", "cancel", "stop", "close", "that's all", "that is all", "thanks", "thank you", "go away", "dismiss",
            "bye", "goodbye", "bye bye", "ok bye", "okay bye", "see you", "good night")
@@ -591,7 +592,7 @@ class PopupSession:
                 summary, spoken = self._stream(intent.stream())
 
             except Exception as error:
-                ok, summary = False, f"I could not do that: {error}"
+                ok, summary = False, f"I could not do that. {plain_error(error)}"
                 self._set(state="answer", answer=summary, partial="", hint="")
 
         elif intent is not None:
@@ -602,7 +603,7 @@ class PopupSession:
                     summary = self.localize(summary, language)
 
             except Exception as error:
-                ok, summary = False, f"I could not do that: {error}"
+                ok, summary = False, f"I could not do that. {plain_error(error)}"
 
             self._set(state="answer", answer=summary, hint="", pending=None)
         else:

@@ -46,11 +46,19 @@ def family_of(text: str) -> str:
     return "esp32" if "esp" in t else ""
 
 
+
+def _module_installed(name: str) -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec(name) is not None
+
+
 class Boards:
-    def __init__(self, ports=None, runner=None, which=shutil.which, opener=None, sysroot="/sys/class/tty", system=None):
+    def __init__(self, ports=None, runner=None, which=shutil.which, opener=None, sysroot="/sys/class/tty", system=None, has_module=None):
         self.ports = ports
         self.runner = runner or self._run
         self.which = which
+        self.has_module = has_module if has_module is not None else _module_installed
         self.opener = opener
         self.sysroot = sysroot
         self.system = system or sys.platform
@@ -128,20 +136,11 @@ class Boards:
     def tools(self) -> dict:
         have = {"esptool": self.which("esptool") or self.which("esptool.py") or "", "arduino-cli": self.which("arduino-cli") or "", "mpremote": self.which("mpremote") or "", "pyserial": ""}
 
-        try:
-            import serial  # type: ignore  # noqa: F401
-
+        if self.has_module("serial"):
             have["pyserial"] = "python module"
-        except ImportError:
-            pass
 
-        if not have["esptool"]:
-            try:
-                import esptool  # type: ignore  # noqa: F401
-
-                have["esptool"] = "python module"
-            except ImportError:
-                pass
+        if not have["esptool"] and self.has_module("esptool"):
+            have["esptool"] = "python module"
 
         return have
 

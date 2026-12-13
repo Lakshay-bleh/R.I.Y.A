@@ -682,7 +682,7 @@ def _reach(tool: str, args: dict | None = None, key: str = "message"):
             return run(tool, args or {}).get(key) or "Done."
 
         except Exception as error:
-            return re.sub(r"^(?:Failed: )?(?:[\w.]+ failed: )?(?:\w+Error: )?", "", str(error)).strip() or "I could not do that."
+            return plain_error(error)
 
     return go
 
@@ -706,14 +706,14 @@ def _login_fill(site: str):
             text = str(error)
 
             if "don't have a login" in text:
-                return re.sub(r"^(?:Failed: )?(?:[\w.]+ failed: )?(?:\w+Error: )?", "", text).strip()
+                return plain_error(text)
 
             # no form has the keyboard: hand the password over on the clipboard instead
             try:
                 return run("logins.get", {"site": site}).get("message") or "Done."
 
             except Exception as again:
-                return re.sub(r"^(?:Failed: )?(?:[\w.]+ failed: )?(?:\w+Error: )?", "", str(again)).strip() or "I could not do that."
+                return plain_error(again)
 
     return go
 
@@ -747,6 +747,30 @@ def _login_intent(t: str, intent):
         return intent("logins find", _reach("logins.find", {"query": _first_site(m)}))
 
     return None
+
+
+def plain_error(error) -> str:
+    """A raw exception turned into one plain spoken sentence: no class name, no module path, no "failed (1)" noise.
+    "OSControlError: playerctl failed (1): No players found" -> "No players found." """
+
+    text = str(error).strip()
+
+    for _ in range(4):  # peel one prefix at a time: "Failed:", "xxx failed (1):", "SomethingError:"
+        stripped = re.sub(r"^(?:Failed|Error)\s*:\s*", "", text)
+        stripped = re.sub(r"^[\w.]+\s+(?:failed|error)(?:\s*\(\d+\))?\s*:\s*", "", stripped)
+        stripped = re.sub(r"^[\w.]*Error\s*:\s*", "", stripped).strip()
+
+        if stripped == text:
+            break
+
+        text = stripped
+
+    text = re.sub(r"\s*\(exit code \d+\)\s*$", "", text).strip()
+
+    if not text:
+        return "I could not do that."
+
+    return text[0].upper() + text[1:] + ("" if text.endswith((".", "!", "?")) else ".")
 
 
 def _lan_devices(run) -> str:

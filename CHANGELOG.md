@@ -1,3 +1,7 @@
+# v1.12.1 Plain-words error messages
+
+- When something cannot be done, RIYA now says it in plain words ("No players found", "No home assistant connected") instead of a technical error name. Board detection also no longer breaks when esptool is installed.
+
 # v1.12.0 Logins vault: your own passwords, kept encrypted, never spoken
 
 Added
