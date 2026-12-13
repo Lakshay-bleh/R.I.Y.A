@@ -1,3 +1,8 @@
+# v1.16.1 Basics: open the app, unmute audio
+
+- "Open WhatsApp" (Spotify, Slack, ...) opens the installed app instead of the web version in the browser; Google/YouTube/Gmail/Maps still open in the browser.
+- "Unmute audio" (and "mute audio", "turn audio on") are now understood and act instantly instead of going to the slow planner.
+
 # v1.16.0 Add to a task while it runs
 
 Added
