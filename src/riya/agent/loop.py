@@ -115,6 +115,7 @@ class AgentLoop:
         audit: AuditLog | None = None,
         config: GenerationConfig | None = None,
         judge=None,
+        gate=None,
     ):
         if not getattr(backend, "supports_tools", False):
             backend = JsonToolBackend(backend)
@@ -131,6 +132,9 @@ class AgentLoop:
         # judge(goal, steps, summary) -> (achieved, reason): a second opinion
         # from the local model on whether the goal was really met.
         self.judge = judge
+        # gate(tool, arguments) -> True (run, no prompt) | False (do not run) | None (no opinion): hands-free mode's check
+        self.gate = gate
+        self._gated = False
         self._current: tuple[str, dict] = ("", {})
         self._held: str | None = None
 
@@ -138,6 +142,11 @@ class AgentLoop:
 
     def _safety_confirm(self, tool) -> bool:
         name, arguments = self._current
+
+        if self._gated:
+            self.audit.record("gate_approved", tool=name, arguments=arguments)
+
+            return True
 
         if self.autonomous:
             self.audit.record("auto_approved", tool=name, arguments=arguments)
@@ -350,6 +359,19 @@ class AgentLoop:
 
         changing = risk_of(tool) in (RiskLevel.MODERATE, RiskLevel.DANGEROUS)
         self._current = (call.name, arguments)
+        self._gated = False
+
+        if self.gate is not None and changing:
+            allowed = self.gate(tool, arguments)
+
+            if allowed is False:
+                self.audit.record("gate_refused", tool=call.name, arguments=arguments)
+
+                return self._finish_call(call, arguments, False,
+                                         "NOT RUN: it was not clear this is what the user asked for, or they did not approve it. "
+                                         "Do not try it another way; tell the user it was not done.", False)
+
+            self._gated = allowed is True
 
         # A tool the user asked for may use the network even when RIYA is
         # offline; the AI itself never can.

@@ -1,3 +1,11 @@
+# v1.15.0 Work on your own (hands-free mode, with a safety check)
+
+Added
+- Say "work on your own" or "stop asking me to approve" to switch to hands-free mode; say "ask me first" or "check with me" to go back. RIYA says which mode it is in. Setting: `autonomy` ("ask" is the default).
+- In hands-free mode, changes that can be undone (opening apps, window and volume changes, moving a file to the trash...) run without a click. Before each one, two small local models (qwen3.5 2b and 4b) and a plain word rule must agree it is what you asked for, so "open YouTube" can never delete a file. If they disagree, RIYA asks out loud: "I think you want me to ... Say yes or no."
+- Anything that cannot be undone (deleting for good, formatting, shutdown or restart, uninstalling, sending a message or email, calling someone, payments, git push, shell commands, system changes) always waits for a spoken "approve". It says "About to ... Say approve to go ahead." and no answer means no.
+- Unknown or new tools count as irreversible until they are listed as safe to run unattended.
+
 # v1.14.0 Model independence: RIYA picks the best model for the hardware
 
 Added

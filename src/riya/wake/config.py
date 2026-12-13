@@ -16,6 +16,7 @@ DEFAULTS = {
     "chime": True,
     "stt_model": "auto",      # faster-whisper model for commands: "auto" = small (any language) with a GPU, base without one
     "languages": "auto",      # languages understood: "auto" (any), "en", or a list like "en,hi"
+    "autonomy": "ask",        # "ask" = check with me first (default); "auto" = work on its own, with spoken approval for anything irreversible
     "voice_model": "",        # small local model for voice requests that need the agent ("" = pick a small one)
 }
 
@@ -71,6 +72,9 @@ def command_model(settings: dict | None = None, gpu=has_gpu) -> str:
 
 def save(**changes) -> dict:
     data = {**load(), **{k: v for k, v in changes.items() if k in DEFAULTS}}
+
+    if data["autonomy"] not in ("ask", "auto"):
+        raise ValueError('autonomy must be "ask" or "auto"')
 
     if not 0.0 <= float(data["sensitivity"]) <= 1.0:
         raise ValueError("sensitivity must be between 0 and 1")

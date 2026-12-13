@@ -57,7 +57,7 @@ def is_local(choice) -> bool:
 
 
 def run_agent(goal, confirm=None, autonomous=None, on_event=print_event, max_steps=12, choice=None,
-              memory=None, connections=None, cloud=None, self_check=None, small=False):
+              memory=None, connections=None, cloud=None, self_check=None, small=False, gate=None):
     """Build everything and run one goal in this process."""
 
     from riya.agent.skills import SkillStore
@@ -97,7 +97,7 @@ def run_agent(goal, confirm=None, autonomous=None, on_event=print_event, max_ste
         judge = make_judge(choice.backend) if (local if self_check is None else self_check) else None
         loop = AgentLoop(
             choice.backend, tools, memory=memory, confirm=confirm,
-            autonomous=is_autonomous(autonomous), max_steps=max_steps, on_event=on_event, judge=judge,
+            autonomous=is_autonomous(autonomous), max_steps=max_steps, on_event=on_event, judge=judge, gate=gate,
         )
         result = loop.run(goal)
         SkillStore().remember_run(goal, result.steps, result.success)

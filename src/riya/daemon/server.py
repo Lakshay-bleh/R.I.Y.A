@@ -75,9 +75,9 @@ class Job:
             self.events.append({"kind": kind, **data})
             del self.events[:-MAX_EVENTS]
 
-    def ask(self, prompt: str, timeout: float) -> bool:
+    def ask(self, prompt: str, timeout: float, speak: bool = False) -> bool:
         with self._cond:
-            self.pending = {"prompt": prompt}
+            self.pending = {"prompt": prompt, "speak": speak}
             self._answer = None
             deadline = time.monotonic() + timeout
 
@@ -237,6 +237,13 @@ class DaemonState:
                     return
 
                 kwargs = {"fast": True} if fast and _accepts(self.agent_runner, "fast") else {}
+
+                if source == "popup" and interactive and _accepts(self.agent_runner, "gate"):
+                    from riya.autonomy import Gate
+                    from riya.wake.voicelog import log_turn
+
+                    kwargs["gate"] = Gate(goal, lambda prompt, timeout: job.ask(prompt, timeout, speak=True), log=log_turn)
+
                 result = self.agent_runner(goal, confirm, autonomous, job.event, **kwargs)
 
                 if job.cancelled:

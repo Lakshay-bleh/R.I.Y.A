@@ -939,3 +939,21 @@ def test_job_cancel_stops_the_worker_and_declines_a_waiting_question():
     time.sleep(0.3)
 
     assert steps == [False] and job.status == "cancelled" and not job.cancel()
+
+
+def test_ask_voice_returns_the_spoken_answer_and_no_answer_means_no():
+    rig = Barge(said=["approve"])
+    rig.go = threading.Event()
+    rig.go.set()
+    assert rig.session.ask_voice("About to restart the computer. Say approve to go ahead.", timeout=5) is True
+    assert rig.spoken and rig.spoken[0].startswith("About to restart")
+
+    quiet = Barge(said=[])
+    quiet.go = threading.Event()
+    quiet.go.set()
+    assert quiet.session.ask_voice("About to restart.", timeout=0.5) is False
+
+    denied = Barge(said=["deny"])
+    denied.go = threading.Event()
+    denied.go.set()
+    assert denied.session.ask_voice("About to restart.", timeout=5) is False
