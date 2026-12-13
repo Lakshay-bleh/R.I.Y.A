@@ -8,7 +8,7 @@ import sys
 
 USAGE = """Usage:
   riya reach status
-  riya reach mail add <address> [--preset gmail|zoho|zoho.in|outlook|yahoo] [--name N] [--imap-host H --smtp-host H]
+  riya reach mail add <address> [--preset gmail|zoho|zoho.in|outlook|yahoo] [--name N] [--imap-host H --smtp-host H] [--imap-port P --smtp-port P --smtp-security ssl|starttls|none]
   riya reach mail list | remove <name>
   riya reach calendar add <caldav-or-ics-url> [--kind caldav|ics] [--user U] [--name N]
   riya reach calendar list | remove <name>
@@ -26,7 +26,8 @@ def cmd_reach(args: list[str]) -> int:
     from riya.cli_ext import _flags
     from riya.reach.store import ReachError
 
-    options, rest = _flags(args, {"--preset", "--name", "--imap-host", "--smtp-host", "--kind", "--user"}, set())
+    found, rest = _flags(args, {"--preset", "--name", "--imap-host", "--smtp-host", "--imap-port", "--smtp-port", "--smtp-security", "--kind", "--user"}, set())
+    options = {key: values[-1] for key, values in found.items()}
     area = rest[0] if rest else "status"
     action = rest[1] if len(rest) > 1 else "list"
 
@@ -38,7 +39,8 @@ def cmd_reach(args: list[str]) -> int:
 
             if action == "add" and len(rest) > 2:
                 print(mail.connect(rest[2], _secret(f"App password for {rest[2]}: ", "RIYA_MAIL_PASSWORD"), options.get("preset", ""), options.get("name", ""),
-                                   options.get("imap-host", ""), options.get("smtp-host", ""))["message"])
+                                   options.get("imap-host", ""), options.get("smtp-host", ""), int(options.get("imap-port", 993)),
+                                   int(options.get("smtp-port", 465)), options.get("smtp-security", "ssl"))["message"])
             elif action == "list":
                 info = mail.accounts()
                 print(info["hint"] or "\n".join(f"  {a['name']}: {a['address']} ({a['imap']})" for a in info["accounts"]))
