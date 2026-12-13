@@ -116,6 +116,7 @@ class AgentLoop:
         config: GenerationConfig | None = None,
         judge=None,
         gate=None,
+        inbox=None,
     ):
         if not getattr(backend, "supports_tools", False):
             backend = JsonToolBackend(backend)
@@ -134,6 +135,8 @@ class AgentLoop:
         self.judge = judge
         # gate(tool, arguments) -> True (run, no prompt) | False (do not run) | None (no opinion): hands-free mode's check
         self.gate = gate
+        # inbox() -> list of notes the user added while this runs (already merged with the goal); each becomes a new instruction
+        self.inbox = inbox
         self._gated = False
         self._current: tuple[str, dict] = ("", {})
         self._held: str | None = None
@@ -245,6 +248,11 @@ class AgentLoop:
         step_no = 0
 
         for _ in range(self.max_steps + 1):
+            for note in (self.inbox() if self.inbox is not None else ()):
+                messages.append({"role": "user", "content": f"The user added to the task while you were working: {note}\n"
+                                 "Carry on with that included. Do not redo steps that are already done."})
+                self.on_event("note", text=note)
+
             fresh = [tool_spec(tool) for tool in self.tools.list_tools(enabled_only=True)]
 
             if len(fresh) != len(specs):
