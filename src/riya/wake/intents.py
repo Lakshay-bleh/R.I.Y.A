@@ -176,6 +176,13 @@ def say_screen(view: dict) -> str:
     return " ".join(parts) or "I can't read anything on the screen right now."
 
 
+def _watch_screen(seconds: int):
+    def go(run) -> str:
+        return run("screen.watch", {"seconds": seconds}).get("summary") or "I could not watch the screen."
+
+    return go
+
+
 def _read_screen(run) -> str:
     return say_screen(run("screen.read", {}))
 
@@ -1269,6 +1276,11 @@ def match(text: str, system: str | None = None) -> Intent | None:
                     r"|what do you see(?: on (?:my |the )?screen)?|what can you see(?: on (?:my |the )?screen)?|what(?:'s| is) on"
                     r"|read (?:me )?(?:my |the |this )?(?:screen|page|window|text)(?: to me| out| aloud| out loud)?|read out (?:my |the |this )?(?:screen|page|window))", t):
         return intent("read screen", _read_screen)
+
+    m = re.fullmatch(r"(?:watch|follow|keep an eye on|keep watching|monitor) (?:my |the |this )?(?:screen|page|window)(?: for (\d{1,2}) seconds?)?", t)
+
+    if m:
+        return intent("watch screen", _watch_screen(int(m.group(1) or 10)))
 
     m = re.fullmatch(r"(?:type) (?:in )?(?P<text>.+?)(?: (?:into|in to|in|on) (?:the |my |a )?(?P<into>[\w -]+?))?", raw, re.I)
 

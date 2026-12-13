@@ -242,6 +242,38 @@ def render(view: dict) -> str:
     return "\n".join(lines) or "The screen shows nothing I can read."
 
 
+def watch_summary(result: dict) -> str:
+    """What happened on the screen while it was watched, in a few plain sentences."""
+
+    frames = result.get("frames", [])
+
+    if not frames:
+        return "I could not read the screen."
+
+    first, rest = frames[0], frames[1:]
+    lines = [f"Watched {result.get('seconds', 0)} seconds in '{first.get('window', '')}' ({result.get('looked', 0)} looks, about {result.get('fps', 0)} a second)."]
+
+    if not rest:
+        return lines[0] + " Nothing changed."
+
+    new = []
+
+    for frame in rest:
+        for item in frame.get("added", []):
+            if item.get("name") and item["name"] not in new:
+                new.append(item["name"])
+
+    lines.append(f"{len(rest)} changes.")
+
+    if rest[-1].get("window") != first.get("window"):
+        lines.append(f"You moved to '{rest[-1].get('window', '')}'.")
+
+    if new:
+        lines.append("New on screen: " + "; ".join(n[:50] for n in new[:6]) + ".")
+
+    return " ".join(lines)
+
+
 # ---------------------------------------------------------------------------------------- eyes
 
 
@@ -391,6 +423,19 @@ class Eyes:
         view.pop("all_windows", None)
 
         return view
+
+    def watch(self, seconds: float = 10, fps: float = 4, window: str = "") -> dict:
+        """screen.watch: follow the screen for a few seconds like frames per second, from the accessibility tree only (no
+        pictures, no sound, no pointer). Returns the frames where something changed: what appeared and what went, each
+        with its pixel box, plus a short summary."""
+
+        seconds = min(max(float(seconds), 1), 60)
+        result = self.helper("frames", {"seconds": seconds, "fps": fps, "window": window}, seconds + 20)
+        frames = result.get("frames", [])
+        result["changes"] = max(0, len(frames) - 1)
+        result["summary"] = watch_summary(result)
+
+        return result
 
     def describe(self, question: str | None = None) -> str:
         """The vision model, for pictures only (photos, images, charts). Use screen.read for text and buttons."""

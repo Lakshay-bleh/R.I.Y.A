@@ -11,7 +11,7 @@ from riya.ai.toolturn import ToolCall, ToolTurn
 
 
 def test_version_is_1_4_3_and_matches_changelog():
-    assert __version__ == "1.18.0"
+    assert __version__ == "1.19.0"
 
 
 def test_dispatch_ignores_non_subcommands():

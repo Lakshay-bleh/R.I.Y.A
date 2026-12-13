@@ -26,3 +26,8 @@ Reading is read-only: `screen.read`, `snapshot` and `window.list` only query the
 picture). Only `screen.click`, `screen.type`, `screen.key`, `screen.scroll` and `window.*` actions touch the pointer or keyboard
 (a test checks that `read` sends no `input`, `click`, `settext` or `winop`). When RIYA's own popup has the focus, `read` uses
 the last window you were in (remembered in `~/.riya/tmp/last_active_window.json`) instead of pressing Alt+Tab.
+
+Frames: `screen.watch` (helper command `frames`) takes accessibility snapshots about 4 times a second (`fps` up to 8, 1 to 60 s,
+`nice 10`) and keeps only the moments where the set of elements/text lines (with their boxes) changed: `added` and `removed`
+items, each with its `[x, y, w, h]`. About 4 looks a second on Chrome here, no picture, no sound, no input. Voice: "watch the
+screen" / "watch the screen for 30 seconds".
