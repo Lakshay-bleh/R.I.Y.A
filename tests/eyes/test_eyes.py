@@ -652,3 +652,61 @@ def test_watch_the_screen_is_a_voice_phrase_and_a_tool():
     said = intent.run(lambda tool, args: seen.append((tool, args)) or {"summary": "Watched 5 seconds."})
     assert seen == [("screen.watch", {"seconds": 5})] and said == "Watched 5 seconds."
     assert "screen.watch" in [t.name for t in create_screen_tools(Eyes(helper=FakeDesktop()))]
+
+
+# -- the resident OCR worker --------------------------------------------------------------------------------
+
+FAKE_WORKER = (
+    "import json, sys\n"
+    "print(json.dumps({'ready': True}), flush=True)\n"
+    "for line in sys.stdin:\n"
+    "    request = json.loads(line)\n"
+    "    if request['path'] == 'boom':\n"
+    "        print(json.dumps({'ok': False, 'error': 'broken'}), flush=True)\n"
+    "    else:\n"
+    "        print(json.dumps({'lines': [{'text': request['path'], 'box': [1, 2, 3, 4]}]}), flush=True)\n"
+)
+
+
+def fake_worker_server(counter):
+    import subprocess
+    import sys
+
+    from riya.eyes.screen import OcrServer
+
+    def spawn():
+        counter.append(1)
+
+        return subprocess.Popen([sys.executable, "-c", FAKE_WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    return OcrServer(spawn=spawn)
+
+
+def test_the_ocr_worker_is_started_once_and_reused():
+    started = []
+    server = fake_worker_server(started)
+
+    try:
+        assert server.read("a.png", timeout=10)[0]["text"] == "a.png"
+        assert server.read("b.png", timeout=10)[0]["text"] == "b.png"
+        assert started == [1]
+
+        server.process.kill()
+        server.process.wait()
+
+        assert server.read("c.png", timeout=10)[0]["text"] == "c.png"  # a dead worker is replaced
+        assert started == [1, 1]
+
+    finally:
+        server.stop()
+
+
+def test_an_ocr_worker_error_is_an_eyes_error():
+    server = fake_worker_server([])
+
+    try:
+        with pytest.raises(EyesError, match="broken"):
+            server.read("boom", timeout=10)
+
+    finally:
+        server.stop()

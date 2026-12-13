@@ -3,7 +3,7 @@
 import pytest
 
 from riya.eyes import EyesError
-from riya.messaging import SERVICES, Messenger, MessagingError, compose_text, group_lines, header_title, name_exact, name_matches, text_in_box
+from riya.messaging import SERVICES, Messenger, MessagingError, compose_rows, compose_text, group_lines, header_title, name_exact, name_matches, text_in_box
 from riya.wake.message_intent import message_intent, parse
 
 W = SIZE = (1920, 1080)
@@ -58,8 +58,8 @@ def messenger(screens, eyes=None, **kw):
     queue = list(screens)
     seen = []
 
-    def look(region=None):
-        seen.append(region)
+    def look(*regions):
+        seen.append(regions)
 
         return (queue.pop(0) if len(queue) > 1 else queue[0]), SIZE
 
@@ -138,7 +138,7 @@ def test_an_existing_draft_is_left_alone_and_only_our_typing_is_taken_back():
     eyes = FakeEyes()
     screens = HAPPY[:3] + [chat("Shikhar Gautam Usict Cse 2027", draft="old draft hello there")]
 
-    with pytest.raises(MessagingError, match="already something written"):
+    with pytest.raises(MessagingError, match="already a draft"):
         messenger(screens, eyes).prepare("whatsapp", "shikhar", "hello there")
 
     assert eyes.keys[-1] == "BackSpace"
@@ -244,6 +244,20 @@ def test_a_thin_tree_falls_back_to_the_picture():
     eyes.snapshot = lambda *a, **k: {"page": True, "screen": [1920, 1080], "text_at": [], "fields": []}
 
     assert Messenger(eyes=eyes)._tree_look(None) is None
+
+
+def test_an_old_search_still_in_the_box_is_replaced_not_searched_as_one_long_word():
+    eyes = FakeEyes()
+    screens = [SIDEBAR, [line("shikharshikhar", 199, 180)], [line("shikhar", 199, 180)], chat("Shikhar Gautam"), chat("Shikhar Gautam", draft="hello there")]
+    result = messenger(screens, eyes).prepare("whatsapp", "shikhar", "hello there")
+
+    assert result["chat"] == "Shikhar Gautam" and "ctrl+a" in eyes.keys and eyes.typed == ["shikhar", "shikhar", "hello there"]
+
+
+def test_another_windows_text_in_the_strip_does_not_hide_the_message():
+    rows = [line("Send \"hello\" to Shikhar? Approve Reject", 760, 1020, 400), line("hello there", 787, 1033)]
+
+    assert text_in_box("hello there", compose_rows(rows, SIZE, WA, 11)) and not text_in_box("hello there", compose_rows([line("old hello there", 787, 1033)], SIZE, WA, 11))
 
 
 # -- voice -------------------------------------------------------------------------------------------------

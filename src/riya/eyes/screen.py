@@ -277,6 +277,80 @@ def watch_summary(result: dict) -> str:
 # ---------------------------------------------------------------------------------------- eyes
 
 
+class OcrServer:
+    """One long-lived OCR worker (the model takes 10+ seconds to load, a picture about one), restarted when it dies or has gone idle."""
+
+    def __init__(self, spawn=None):
+        import threading
+
+        self.process = None
+        self.lock = threading.Lock()
+        self._spawn = spawn or self._start
+
+    @staticmethod
+    def _start():
+        return subprocess.Popen([eyes_python(), str(HELPER), "ocr-serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                text=True, encoding="utf-8", errors="replace", env=desktop_env())
+
+    def _line(self, timeout: float) -> dict:
+        import select
+
+        end = time.monotonic() + timeout
+
+        while True:
+            left = end - time.monotonic()
+
+            if left <= 0 or not select.select([self.process.stdout], [], [], left)[0]:
+                raise EyesError("The OCR worker did not answer in time.")
+
+            raw = self.process.stdout.readline()
+
+            if not raw:
+                raise EyesError("The OCR worker stopped.")
+
+            if raw.startswith("{"):
+                return json.loads(raw)
+
+    def read(self, path: str, timeout: float = 120) -> list:
+        with self.lock:
+            for attempt in (1, 2):
+                try:
+                    if self.process is None or self.process.poll() is not None:
+                        self.process = self._spawn()
+                        self._line(timeout)  # {"ready": true}
+
+                    self.process.stdin.write(json.dumps({"path": path}) + "\n")
+                    self.process.stdin.flush()
+                    answer = self._line(timeout)
+
+                    if answer.get("error"):
+                        raise EyesError(answer["error"])
+
+                    return answer.get("lines", [])
+
+                except (OSError, ValueError, EyesError):
+                    self.stop()
+
+                    if attempt == 2:
+                        raise
+
+            return []
+
+    def stop(self) -> None:
+        process, self.process = self.process, None
+
+        if process is not None:
+            try:
+                process.kill()
+                process.wait(timeout=2)
+
+            except Exception:
+                pass
+
+
+OCR_SERVER = OcrServer()
+
+
 class Eyes:
     def __init__(self, helper=None, vision=None, sleep=time.sleep):
         self._helper = helper or run_helper
@@ -357,6 +431,13 @@ class Eyes:
         try:
             if shutil.which("tesseract") and not (Path.home() / ".riya" / "eyes-venv").exists():
                 return self._tesseract(path)
+
+            if self._helper is run_helper and platform.system() == "Linux":
+                try:
+                    return OCR_SERVER.read(path)  # one resident worker: no model load for every picture
+
+                except EyesError:
+                    pass  # fall back to the one-shot helper below
 
             return self.helper("ocr", {"path": path}, 120).get("lines", [])
 

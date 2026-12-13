@@ -66,9 +66,10 @@ SERVICE_WORDS = {"whatsapp": "whatsapp", "whats app": "whatsapp", "watsapp": "wh
 MAX_TEXT = 600
 SIDE = (0.0, 0.10, 0.42, 0.50)       # the top of the chat list
 SIDE_TOP = (0.0, 0.10, 0.42, 0.30)   # the search box
-TOP = (0.0, 0.10, 1.0, 0.62)         # the chat list and the open chat's name
+HEADER = (0.30, 0.10, 1.0, 0.22)     # the open chat's name
+LIST = (0.0, 0.20, 0.42, 0.60)       # the chat list (search results)
 BOTTOM = (0.30, 0.80, 1.0, 1.0)      # the message box
-PANE = (0.30, 0.10, 1.0, 1.0)        # the whole open chat
+CHAT = (0.30, 0.55, 1.0, 1.0)        # the end of the conversation
 PAGE = (0.0, 0.10, 1.0, 0.80)
 BROWSERS = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "brave-browser", "microsoft-edge", "firefox")
 
@@ -152,8 +153,8 @@ def compose_top(length: int = 0) -> float:
 STAMP = re.compile(r"\b\d{1,2}[.:]\d{2}\s*(?:am|pm)\b", re.I)
 
 
-def compose_text(lines: list, size: tuple, service: Service, length: int = 0) -> str:
-    """What is waiting in the message box: the last strip of the chat pane (taller for a long message, which wraps upward).
+def compose_rows(lines: list, size: tuple, service: Service, length: int = 0) -> list[str]:
+    """The lines in the message box: the last strip of the chat pane (taller for a long message, which wraps upward).
     Lines carrying a time stamp are sent messages above the box, not the draft."""
 
     width, height = size
@@ -166,7 +167,11 @@ def compose_text(lines: list, size: tuple, service: Service, length: int = 0) ->
         if x >= width * service.pane_from and y >= height * top and service.compose.lower() not in line["text"].lower() and not STAMP.search(line["text"]):
             rows.append((y, line["text"]))
 
-    return " ".join(text for _y, text in sorted(rows))
+    return [text for _y, text in sorted(rows)]
+
+
+def compose_text(lines: list, size: tuple, service: Service, length: int = 0) -> str:
+    return " ".join(compose_rows(lines, size, service, length))
 
 
 def chat_candidates(lines: list, size: tuple, service: Service, wanted: str) -> list[str]:
@@ -205,15 +210,17 @@ def name_exact(wanted: str, title: str) -> bool:
     return bool(want) and all(w in have for w in want)
 
 
-def text_in_box(text: str, box: str) -> bool:
-    """The typed message is what the box holds (and nothing else was in it before)."""
+def text_in_box(text: str, box) -> bool:
+    """The typed message is what the box holds, and nothing else was in it before. `box` is the box's text, or its rows:
+    a short message must be one row of its own (another window's text in the same strip does not matter), a long one the rows together."""
 
-    a, b = squash(text), squash(box)
+    wanted = squash(text)
+    rows = [box] if isinstance(box, str) else list(box)
 
-    if not a or not b:
-        return False
+    def close(a, b):
+        return bool(a) and bool(b) and difflib.SequenceMatcher(None, a[:300], b[:300]).ratio() >= 0.85
 
-    return difflib.SequenceMatcher(None, a[:300], b[:300]).ratio() >= 0.85
+    return any(close(wanted, squash(row)) for row in rows) or close(wanted, squash(" ".join(rows)))
 
 
 def tidy(text: str) -> str:
@@ -255,14 +262,14 @@ class Messenger:
 
     # -- the screen
 
-    def _look(self, region: tuple | None = None) -> tuple:
-        """(OCR lines, (width, height)): lines are in full-screenshot pixels. `region` = (left, top, right, bottom) as fractions
-        of the screenshot: reading only the strip that matters is several times faster than the whole screen."""
+    def _look(self, *regions) -> tuple:
+        """(OCR lines, (width, height)): lines are in full-screenshot pixels. `regions` are (left, top, right, bottom) strips as
+        fractions of the screenshot: reading only the strips that matter is several times faster than the whole screen."""
 
         if self._look_override is not None:
-            return self._look_override(region)
+            return self._look_override(*regions)
 
-        seen = self._tree_look(region)
+        seen = self._tree_look(regions)
 
         if seen is not None:
             return seen
@@ -270,38 +277,40 @@ class Messenger:
         import os
 
         path = self.eyes.shot()
-        crop = None
+        extra = []
 
         try:
             from PIL import Image
 
             image = Image.open(path)
             size = image.size
-            offset = (0, 0)
-            target = path
+            lines = []
 
-            if region is not None:
+            for region in regions or [None]:
+                if region is None:
+                    lines += self.eyes.ocr(path)
+
+                    continue
+
                 left, top, right, bottom = (int(region[0] * size[0]), int(region[1] * size[1]), int(region[2] * size[0]), int(region[3] * size[1]))
-                crop = path + ".crop.png"
+                crop = f"{path}.{len(extra)}.png"
+                extra.append(crop)
                 image.crop((left, top, right, bottom)).save(crop)
-                offset, target = (left, top), crop
 
-            lines = self.eyes.ocr(target)
-
-            for line in lines:
-                line["box"] = [line["box"][0] + offset[0], line["box"][1] + offset[1], line["box"][2], line["box"][3]]
+                for line in self.eyes.ocr(crop):
+                    line["box"] = [line["box"][0] + left, line["box"][1] + top, line["box"][2], line["box"][3]]
+                    lines.append(line)
 
             return lines, size
 
         finally:
-            for leftover in (path, crop):
+            for leftover in [path, *extra]:
                 try:
-                    if leftover:
-                        os.remove(leftover)
+                    os.remove(leftover)
                 except OSError:
                     pass
 
-    def _tree_look(self, region) -> tuple | None:
+    def _tree_look(self, regions) -> tuple | None:
         """The page read from the browser's accessibility tree (exact, silent, no picture) when it exposes the page; else None."""
 
         try:
@@ -322,9 +331,9 @@ class Messenger:
 
         width, height = view["screen"][:2]
 
-        if region is not None:
-            rows = [r for r in rows if region[0] * width <= r["box"][0] + r["box"][2] / 2 <= region[2] * width
-                    and region[1] * height <= r["box"][1] + r["box"][3] / 2 <= region[3] * height]
+        if regions:
+            rows = [r for r in rows if any(g[0] * width <= r["box"][0] + r["box"][2] / 2 <= g[2] * width
+                                           and g[1] * height <= r["box"][1] + r["box"][3] / 2 <= g[3] * height for g in regions)]
 
         return [{"text": r["text"], "box": list(r["box"])} for r in rows], (width, height)
 
@@ -482,9 +491,19 @@ class Messenger:
             self.sleep(1.2)
             lines, size = self._look(SIDE_TOP)
 
-            self.trace("search", how=how, seen=[g["text"][:30] for g in group_lines(lines)][:8])
+            state = self._search_state(lines, size, service, contact)
+            self.trace("search", how=how, state=state, seen=[g["text"][:30] for g in group_lines(lines)][:8])
 
-            if self._search_shows(lines, size, service, contact):
+            if state == "dirty":
+                # the keys landed in the search box, but an old search was still in it: replace the whole box (safe, it is the search box)
+                self._press("ctrl+a")
+                self._type(contact)
+                self.sleep(1.2)
+                lines, size = self._look(SIDE_TOP)
+                state = self._search_state(lines, size, service, contact)
+                self.trace("search", how="replaced", state=state, seen=[g["text"][:30] for g in group_lines(lines)][:8])
+
+            if state == "ok":
                 typed = True
 
                 break
@@ -496,7 +515,7 @@ class Messenger:
 
         self._press("Return")
         self.sleep(1.6)
-        lines, size = self._look(TOP)  # the search results stay listed beside the chat that opened: one look reads both
+        lines, size = self._look(HEADER, LIST)  # the search results stay listed beside the chat that opened: one look reads both
         title = header_title(lines, size, service)
         candidates = chat_candidates(lines, size, service, contact)
         self.trace("chat", header=title, matches=len(candidates))
@@ -516,14 +535,26 @@ class Messenger:
         return title, candidates
 
     @staticmethod
-    def _search_shows(lines: list, size: tuple, service: Service, contact: str) -> bool:
-        """The name just typed is in the search box (the top of the chat list), not in some message box."""
+    def _search_state(lines: list, size: tuple, service: Service, contact: str) -> str:
+        """"ok": the name just typed is in the search box (the top of the chat list). "dirty": it is there but with more
+        (an old search was still in the box). "no": not there, so the keys went somewhere else."""
 
         width, height = size
         band = " ".join(line["text"] for line in group_lines(lines)
                         if _centre(line)[0] < width * service.pane_from and height * service.header[0] <= _centre(line)[1] <= height * service.list_from)
+        want = "".join(tokens(contact))
 
-        return name_matches(contact, band) and compose_text(lines, size, service).lower().find(squash(contact)) < 0
+        if not want:
+            return "no"
+
+        for token in tokens(band):
+            if token == want or (len(want) > 3 and difflib.SequenceMatcher(None, want, token).ratio() >= 0.85):
+                return "ok"
+
+        if want in "".join(tokens(band)) and name_matches(contact, band) is False:
+            return "dirty"
+
+        return "ok" if name_matches(contact, band) else "no"
 
     def prepare(self, service_key: str, contact: str, text: str) -> dict:
         """Everything except pressing send. Raises MessagingError with a plain reason."""
@@ -545,34 +576,42 @@ class Messenger:
         self._current = service
         title, candidates = self._open_chat(service, contact)
 
-        try:
-            self.eyes.click(service.compose)
+        for attempt in (1, 2):
+            if attempt == 2:
+                try:
+                    self.eyes.click(service.compose)  # the chat did not have the keyboard: click its message box and try once more
 
-        except EyesError:
-            pass  # the chat normally has the keyboard already
+                except EyesError:
+                    break
 
-        self._type(text)
-        self.sleep(0.6)
-        lines, size = self._look(BOTTOM)
-        self.trace("typed", box=compose_text(lines, size, service, len(text))[:80])
+            self._type(text)
+            self.sleep(0.6)
+            lines, size = self._look(BOTTOM)
+            self.trace("typed", attempt=attempt, box=compose_text(lines, size, service, len(text))[:80])
 
-        if not text_in_box(text, compose_text(lines, size, service, len(text))):
+            if text_in_box(text, compose_rows(lines, size, service, len(text))):
+                break
+
             self._press("BackSpace", len(text))  # take back exactly what was typed; a draft that was already there stays
 
-            raise MessagingError(f"There is already something written in the chat with {title}, so I did not add to it. Nothing was sent")
+            if squash(text) in squash(compose_text(lines, size, service, len(text))):
+                break  # it did land, next to an old draft: typing again would not help
+
+        if not text_in_box(text, compose_rows(lines, size, service, len(text))):
+            raise MessagingError(f"I could not type into the chat with {title} (or there is already a draft in it), so I did not add to it. Nothing was sent")
 
         return {"ready": True, "service": service.key, "chat": title, "text": text, "window": window,
                 "exact": name_exact(contact, title) and len(candidates) <= 1, "matches": len(candidates)}
 
     def _check(self, service: Service, chat: str, text: str) -> None:
         self.eyes.window("focus", self._window(service) or service.window)
-        lines, size = self._look(PANE)
+        lines, size = self._look(HEADER, BOTTOM)
         title = header_title(lines, size, service)
 
         if not title or squash(title) != squash(chat):
             raise MessagingError(f"The open chat is {title or 'not one I can read'}, not {chat}, so I did not send anything")
 
-        if not text_in_box(text, compose_text(lines, size, service, len(text))):
+        if not text_in_box(text, compose_rows(lines, size, service, len(text))):
             raise MessagingError(f"The message is no longer waiting in the chat with {chat}, so I did not send anything")
 
     def send(self, service_key: str, chat: str, text: str) -> dict:
@@ -588,7 +627,7 @@ class Messenger:
         self._check(service, chat, text)
         self._press("Return")
         self.sleep(1.8)
-        lines, size = self._look(PANE)
+        lines, size = self._look(HEADER, CHAT)
         left = compose_text(lines, size, service, len(text))
         width, height = size
         above = " ".join(line["text"] for line in group_lines(lines)

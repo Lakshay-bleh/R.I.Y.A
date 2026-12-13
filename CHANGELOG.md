@@ -1,3 +1,10 @@
+# v1.20.2 Messaging that is fast enough to use
+
+- Reading the screen with OCR no longer reloads the model for every picture: one worker stays loaded (and gives its memory back after a quiet minute-and-a-half), so a read takes about a second instead of ten. Every screen task gets faster, not just messaging.
+- Sending a message reads only the strips of the screen it needs (the search box, the chat's name, the message box) instead of the whole picture.
+- An old search still sitting in WhatsApp's search box is replaced instead of being typed after.
+- Text from another window (like RIYA's own popup) lying over the message box no longer hides your typed message from the check.
+
 # v1.20.1 Messaging leaves a trail
 
 - Every step of sending a message (which window, what was seen, which chat opened, what was typed) is written to the voice log, so a message that did not go can be explained instead of guessed at.

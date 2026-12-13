@@ -48,6 +48,11 @@ def out(data) -> None:
     sys.stdout.flush()
 
 
+def out_line(data) -> None:
+    sys.stdout.write(json.dumps(data, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
 # ------------------------------------------------------------------------------- names
 
 
@@ -781,7 +786,7 @@ def cmd_shot(args: dict) -> dict:
 # ------------------------------------------------------------------------------- OCR
 
 
-def cmd_ocr(args: dict) -> dict:
+def _ocr_reader(args: dict):
     import easyocr
 
     gpu = False
@@ -797,8 +802,12 @@ def cmd_ocr(args: dict) -> dict:
         pass
 
     folder = os.path.expanduser("~/.EasyOCR/model")
-    reader = easyocr.Reader(["en"], gpu=gpu, model_storage_directory=folder, user_network_directory=os.path.expanduser("~/.EasyOCR/user_network"),
-                            download_enabled=False, verbose=False)
+
+    return easyocr.Reader(["en"], gpu=gpu, model_storage_directory=folder, user_network_directory=os.path.expanduser("~/.EasyOCR/user_network"),
+                          download_enabled=False, verbose=False), gpu
+
+
+def _ocr_read(reader, gpu: bool, args: dict) -> dict:
     started = time.time()
     found = reader.readtext(args["path"], paragraph=False, canvas_size=int(args.get("canvas", 1280)), mag_ratio=1.0)
     lines = []
@@ -808,6 +817,47 @@ def cmd_ocr(args: dict) -> dict:
         lines.append({"text": text, "box": [int(min(xs)), int(min(ys)), int(max(xs) - min(xs)), int(max(ys) - min(ys))], "conf": round(float(confidence), 2)})
 
     return {"lines": lines, "gpu": gpu, "seconds": round(time.time() - started, 1)}
+
+
+def cmd_ocr(args: dict) -> dict:
+    reader, gpu = _ocr_reader(args)
+
+    return _ocr_read(reader, gpu, args)
+
+
+OCR_IDLE_SECONDS = 90
+
+
+def serve_ocr() -> int:
+    """A long-lived OCR worker: the model loads once (10+ seconds), then each picture takes about a second.
+    One JSON request per line on stdin, one JSON answer per line on stdout; it exits after a quiet spell to give the memory back."""
+
+    import select
+
+    reader = gpu = None
+    out_line({"ready": True})
+
+    while True:
+        ready, _w, _x = select.select([sys.stdin], [], [], OCR_IDLE_SECONDS)
+
+        if not ready:
+            return 0
+
+        line = sys.stdin.readline()
+
+        if not line:
+            return 0
+
+        try:
+            args = json.loads(line)
+
+            if reader is None:
+                reader, gpu = _ocr_reader(args)
+
+            out_line(_ocr_read(reader, gpu, args))
+
+        except Exception as error:
+            out_line({"ok": False, "error": f"{type(error).__name__}: {error}"})
 
 
 # ------------------------------------------------------------------------------- input
@@ -957,6 +1007,10 @@ COMMANDS = {"tree": cmd_tree, "click": cmd_click, "settext": cmd_settext, "winop
 
 def main(argv: list[str]) -> int:
     command = argv[1]
+
+    if command == "ocr-serve":
+        return serve_ocr()
+
     args = json.loads(argv[2]) if len(argv) > 2 else {}
 
     try:
