@@ -12,6 +12,9 @@ from dataclasses import dataclass
 
 ROLES = ("instant", "light", "heavy", "vision", "code", "embed")
 
+# The two small models that must both agree an action is what was asked (hands-free mode, riya.autonomy). Prefixes of installed names.
+VERIFIERS = ("qwen3.5:2b", "qwen3.5:4b")
+
 
 @dataclass(frozen=True)
 class ModelInfo:

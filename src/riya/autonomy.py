@@ -133,11 +133,11 @@ PROMPT = (
 class IntentVerifier:
     """Two small local models (2b then 4b) must both say the action matches. Any doubt is a no."""
 
-    MODELS = ("qwen3.5:2b", "qwen3.5:4b")
-
     def __init__(self, client=None, models=None):
+        from riya.local.registry import VERIFIERS
+
         self._client = client
-        self.models = tuple(models or self.MODELS)
+        self.models = tuple(models or VERIFIERS)
 
     @property
     def client(self):
