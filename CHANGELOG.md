@@ -1,3 +1,7 @@
+# v1.10.2 Reach fixes
+
+- Adding an event keeps the time that was said ("tomorrow at 3"), and sending mail works when a draft number is wrong but the message is given.
+
 # v1.10.1 Reach fixes
 
 - "Add a meeting tomorrow at 3", "reply to the email" and similar go to the agent (which asks first) instead of being answered from the web.

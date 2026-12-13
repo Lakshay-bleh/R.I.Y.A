@@ -448,7 +448,14 @@ class Mail:
     def send(self, draft_id: str = "", to: str = "", subject: str = "", body: str = "", account: str = "", cc: str = "") -> dict:
         """Sends mail. The tool is marked dangerous, so the person is always asked before this runs."""
 
-        record = self._load_draft(draft_id) if draft_id else None
+        try:
+            record = self._load_draft(draft_id) if draft_id else None
+
+        except ReachError:
+            if "@" not in to:  # an unknown draft number is fine when the message itself was given
+                raise
+
+            record = None
 
         if record is None:
             record = {"id": "", "account": account, "to": to, "cc": cc, "subject": subject or "(no subject)", "body": body, "attachments": []}
