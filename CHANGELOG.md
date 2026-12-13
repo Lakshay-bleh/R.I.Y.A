@@ -3,6 +3,7 @@
 - Reading the screen with OCR no longer reloads the model for every picture: one worker stays loaded (and gives its memory back after a quiet minute-and-a-half), so a read takes about a second instead of ten. Every screen task gets faster, not just messaging.
 - Sending a message reads only the strips of the screen it needs (the search box, the chat's name, the message box) instead of the whole picture.
 - An old search still sitting in WhatsApp's search box is replaced instead of being typed after.
+- Fixed "Unknown key 'grave'": bringing a window forward when several windows of one app are open no longer fails.
 - Text from another window (like RIYA's own popup) lying over the message box no longer hides your typed message from the check.
 
 # v1.20.2 Teach RIYA yourself
