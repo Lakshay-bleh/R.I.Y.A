@@ -63,6 +63,9 @@ def friendly_step(tool: str, arguments: dict | None = None) -> str:
     name = tool.split(".")[-1]
     arguments = arguments or {}
 
+    if tool == "learn.note" and arguments.get("say"):
+        return str(arguments["say"])[:90]
+
     if tool == "web.search" and arguments.get("query"):
         return f"Searching the web for {str(arguments['query'])[:60]}"
 

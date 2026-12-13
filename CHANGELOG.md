@@ -1,3 +1,9 @@
+# v1.23.0 RIYA teaches itself
+
+- When RIYA fails at something it no longer just reports the error: it says "I don't know how yet - let me learn", searches the web for how, reads the best pages, has its own local model work out a small tool or a few steps, tries it once (with the usual safety and approvals), and saves it. About two minutes at most, three tries.
+- The next time you ask the same thing it just does it, instantly, without searching. If it could not learn it, it remembers what did not work so it does not repeat the dead end, and tells you what it tried and what it would need.
+- No cloud AI and no other agent is used for this. See docs/SelfTeach.md.
+
 # v1.22.0 Deep tools for the programs you use
 
 - RIYA now has hand-made tools for git, Docker, the GitHub CLI, VS Code, the browser (bookmarks, history, downloads, open a window), package managers (apt, snap, flatpak, pip, npm), Ollama, LibreOffice, npm/Node and the mpv/VLC players: about 85 tools, offered only for programs that are installed.

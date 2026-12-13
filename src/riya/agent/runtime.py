@@ -57,8 +57,8 @@ def is_local(choice) -> bool:
 
 
 def run_agent(goal, confirm=None, autonomous=None, on_event=print_event, max_steps=12, choice=None,
-              memory=None, connections=None, cloud=None, self_check=None, small=False, gate=None, inbox=None):
-    """Build everything and run one goal in this process."""
+              memory=None, connections=None, cloud=None, self_check=None, small=False, gate=None, inbox=None, teach=False):
+    """Build everything and run one goal in this process. `teach`: when it fails, learn how (riya.agent.selfteach) and keep what it learned."""
 
     from riya.agent.skills import SkillStore
     from riya.agent.toolset import build_tool_service
@@ -99,7 +99,25 @@ def run_agent(goal, confirm=None, autonomous=None, on_event=print_event, max_ste
             choice.backend, tools, memory=memory, confirm=confirm,
             autonomous=is_autonomous(autonomous), max_steps=max_steps, on_event=on_event, judge=judge, gate=gate, inbox=inbox,
         )
+        teacher = None
+
+        if teach and local:  # learning is local only: never with a cloud brain
+            from riya.agent.selfteach import Teacher
+
+            teacher = Teacher(goal, loop, tools, choice.backend, on_event=on_event, memory=memory,
+                              brain=(lambda: resolve_backend(cloud=False).backend) if small else None)
+            known = teacher.known()  # taught before: just do it, no web, no learning
+
+            if known is not None:
+                SkillStore().remember_run(goal, known.steps, True)
+
+                return known
+
         result = loop.run(goal)
+
+        if teacher is not None and teacher.worth_learning(result):
+            result = teacher.learn(result)
+
         SkillStore().remember_run(goal, result.steps, result.success)
 
         return result
@@ -149,7 +167,7 @@ def run_skill(name, params=None, confirm=None, autonomous=None, on_event=print_e
         hint = (f"{skill['goal']}\n(A saved routine for this failed at step '{failed[0]}': {failed[2][:200]}. "
                 f"Its steps were: {json.dumps(skill['steps'])[:1200]}. Work out how to do it now.)")
         result = run_agent(hint, confirm, autonomous, on_event, choice=choice, memory=memory,
-                           connections=connections, cloud=cloud)
+                           connections=connections, cloud=cloud, teach=False)
 
         if result.success and result.steps:
             store.save(name, skill["goal"], [{"tool": s.tool, "arguments": s.arguments} for s in result.steps if s.ok])
