@@ -676,6 +676,264 @@ def _phone_open(target: str):
 # ------------------------------------------------------------------------------------------ matching
 
 
+
+# ----------------------------------------------------------------------------------- fixed shortcuts
+# Everyday browser and settings actions are the same keys and commands every time: they never need the model.
+
+BROWSERS = r"(?:google )?chrome|chromium|firefox|brave|edge|microsoft edge|opera|vivaldi|the browser|browser"
+BROWSER_KEYS = [  # (what is said, keys, what is answered)
+    (r"(?:open|new|add|create) (?:a |another )?(?:new )?tab|new tab", "ctrl+t", "Opened a new tab."),
+    (r"(?:close|shut|remove) (?:this |the |that |current |the current )?tab", "ctrl+w", "Closed the tab."),
+    (r"(?:reopen|restore|bring back|undo close|open again) (?:the |my )?(?:last |closed |last closed )?tab|open (?:the |my )?(?:last )?closed tab", "ctrl+shift+t", "Reopened the last closed tab."),
+    (r"(?:go to |switch to |open )?(?:the )?next tab", "ctrl+Tab", "Next tab."),
+    (r"(?:go to |switch to |open )?(?:the )?(?:previous|last|prior) tab", "ctrl+shift+Tab", "Previous tab."),
+    (r"(?:open |new )(?:a )?(?:new )?(?:incognito|private)(?: window| tab)?", "ctrl+shift+n", "Opened a private window."),
+    (r"(?:open |new )(?:a )?new (?:browser )?window", "ctrl+n", "Opened a new window."),
+    (r"(?:refresh|reload)(?: the| this)?(?: page| tab)?", "F5", "Reloaded the page."),
+    (r"go back(?: a page)?|back(?: a)? page|previous page", "alt+Left", "Went back."),
+    (r"go forward(?: a page)?|next page|forward a page", "alt+Right", "Went forward."),
+    (r"zoom in", "ctrl+plus", "Zoomed in."),
+    (r"zoom out", "ctrl+minus", "Zoomed out."),
+    (r"(?:reset|normal) zoom|zoom (?:to )?(?:normal|100|reset)", "ctrl+0", "Zoom is back to normal."),
+    (r"bookmark (?:this|the)(?: page| tab)?", "ctrl+d", "Bookmarking this page."),
+    (r"(?:open |show )(?:my |the )?(?:browser )?history", "ctrl+h", "Opened your history."),
+    (r"(?:open |show )(?:my |the )?(?:browser )?downloads(?: page)?", "ctrl+j", "Opened your downloads."),
+    (r"(?:go |make it |make this )?full ?screen|(?:exit|leave) full ?screen", "F11", "Toggled full screen."),
+    (r"(?:find|search) (?:on|in) (?:this|the) page", "ctrl+f", "Find is open: say what to type."),
+    (r"(?:print) (?:this|the) page", "ctrl+p", "Opened print."),
+]
+
+SETTINGS_PAGES = {  # what is said -> (GNOME panel, Windows ms-settings page, macOS pane)
+    "wifi": ("wifi", "network-wifi", "com.apple.wifi-settings-extension"),
+    "network": ("network", "network", "com.apple.Network-Settings.extension"),
+    "bluetooth": ("bluetooth", "bluetooth", "com.apple.BluetoothSettings"),
+    "sound": ("sound", "sound", "com.apple.Sound-Settings.extension"),
+    "audio": ("sound", "sound", "com.apple.Sound-Settings.extension"),
+    "display": ("display", "display", "com.apple.Displays-Settings.extension"),
+    "screen": ("display", "display", "com.apple.Displays-Settings.extension"),
+    "power": ("power", "powersleep", "com.apple.Battery-Settings.extension"),
+    "battery": ("power", "batterysaver", "com.apple.Battery-Settings.extension"),
+    "background": ("background", "personalization-background", "com.apple.Wallpaper-Settings.extension"),
+    "wallpaper": ("background", "personalization-background", "com.apple.Wallpaper-Settings.extension"),
+    "appearance": ("ubuntu", "colors", "com.apple.Appearance-Settings.extension"),
+    "notifications": ("notifications", "notifications", "com.apple.Notifications-Settings.extension"),
+    "privacy": ("privacy", "privacy", "com.apple.settings.PrivacySecurity.extension"),
+    "keyboard": ("keyboard", "typing", "com.apple.Keyboard-Settings.extension"),
+    "mouse": ("mouse", "mousetouchpad", "com.apple.Mouse-Settings.extension"),
+    "touchpad": ("mouse", "devices-touchpad", "com.apple.Trackpad-Settings.extension"),
+    "printer": ("printers", "printers", "com.apple.Print-Scan-Settings.extension"),
+    "printers": ("printers", "printers", "com.apple.Print-Scan-Settings.extension"),
+    "date and time": ("datetime", "dateandtime", "com.apple.Date-Time-Settings.extension"),
+    "time": ("datetime", "dateandtime", "com.apple.Date-Time-Settings.extension"),
+    "users": ("users", "otherusers", "com.apple.Users-Groups-Settings.extension"),
+    "accounts": ("online-accounts", "emailandaccounts", "com.apple.Internet-Accounts-Settings.extension"),
+    "about": ("info-overview", "about", "com.apple.SystemProfiler.AboutExtension"),
+    "system": ("info-overview", "about", "com.apple.SystemProfiler.AboutExtension"),
+    "apps": ("applications", "appsfeatures", "com.apple.LoginItems-Settings.extension"),
+    "default apps": ("default-apps", "defaultapps", "com.apple.Desktop-Settings.extension"),
+    "accessibility": ("universal-access", "easeofaccess", "com.apple.Accessibility-Settings.extension"),
+    "language": ("region", "regionlanguage", "com.apple.Localization-Settings.extension"),
+    "region": ("region", "regionlanguage", "com.apple.Localization-Settings.extension"),
+    "sharing": ("sharing", "nearbysharing", "com.apple.Sharing-Settings.extension"),
+    "vpn": ("network", "network-vpn", "com.apple.NetworkExtensionSettingsUI.NESettingsUIExtension"),
+    "storage": ("info-overview", "storagesense", "com.apple.settings.Storage"),
+    "updates": ("info-overview", "windowsupdate", "com.apple.Software-Update-Settings.extension"),
+    "multitasking": ("multitasking", "multitasking", "com.apple.Desktop-Settings.extension"),
+    "camera": ("privacy", "privacy-webcam", "com.apple.settings.PrivacySecurity.extension"),
+    "microphone": ("privacy", "privacy-microphone", "com.apple.settings.PrivacySecurity.extension"),
+}
+
+
+def settings_command(page: str, system: str | None = None) -> list[str]:
+    system = system or sys.platform
+    gnome, windows, mac = SETTINGS_PAGES[page]
+
+    if system == "win32":
+        return ["cmd", "/c", "start", f"ms-settings:{windows}"]
+
+    if system == "darwin":
+        return ["open", f"x-apple.systempreferences:{mac}"]
+
+    return ["gnome-control-center", gnome]
+
+
+def _settings(page: str, system: str | None = None, popen=subprocess.Popen):
+    def go(run):
+        popen(settings_command(page, system), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+        return f"Opening {page} settings."
+
+    return go
+
+
+def theme_command(dark: bool, system: str | None = None) -> list[str]:
+    system = system or sys.platform
+
+    if system == "win32":
+        value = "0" if dark else "1"
+        return ["reg", "add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "/v", "AppsUseLightTheme", "/t", "REG_DWORD", "/d", value, "/f"]
+
+    if system == "darwin":
+        return ["osascript", "-e", f'tell application "System Events" to tell appearance preferences to set dark mode to {"true" if dark else "false"}']
+
+    return ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark" if dark else "default"]
+
+
+def _theme(dark: bool, system: str | None = None, call=subprocess.run):
+    def go(run):
+        call(theme_command(dark, system), capture_output=True, timeout=10)
+
+        return "Dark mode is on." if dark else "Light mode is on."
+
+    return go
+
+
+def _browser_window(run, named: str = "") -> str:
+    """The title of the browser window to send keys to: the one named, else the browser in front, else any browser."""
+
+    want = re.compile(named.replace("google ", "") if named and "browser" not in named else r"chrome|chromium|firefox|brave|edge|opera|vivaldi", re.I)
+    windows = [w for w in (run("window.list", {}).get("windows") or []) if want.search(f"{w.get('app', '')} {w.get('title', '')}")]
+
+    if not windows:
+        raise RuntimeError(f"I don't see {named or 'a browser'} open.")
+
+    return sorted(windows, key=lambda w: not w.get("active"))[0]["title"]
+
+
+def _browser_key(combo: str, said: str, named: str = ""):
+    def go(run):
+        title = _browser_window(run, named)
+
+        return _said_change(run("screen.key", {"combo": combo, "window": title}), said)
+
+    return go
+
+
+def _close_app(name: str):
+    """'close chrome', 'quit spotify': every window of that app, each by its exact title."""
+
+    def go(run):
+        want = re.compile(re.escape(re.sub(r"^(?:google|the|my) ", "", name)), re.I)
+        windows = [w for w in (run("window.list", {}).get("windows") or []) if want.search(f"{w.get('app', '')} {w.get('title', '')}")]
+
+        if not windows:
+            return f"I don't see {name} open."
+
+        closed = 0
+
+        for window in windows[:10]:
+            try:
+                run("window.close", {"title": window["title"]})
+                closed += 1
+            except Exception:
+                pass
+
+        return f"Closed {name}." if closed == len(windows) else f"Closed {closed} of {len(windows)} {name} windows."
+
+    return go
+
+
+def fixed_shortcut(t: str, system: str | None = None):
+    """(name, run, changes) for a browser key, a settings page or closing an app, else None."""
+
+    m = re.fullmatch(rf"(.+?)(?: (?:in|on) (?:the |my )?({BROWSERS}))?", t)
+    words, named = (m.group(1), m.group(2) or "") if m else (t, "")
+
+    for pattern, combo, said in BROWSER_KEYS:
+        if re.fullmatch(pattern, words):
+            return "browser key", _browser_key(combo, said, named), True
+
+    m = re.fullmatch(r"(?:open|show|go to|take me to|launch)(?: me)?(?: the| my)? (.+?) (?:settings|setting|preferences|options)(?: page| panel)?|(?:open |show )?(?:the )?settings (?:for|of) (.+)", t)
+
+    if m:
+        page = (m.group(1) or m.group(2) or "").replace("wi-fi", "wifi").strip()
+        page = {"sound and volume": "sound", "volume": "sound", "displays": "display", "wireless": "wifi", "date": "date and time",
+                "dark mode": "appearance", "theme": "appearance", "printing": "printer", "user": "users", "update": "updates"}.get(page, page)
+
+        if page in SETTINGS_PAGES:
+            return "settings page", _settings(page, system), False
+
+    m = re.fullmatch(r"(?:turn on|switch on|enable|switch to|use|go|make it|set) (?:the )?(dark|light)(?: mode| theme)?(?: on)?|(?:turn|switch) (?:off|on) (?:the )?(dark) (?:mode|theme)", t)
+
+    if m:
+        dark = (m.group(1) or m.group(2)) == "dark" and not re.search(r"\b(?:off|disable)\b", t)
+
+        return "theme", _theme(dark, system), True
+
+    if re.fullmatch(r"(?:turn|switch) off (?:the )?dark (?:mode|theme)|disable dark (?:mode|theme)", t):
+        return "theme", _theme(False, system), True
+
+    m = re.fullmatch(r"(?:close|quit|exit|kill|shut down|shut) (?:all (?:of )?)?(?:the |my )?(?:open )?(.+?)(?: app| application| windows?| completely)?", t)
+
+    if m:
+        name = m.group(1).strip()
+
+        if re.fullmatch(r"(?:all )?(?:the )?(?:open )?tabs", name):
+            name = "browser"
+
+        if re.fullmatch(BROWSERS, name):
+            return "close app", _close_app("chrome" if name in ("browser", "the browser") else name), True
+
+        if name not in ("it", "this", "that", "riya", "popup", "the popup", "tab", "window", "everything", "all", "the window") and len(name.split()) <= 3 \
+                and not re.search(r"\b(?:tab|wifi|bluetooth|door|eyes|file|folder|page|this|that|computer|laptop|pc|system|mic|microphone|camera)\b", name):
+            return "close app", _close_app(name), True
+
+    return None
+
+
+def split_steps(text: str) -> list[str]:
+    """'close chrome and open youtube, then turn the volume to 30' -> the three requests, in order."""
+
+    parts = []
+
+    for piece in re.split(r"[,;]|(?<=[a-z])\.\s", text):  # commas go when the words are tidied, so split on them first
+        t = normalise(piece)
+        parts += re.split(r"\s+(?:and then|and also|and after that|after that|then|and|also|plus)\s+|^(?:and then|and|then|also) ", t)
+
+    return [p.strip(" .") for p in parts if p and p.strip(" .")]
+
+
+def match_steps(text: str, system: str | None = None, single=None) -> Intent | None:
+    """Several requests in one sentence, each a known one: done in order, every answer said.
+    None when it is one request, or when any part is not a known request (the agent plans those)."""
+
+    single = single or (lambda part: match(part, system=system))
+    parts = split_steps(text)
+
+    if len(parts) < 2 or len(parts) > 8:
+        return None
+
+    found = []
+
+    for part in parts:
+        intent = single(part)
+
+        if intent is None:
+            return None
+
+        found.append(intent)
+
+    def go(run):
+        said = []
+
+        for index, intent in enumerate(found):
+            try:
+                said.append(str(intent.run(run)))
+            except Exception as error:
+                said.append(f"Step {index + 1} ({intent.heard or intent.name}) did not work: {error}")
+
+                break
+
+            if index < len(found) - 1 and intent.changes:
+                import time
+
+                time.sleep(0.6)  # let the window or page settle before the next step
+
+        return " ".join(said)
+
+    return Intent("steps", go, any(i.changes for i in found), " then ".join(i.heard or i.name for i in found))
+
+
 def match(text: str, system: str | None = None) -> Intent | None:
     t = normalise(text)
 
@@ -692,6 +950,12 @@ def match(text: str, system: str | None = None) -> Intent | None:
             return None
 
         return Intent(name, run, changes, heard)
+
+    # fixed shortcuts (browser keys, settings pages, closing an app): the same every time, no model
+    shortcut = fixed_shortcut(t, system) if not re.search(r"\b(?:phone|mobile)\b", t) and (not re.search(r"\bwindow\b", t) or re.search(r"new (?:browser )?window|private|incognito", t)) else None
+
+    if shortcut:
+        return intent(*shortcut)
 
     # the phone: only when "phone" is said, so "what's my battery" still means this computer
     if re.search(r"\bphone\b|\bmobile\b", t):
@@ -810,8 +1074,11 @@ def match(text: str, system: str | None = None) -> Intent | None:
              "resume music": "play", "next": "next", "next song": "next", "next track": "next", "skip": "next", "skip song": "next",
              "previous": "previous", "previous song": "previous", "previous track": "previous", "play pause": "play_pause", "stop music": "pause"}
 
-    if t in media:
-        return intent("media " + media[t], _media(media[t]))
+    m = re.fullmatch(r"(pause|stop|resume|play|skip|next|previous)(?: the| this)? (?:music|song|track|video|audio|playback)", t)
+    key = media.get(t) or (m and {"stop": "pause", "resume": "play", "skip": "next"}.get(m.group(1), m.group(1)))
+
+    if key:
+        return intent("media " + key, _media(key))
 
     # the screen and windows: read it, click, type, scroll, switch
     raw = re.sub(r"^(?:(?:hey|hi|ok|okay|please|could you|can you|would you|will you|riya|ria|rhea)[ ,]+)+", "", text.strip(), flags=re.I).strip(" .")

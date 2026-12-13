@@ -73,7 +73,7 @@ class Assistant:
 
         from riya.wake.brain import needs_web
         from riya.wake.chat import is_question, looks_like_task, small_talk
-        from riya.wake.intents import Intent, match
+        from riya.wake.intents import Intent, match, match_steps
         from riya.wake.learn import learn_intent
 
         language = getattr(self.session, "language", "en") or "en"
@@ -82,7 +82,7 @@ class Assistant:
         if learned is not None:
             return learned
 
-        found = match(goal)
+        found = match_steps(goal) or match(goal)  # "close chrome and open youtube": each known step, in order
 
         if found is not None and found.name == "search" and not re.search(r"\bgoogle\b|\bbrowser\b", goal, re.I):
             found = None  # "search for X": answered by voice from the web, not a browser tab
