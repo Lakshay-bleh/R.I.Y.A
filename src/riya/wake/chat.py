@@ -71,6 +71,8 @@ def looks_like_task(text: str) -> bool:
     return (any(re.search(rf"\b{re.escape(word)}\b", said) for word in ACTION_WORDS)
             or bool(re.search(r"\b(?:my|this|these|those) (?:folder|folders|files?|computer|laptop|pc|downloads|desktop|documents|screen|"
                               r"phone|disk|drive|photos|pictures|music|videos|emails?|inbox|calendar)\b", said))
+            or bool(re.search(r"\b(?:add|put|create|book|move|delete|cancel|reschedule)\b.*\b(?:meetings?|events?|appointments?|calendar)\b|\b(?:reply|draft|forward|write)\b.*\b(?:e-?mails?|mail)\b"
+                              r"|\b(?:flash|program|upload)\b.*\b(?:board|esp32|esp8266|arduino|pico)\b", said))
             or bool(re.search(r"\b(?:then|after that|and also|step by step)\b", said)))
 
 

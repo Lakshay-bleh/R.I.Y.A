@@ -1,3 +1,8 @@
+# v1.10.1 Reach fixes
+
+- "Add a meeting tomorrow at 3", "reply to the email" and similar go to the agent (which asks first) instead of being answered from the web.
+- A refusal such as Home Assistant not connected is spoken without the error name.
+
 # v1.10.0 Reach: email, calendar, Home Assistant, devices on the network, boards you plug in
 
 Added
