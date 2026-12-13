@@ -226,7 +226,7 @@ def tidy(text: str) -> str:
 
 
 class Messenger:
-    def __init__(self, eyes: Eyes | None = None, sleep=time.sleep, clock=time.monotonic, which=shutil.which, spawn=None, apps=None, look=None, open_timeout: float = 60.0):
+    def __init__(self, eyes: Eyes | None = None, sleep=time.sleep, clock=time.monotonic, which=shutil.which, spawn=None, apps=None, look=None, open_timeout: float = 60.0, trace=None):
         self.eyes = eyes or Eyes()
         self.sleep = sleep
         self.clock = clock
@@ -236,6 +236,22 @@ class Messenger:
         self._look_override = look
         self.open_timeout = open_timeout
         self._current = None
+        self._trace = trace
+        self._t0 = clock()
+
+    def trace(self, step: str, **info) -> None:
+        """One line per step in ~/.riya/voice.log (what was seen, how long it took), so a failed message can be explained."""
+
+        try:
+            if self._trace is None:
+                from riya.wake.voicelog import log_turn as writer
+            else:
+                writer = self._trace
+
+            writer(event="message-step", step=step, seconds=round(self.clock() - self._t0, 1), **info)
+
+        except Exception:
+            pass
 
     # -- the screen
 
@@ -403,7 +419,9 @@ class Messenger:
                 raise MessagingError(f"I started {opened} but no {service.name} window appeared")
 
         self.eyes.window("focus", title)
+        self.trace("window", title=title[:60], launched=opened or None, active=[w["title"][:40] for w in self.eyes.windows() if w.get("active")][:2])
         self._wait_ready(service)
+        self.trace("ready")
 
         return title
 
@@ -464,6 +482,8 @@ class Messenger:
             self.sleep(1.2)
             lines, size = self._look(SIDE_TOP)
 
+            self.trace("search", how=how, seen=[g["text"][:30] for g in group_lines(lines)][:8])
+
             if self._search_shows(lines, size, service, contact):
                 typed = True
 
@@ -479,6 +499,7 @@ class Messenger:
         lines, size = self._look(TOP)  # the search results stay listed beside the chat that opened: one look reads both
         title = header_title(lines, size, service)
         candidates = chat_candidates(lines, size, service, contact)
+        self.trace("chat", header=title, matches=len(candidates))
         screen = " ".join(line["text"] for line in lines).lower()
 
         if any(word in screen for word in service.nothing_found):
@@ -533,6 +554,7 @@ class Messenger:
         self._type(text)
         self.sleep(0.6)
         lines, size = self._look(BOTTOM)
+        self.trace("typed", box=compose_text(lines, size, service, len(text))[:80])
 
         if not text_in_box(text, compose_text(lines, size, service, len(text))):
             self._press("BackSpace", len(text))  # take back exactly what was typed; a draft that was already there stays
@@ -572,6 +594,7 @@ class Messenger:
         above = " ".join(line["text"] for line in group_lines(lines)
                          if _centre(line)[0] >= width * service.pane_from and height * service.header[1] <= _centre(line)[1] < height * compose_top(len(text)))
         shown = squash(text)[:40] in squash(above)
+        self.trace("sent", chat=chat, shown=bool(shown), box=left[:60])
         cleared = not text_in_box(text, left) and squash(text)[:20] not in squash(left)
 
         return {"sent": True, "chat": chat, "confirmed": bool(shown and cleared), "service": service.name}

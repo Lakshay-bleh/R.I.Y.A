@@ -1,3 +1,7 @@
+# v1.20.1 Messaging leaves a trail
+
+- Every step of sending a message (which window, what was seen, which chat opened, what was typed) is written to the voice log, so a message that did not go can be explained instead of guessed at.
+
 # v1.20.0 Message people for you (WhatsApp first)
 
 - "Send hello to Shikhar on WhatsApp", "message Shikhar I'll be late", "tell Shikhar on Telegram that dinner is ready": RIYA opens WhatsApp (the installed app, otherwise a new browser window), searches the name, opens the chat, reads the chat's real name off the screen and types the message. It tells you who the chat is and what it will send, and sends only after you say approve. Nothing is sent to a chat whose name does not match, and a draft you already wrote in that chat is never touched.
